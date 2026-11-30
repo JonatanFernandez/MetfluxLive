@@ -136,6 +136,7 @@ async function loadModel(slug, opts = {}) {
     const [model, structures, atommaps, layout, thermo, ctxData] = await Promise.all([get("model.json"), get("structures.json"), get("atommaps.json"), get("layout.json"), optional("thermo.json"), loadContexts(slug)]);
     model.meta = { ...model.meta, slug };
     Object.assign(S, { slug, base: { model, structures, atommaps, layout, thermo }, result: null, sel: null, frameIdx: 0 });
+    S._membFam = S._ssComps = null;   // these index subsystems of the model being replaced
     S.ctxData = ctxData || { meta: {}, taskNames: [], contexts: [], byId: new Map() };
     mergeUserContexts(slug);
     S.context = storedContext(slug);
@@ -532,10 +533,16 @@ function openGlobal() {
 }
 
 /** Open a pathway map; `grp` restricts a list view to one cell-view group. */
-function openSubsystem(ss, keepSel = false, grp = null) {
+function openSubsystem(ss, keepSel = false, grp = null, asPart = false) {
+  // A pathway the model splits by compartment opens as the whole thing with its membranes. The halves are
+  // still listed on that card and still reachable, but they are no longer where navigation drops you.
+  if (!asPart && !NAV.restoring && grp === null) {
+    const fam = familyOf(ss);
+    if (fam && openMembraneView(ss, false, keepSel)) return;
+  }
   const sc = subScene(ss);
   if (S.view?.kind !== (sc ? "sub" : "list") || S.view.ss !== ss || (S.view.grp ?? null) !== grp) navPush();
-  S.view = { kind: sc ? "sub" : "list", ss, grp: sc ? null : grp };
+  S.view = { kind: sc ? "sub" : "list", ss, grp: sc ? null : grp, part: asPart || undefined };
   if (!keepSel) S.sel = grp !== null && !sc ? { type: "grp", g: grp } : { type: "sub", ss };
   if (sc) { $("listView").hidden = true; map.setScene(sc); }
   else map.setScene({ kind: "empty", nodes: [], edges: [] });
@@ -554,7 +561,9 @@ function renderCrumbs() {
   if (S.view.kind === "focus") {
     const sep = document.createElement("span"); sep.className = "sep"; sep.textContent = "›";
     const cur = document.createElement("span"), cn = S.view.center;
-    cur.textContent = cn.type === "regulon"
+    cur.textContent = cn.type === "membrane"
+      ? t("crumb.membrane", { name: cn.ref })
+      : cn.type === "regulon"
       ? t("crumb.regulon", { tf: cn.ref })
       : t("crumb.focus", { n: cn.type === "met" ? S.index.metName(cn.ref) : S.model.rxns[cn.ref].n });
     c.append(sep, cur);
@@ -614,7 +623,11 @@ function navGo(dir) {
     const v = st.view;
     if (v.kind === "global") openGlobal();
     else if (v.kind === "focus") {
-      if (v.center?.type === "regulon") {
+      if (v.center?.type === "membrane") {
+        const fam = membraneFamilies().get(v.center.ref);
+        const ss = fam ? fam[0].ss : (v.center.ss ?? -1);
+        if (ss < 0 || !openMembraneView(ss)) openGlobal();
+      } else if (v.center?.type === "regulon") {
         const rxns = REG.result?.tfs.find((x) => x.tf === v.center.ref)?.metRxns || REG.markedRxns;
         if (!rxns?.size || !openRegulonView(rxns, true, v.center.ref, v.center.routeIdx ?? 0)) openGlobal();
       } else openFocus(v.center);
@@ -652,7 +665,7 @@ function applyGhosts(force = false) {
   // drain it are exactly what you want to click on next. A metabolite-centred focus scene may not: it has
   // already fanned them out by construction, and doing it twice would draw each one on top of itself.
   const hosts = S.view.kind === "sub"
-    || (S.view.kind === "focus" && S.view.center?.type === "regulon");
+    || (S.view.kind === "focus" && (S.view.center?.type === "regulon" || S.view.center?.type === "membrane"));
   if (hosts && S.sel?.type === "met" && f && base.nodes.some((n) => n.type === 0 && n.ref === S.sel.met)) m = S.sel.met;
   if (m === null) { if (cur.ghostBase) { map.setScene(base, true); map.selected = -1; applyFrame(); } return; }
   if (!force && cur.ghostBase && cur.ghostOf === m && cur.ghostResult === S.result && cur.ghostFrame === S.frameIdx) return;
@@ -869,6 +882,428 @@ function openRegulonView(rxns, skipPush = false, tfName = REG.markedTf, routeIdx
   $("listView").hidden = true;
   map.setScene(sc);
   renderCrumbs();
+  return true;
+}
+
+// ---------------------------------------------------------------- pathways across a membrane ----
+// Human-GEM splits some pathways by compartment: "Carnitine shuttle (cytosolic)", "(mitochondrial)",
+// "(peroxisomal)". That split hides the point. The carnitine shuttle exists BECAUSE acyl-CoA cannot cross
+// the inner mitochondrial membrane; drawn as two separate pathways, the membrane -- the whole reason for the
+// chemistry -- is nowhere on the picture. These functions put the family back together and draw the
+// membrane it works across, reusing the compartment regions the cell view already knows how to render.
+
+// "endoplasmic reticular" is how the Metabolic Atlas models actually spell it, and missing it dropped the
+// largest part of the carnitine shuttle (131 reactions) out of the family.
+const COMP_TAG = /\s*\((cytosolic|mitochondrial|peroxisomal|lysosomal|nuclear|ER|endoplasmic reticul(?:um|ar)|golgi)\)/ig;
+const TAG_TO_COMP = { cytosolic: "c", mitochondrial: "m", peroxisomal: "x", lysosomal: "l", nuclear: "n", er: "r", "endoplasmic reticulum": "r", "endoplasmic reticular": "r", golgi: "g" };
+
+/** Subsystem families that differ only by a compartment tag, keyed by their shared base name. */
+function membraneFamilies() {
+  if (S._membFam) return S._membFam;
+  const out = new Map();
+  (S.model.subsystems || []).forEach((name, ss) => {
+    if (!name) return;
+    const tags = [...name.matchAll(COMP_TAG)].map((m) => m[1].toLowerCase());
+    if (!tags.length) return;
+    const base = name.replace(COMP_TAG, "").trim();
+    if (!out.has(base)) out.set(base, []);
+    out.get(base).push({ ss, name, comp: TAG_TO_COMP[tags[tags.length - 1]] || "c" });
+  });
+  for (const [k, v] of out) if (v.length < 2) out.delete(k);     // one compartment is not a split
+  return (S._membFam = out);
+}
+
+/** The compartments a subsystem's own reactions use: all of them, and the organelles among them. */
+function compsUsedBy(ss) {
+  const cache = (S._ssComps ||= new Map());
+  if (cache.has(ss)) return cache.get(ss);
+  const cur = S.index.currency, set = new Set();
+  for (const r of S.model.rxns) {
+    if (r.removed || r.ss !== ss) continue;
+    let any = false;
+    for (const m of r.m) if (!cur[S.model.mets[m].b]) { set.add(S.model.mets[m].c); any = true; }
+    if (!any) for (const m of r.m) set.add(S.model.mets[m].c);
+  }
+  const all = [...set];
+  const out = { all, orgs: all.filter((c) => c !== "c" && c !== "e") };
+  cache.set(ss, out);
+  return out;
+}
+
+/** The family a subsystem belongs to, or null. */
+function familyOf(ss) {
+  const name = S.model.subsystems[ss];
+  if (!name) return null;
+  const base = name.replace(COMP_TAG, "").trim();
+  const parts = membraneFamilies().get(base);
+  if (parts && parts.some((p) => p.ss === ss)) return { base, parts };
+  // Not split by name, but a pathway whose own reactions sit in more than one compartment is just as much
+  // a pathway across a membrane -- and there are far more of those than there are "(mitochondrial)" names.
+  // Any organelle at all is worth drawing. A pathway that happens entirely inside the mitochondrion is
+  // still telling you where it happens, and two of those even carry a "(mitochondrial)" name without
+  // having a sibling to be split from.
+  const { orgs } = compsUsedBy(ss);
+  if (!orgs.length) return null;
+  return { base: S.model.subsystems[ss], parts: [{ ss, comp: orgs[0] }], solo: true };
+}
+
+/**
+ * One scene for a whole family, with the compartments drawn as membranes.
+ *
+ * Every reaction is placed in the compartment its metabolites live in; a reaction whose metabolites span two
+ * compartments is a transporter and is placed ON the boundary between them, which is where it works.
+ */
+// The respiratory chain, left to right along the inner membrane, in the order the electrons travel.
+// Complex II neither spans the membrane nor pumps, which the shapes are meant to show.
+const ETC_COMPLEXES = [
+  { shape: "cI",   x: -9.6, key: "etc.cI",   re: /NADH:ubiquinone oxidoreductase/i },
+  { shape: "cII",  x: -5.1, key: "etc.cII",  re: /electron-transferring-flavoprotein dehydrogenase|succinate dehydrogenase/i },
+  { shape: "cIII", x: -0.6, key: "etc.cIII", re: /ubiquinol:ferricytochrome-c oxidoreductase/i },
+  { shape: "cIV",  x: 4,    key: "etc.cIV",  re: /ferrocytochrome-c:oxygen oxidoreductase|cytochrome c oxidase|CYOO/i },
+  { shape: "cV",   x: 9.2,  key: "etc.cV",   re: /ATP phosphohydrolase|ATP synthase/i },
+];
+
+/**
+ * Oxidative phosphorylation drawn the way it is taught: one membrane crossing the view, the intermembrane
+ * space above it and the matrix below, and each complex as its own shape embedded in the membrane. The
+ * generic compartment drawing cannot say any of that -- it collapses the whole chain into one ellipse.
+ * Returns null for anything that is not the respiratory chain.
+ */
+function etcScene(ss) {
+  const { model } = S, f = frame(), cur = S.index.currency;
+  if (!/oxidative phosphoryl/i.test(model.subsystems[ss] || "")) return null;
+  const own = [];
+  model.rxns.forEach((r, j) => { if (!r.removed && r.ss === ss) own.push(j); });
+  const of = new Map();
+  for (const j of own) {
+    const c = ETC_COMPLEXES.find((q) => q.re.test(`${model.rxns[j].n || ""} ${model.rxns[j].id}`));
+    if (c) of.set(j, c);
+  }
+  if (!of.size) return null;
+
+  const nodes = [], edges = [], at = new Map();
+  const addRxn = (j, x, y) => {
+    at.set("r" + j, nodes.length);
+    const r = model.rxns[j];
+    nodes.push({ type: 1, ref: j, x, y, label: r.n && r.n.length <= 30 ? r.n : r.id });
+  };
+  // the complexes sit in the membrane; several reactions on one complex stack vertically within it
+  const byComplex = new Map();
+  for (const [j, c] of of) { if (!byComplex.has(c.shape)) byComplex.set(c.shape, []); byComplex.get(c.shape).push(j); }
+  for (const [shape, js] of byComplex) {
+    const c = ETC_COMPLEXES.find((q) => q.shape === shape);
+    js.sort((a, b) => Math.abs(f?.v?.[b] ?? 0) - Math.abs(f?.v?.[a] ?? 0));
+    js.forEach((j, k) => addRxn(j, c.x + (k - (js.length - 1) / 2) * 1.15, 0));
+  }
+  // everything else in the subsystem is not part of the chain (the pyrophosphatases, for one): a row apart
+  const rest = own.filter((j) => !of.has(j));
+  rest.forEach((j, k) => addRxn(j, -10.5 + (k * 21) / Math.max(1, rest.length - 1 || 1), 6.4));
+
+  // Metabolites go on the side of the membrane they are really on. Protons are the whole point here, so
+  // they stay even though the rest of the map treats them as currency.
+  const keep = (m) => !cur[model.mets[m].b] || model.bases[model.mets[m].b].n === "H+";
+  const users = new Map();
+  for (const j of own) {
+    if (!at.has("r" + j)) continue;
+    for (const m of model.rxns[j].m) {
+      if (!keep(m)) continue;
+      if (!users.has(m)) users.set(m, []);
+      users.get(m).push(j);
+    }
+  }
+  const rowY = (c) => (c === "i" ? -2.9 : c === "m" ? 4 : 7.6);
+  const placed = new Map();                       // row -> points already used, so labels do not collide
+  const put = (m, x, y0, tag) => {
+    const met = model.mets[m], row = placed.get(y0) || [];
+    let y = y0, tries = 0;
+    while (row.some((q) => Math.abs(q.x - x) < 2.4 && Math.abs(q.y - y) < 1.05) && tries++ < 12) {
+      y += y0 < 0 ? -1.2 : 1.2;                   // stack away from the membrane
+      if (tries % 3 === 0) { x += 1.4; y = y0; }
+    }
+    row.push({ x, y }); placed.set(y0, row);
+    at.set(tag, nodes.length);
+    nodes.push({ type: 0, ref: m, x, y, comp: met.c, label: model.bases[met.b].n + ` [${met.c}]` });
+  };
+  for (const [m, js] of [...users].sort((a, b) => b[1].length - a[1].length)) {
+    const met = model.mets[m], y0 = rowY(met.c);
+    // One shared proton node would drag every complex's edge to the middle of the picture and bury the one
+    // thing the diagram is for. Protons get a node per complex, right where they cross.
+    if (model.bases[met.b].n === "H+" && js.length > 1) {
+      js.forEach((j) => put(m, nodes[at.get("r" + j)].x + 0.55, y0, `m${m}@${j}`));
+      continue;
+    }
+    put(m, js.reduce((t2, j) => t2 + nodes[at.get("r" + j)].x, 0) / js.length, y0, "m" + m);
+  }
+  for (const j of own) {
+    const ri = at.get("r" + j);
+    if (ri === undefined) continue;
+    model.rxns[j].m.forEach((m, q) => {
+      const mi = at.get(`m${m}@${j}`) ?? at.get("m" + m);
+      if (mi !== undefined) edges.push({ r: ri, m: mi, coef: model.rxns[j].c[q] });
+    });
+  }
+
+  const memCol = compColor("m"), imsCol = compColor("i") || compColor("m");
+  const regions = [
+    { loc: "etc:ims", label: t("etc.ims"), color: imsCol, x: 0, y: -2.2, rx: 13, ry: 2.2,
+      labelOnly: true, lx: -11.9, ly: -4.4 },
+    { loc: "etc:mat", label: t("etc.matrix"), color: memCol, x: 0, y: 3.4, rx: 13, ry: 3,
+      labelOnly: true, lx: -11.9, ly: 5.4 },
+    { loc: "etc:mem", label: t("etc.membrane"), color: memCol, shape: "band", faint: true,
+      x: 0, y: 0, rx: 13.4, ry: 1.05, lx: 12.2, ly: 3.6 },
+  ];
+  for (const c of ETC_COMPLEXES) {
+    if (!byComplex.has(c.shape)) continue;
+    regions.push({ loc: "etc:" + c.shape, label: t(c.key), color: memCol, shape: c.shape,
+      x: c.x, y: 0, rx: 1.3, ry: 3, lx: c.x, ly: -1.75 });
+  }
+  return { kind: "sub", ss: -1, focus: true, membrane: true, etc: true, nodes, edges, regions };
+}
+
+function membraneScene(base, parts) {
+  const { model, index } = S, f = frame(), cur = index.currency;
+  const inFamily = new Set();
+  for (const p of parts) model.rxns.forEach((r, j) => { if (!r.removed && r.ss === p.ss) inFamily.add(j); });
+  if (!inFamily.size) return null;
+
+  // which compartments each reaction touches, ignoring carriers
+  const compsOf = (j) => {
+    const set = new Set();
+    for (const m of model.rxns[j].m) if (!cur[model.mets[m].b]) set.add(model.mets[m].c);
+    if (!set.size) for (const m of model.rxns[j].m) set.add(model.mets[m].c);
+    return set;
+  };
+  // Which compartments the reactions genuinely use, rather than what the part names claim. The busiest win
+  // the limited number of islands; the drawing order is fixed so the nucleus and the ER stay adjacent,
+  // because the next step draws them as the one continuous structure they are.
+  const COMP_DRAW_ORDER = ["n", "r", "g", "m", "x", "l", "v", "s"];
+  const weight = new Map();
+  for (const j of inFamily) for (const c of compsOf(j)) weight.set(c, (weight.get(c) || 0) + 1);
+  const organelles = [...weight.keys()]
+    .filter((c) => c !== "c" && c !== "e" && !(c === "i" && weight.has("m")))
+    .sort((a, b) => weight.get(b) - weight.get(a))
+    .slice(0, 5)                                    // more islands than this stops being readable
+    .sort((a, b) => {
+      const ia = COMP_DRAW_ORDER.indexOf(a), ib = COMP_DRAW_ORDER.indexOf(b);
+      return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+    });
+  if (!organelles.length) return null;
+  // the cytosol holds everything; each organelle is an island inside it
+  const R_CYT = { rx: 13, ry: 8.5 };
+  // Each organelle is sized for what it has to hold, then they are packed left to right. Fixed radii meant
+  // fixed caps on how many reactions would fit, and the merged view ended up drawing fewer reactions than
+  // one of the halves it replaced -- 106 of the carnitine shuttle's 308, against 131 in the ER part alone.
+  const orgLoad = new Map(organelles.map((c) => [c, 0]));
+  for (const j of inFamily) {
+    const org = [...compsOf(j)].find((c) => orgLoad.has(c));
+    if (org) orgLoad.set(org, orgLoad.get(org) + 1);
+  }
+  const span = R_CYT.rx * 1.9;
+  const wOf = (c) => Math.sqrt(Math.max(6, orgLoad.get(c)));
+  const totW = organelles.reduce((t2, c) => t2 + wOf(c), 0) || 1;
+  const sized = organelles.map((c) => {
+    const rx = Math.max(2.6, Math.min(7.5, (span * (wOf(c) / totW)) / 2.05));
+    return { comp: c, rx, ry: rx * 0.82 };
+  });
+  const used = sized.reduce((t2, o) => t2 + 2 * o.rx, 0) + 1.3 * Math.max(0, sized.length - 1);
+  let cursor = -used / 2;
+  const slots = sized.map((o) => {
+    const x = cursor + o.rx;
+    cursor += 2 * o.rx + 1.3;
+    return { comp: o.comp, x, y: 1.2, rx: o.rx, ry: o.ry };
+  });
+  const slotOf = new Map(slots.map((o) => [o.comp, o]));
+  // 98 of the 101 cytosol/nucleus reactions in Human-GEM never touch the ER: they are nuclear pore
+  // transport, which small molecules cross by diffusion. So the ER may only cover part of the envelope,
+  // and those transporters belong on the stretch that is still open to the cytosol.
+  const erAtNucleus = slotOf.has("n") && slotOf.has("r");
+  // the inner mitochondrial compartment is drawn inside the mitochondrion, not as an island of its own
+  if (slotOf.has("m") && !slotOf.has("i")) slotOf.set("i", slotOf.get("m"));
+
+  const nodes = [], edges = [], at = new Map();
+  const place = (j) => {
+    const cs = compsOf(j);
+    const org = [...cs].find((c) => slotOf.has(c));
+    if (cs.size > 1 && org) return { on: "membrane", o: slotOf.get(org) };     // a transporter
+    if (org && cs.size === 1) return { on: "inside", o: slotOf.get(org) };
+    return { on: "cytosol", o: null };
+  };
+  const groups = { cytosol: [], membrane: new Map(), inside: new Map() };
+  for (const j of inFamily) {
+    const p = place(j);
+    if (p.on === "cytosol") groups.cytosol.push(j);
+    else {
+      const bag = p.on === "membrane" ? groups.membrane : groups.inside;
+      if (!bag.has(p.o.comp)) bag.set(p.o.comp, []);
+      bag.get(p.o.comp).push(j);
+    }
+  }
+  const byFlux = (a, b) => Math.abs(f?.v?.[b] ?? 0) - Math.abs(f?.v?.[a] ?? 0);
+  const addRxn = (j, x, y) => {
+    const r = model.rxns[j];
+    at.set("r" + j, nodes.length);
+    nodes.push({ type: 1, ref: j, x, y, label: r.n && r.n.length <= 26 ? r.n : r.id });
+  };
+  // Cytosolic reactions ring the organelles instead of queueing in a row above them. The cytosol is the
+  // whole of the space outside the organelles, so the drawing should use it; a row crowded the labels into
+  // one band and left the sides empty. The radius alternates slightly so neighbouring labels miss each other.
+  {
+    const arr = groups.cytosol.sort(byFlux);
+    const cy = slots.length ? slots.reduce((s, o) => s + o.y, 0) / slots.length : 0;
+    const reach = Math.max(...slots.map((o) => Math.abs(o.x) + o.rx), R_CYT.rx * 0.8);
+    arr.forEach((j, k) => {
+      const a = -Math.PI / 2 + ((k + 0.5) / arr.length) * Math.PI * 2;
+      const f2 = k % 2 ? 0.9 : 1;                 // stagger, to keep the labels off each other
+      addRxn(j, Math.cos(a) * (reach + 2.6) * f2, cy + Math.sin(a) * R_CYT.ry * 0.92 * f2);
+    });
+  }
+  for (const o of slots) {
+    // transporters sit on the organelle's own boundary
+    const free = erAtNucleus && o.comp === "n";    // keep off the arc the ER covers
+    (groups.membrane.get(o.comp) || []).sort(byFlux).forEach((j, k, arr) => {
+      const t2 = (k + 0.5) / Math.max(1, arr.length);
+      const a = free ? Math.PI * (0.58 + 0.84 * t2)            // the side still open to the cytosol
+                     : -Math.PI / 2 + t2 * Math.PI * 2;        // all the way round
+      addRxn(j, o.x + o.rx * Math.cos(a), o.y + o.ry * Math.sin(a));
+    });
+    // and the rest inside it
+    (groups.inside.get(o.comp) || []).sort(byFlux).forEach((j, k, arr) => {
+      const cols = Math.ceil(Math.sqrt(arr.length)), row = Math.floor(k / cols), col = k % cols;
+      const rows = Math.ceil(arr.length / cols);
+      addRxn(j, o.x + ((col + 0.5) / cols - 0.5) * o.rx * 1.15, o.y + ((row + 0.5) / rows - 0.5) * o.ry * 1.1);
+    });
+  }
+  // Metabolites go where they actually are. A cytosolic carnitine belongs outside the mitochondrion and a
+  // matrix one inside it; placing both at the centroid of the reactions that use them would put the two
+  // sides of a transport step on top of each other and lose the only thing this view exists to show.
+  const users = new Map();
+  for (const j of inFamily) {
+    if (!at.has("r" + j)) continue;
+    for (const m of model.rxns[j].m) {
+      if (cur[model.mets[m].b]) continue;
+      if (!users.has(m)) users.set(m, []);
+      users.get(m).push(j);
+    }
+  }
+  const seen = new Map();
+  for (const m of users.keys()) seen.set(model.mets[m].b, (seen.get(model.mets[m].b) || 0) + 1);
+  // inside its own compartment, pull towards the reactions that use it, then clamp back in
+  const clamp = (x, y, o) => {
+    if (!o) {                                   // cytosol: outside every organelle, inside the cell
+      for (const q of slots) {
+        const dx = (x - q.x) / (q.rx * 1.18), dy = (y - q.y) / (q.ry * 1.18);
+        const d = Math.hypot(dx, dy);
+        if (d < 1 && d > 1e-6) { x = q.x + (dx / d) * q.rx * 1.18; y = q.y + (dy / d) * q.ry * 1.18; }
+      }
+      const dx = x / (R_CYT.rx * 0.93), dy = y / (R_CYT.ry * 0.9), d = Math.hypot(dx, dy);
+      if (d > 1) { x /= d; y /= d; }
+      return [x, y];
+    }
+    const dx = (x - o.x) / (o.rx * 0.78), dy = (y - o.y) / (o.ry * 0.74), d = Math.hypot(dx, dy);
+    return d > 1 ? [o.x + dx / d * o.rx * 0.78, o.y + dy / d * o.ry * 0.74] : [x, y];
+  };
+  for (const [m, js] of users) {
+    const met = model.mets[m];
+    const home = slotOf.get(met.c) || null;     // the compartment this metabolite lives in
+    const pts = js.map((j) => nodes[at.get("r" + j)]);
+    let x = pts.reduce((s, n) => s + n.x, 0) / pts.length;
+    let y = pts.reduce((s, n) => s + n.y, 0) / pts.length;
+    if (home) { x = home.x + (x - home.x) * 0.55; y = home.y + (y - home.y) * 0.55; }
+    else { y -= 0.9; }                          // cytosolic ones sit a little above their reactions
+    [x, y] = clamp(x, y, home);
+    at.set("m" + m, nodes.length);
+    nodes.push({ type: 0, ref: m, x, y,
+      label: model.bases[met.b].n + (seen.get(met.b) > 1 ? ` [${met.c}]` : ""), comp: met.c });
+  }
+  for (const j of inFamily) {
+    const ri = at.get("r" + j);
+    if (ri === undefined) continue;
+    const r = model.rxns[j];
+    r.m.forEach((m, q) => { const mi = at.get("m" + m); if (mi !== undefined) edges.push({ r: ri, m: mi, coef: r.c[q] }); });
+  }
+  // the membranes themselves, drawn by the same code as the cell view
+  // No cell outline: whatever is not inside an organelle is cytosol by definition, so drawing a boundary
+  // around the whole scene only added an empty ring. The label alone carries the meaning; R_CYT survives
+  // as the (invisible) extent the layout is laid out within.
+  // ...and no cytosol label either when nothing of the pathway is actually out there: beta oxidation lives
+  // entirely inside the peroxisome and the mitochondrion, so labelling the empty space only misleads.
+  const cytosolUsed = groups.cytosol.length > 0
+    || [...users.keys()].some((m) => !slotOf.has(model.mets[m].c));
+  const regions = [{ loc: "c", comp: "c", x: 0, y: 0, rx: R_CYT.rx, ry: R_CYT.ry,
+    lx: -R_CYT.rx * 0.88, ly: -R_CYT.ry * 0.92, cell: true, labelOnly: true, noLabel: !cytosolUsed }];
+  const nuc = slotOf.get("n"), er = slotOf.get("r");
+  for (const o of slots) {
+    const reg = { loc: o.comp, comp: o.comp, x: o.x, y: o.y, rx: o.rx, ry: o.ry, lx: o.x, ly: o.y - o.ry - 0.45 };
+    if (o.comp === "n") reg.double = true;                       // inner and outer nuclear membrane
+    if (o.comp === "g") reg.stack = 4;                           // cisternae, not a vesicle
+    if (o.comp === "r") {
+      reg.ribo = true;                                           // ribosomes on the cytosolic face
+      // The outer nuclear membrane IS ER membrane, and the perinuclear space is continuous with the ER
+      // lumen, so the two are drawn as one structure rather than as neighbouring islands. The Golgi, by
+      // contrast, is deliberately left detached: it exchanges with the ER by vesicles, not by continuity.
+      if (nuc) {
+        // The ER ensheathes the nucleus and extends away from it. Earlier this reached into the nucleus and
+        // read as the ER passing straight through it; now it encloses the nuclear envelope and leaves the
+        // nucleoplasm as a hole, so the perinuclear space falls inside the ER's own lumen, which is what it is.
+        const shift = Math.min(nuc.rx * 0.26, er.rx * 0.26);
+        reg.x = er.x - shift;                                    // the nucleus sits to its left
+        reg.rx = er.rx + shift;                                  // grow, so the ER's own contents stay inside
+        reg.perinuclear = true;                                  // ribosomes crowd the end next to the nucleus
+        reg.lx = er.x;                                           // label stays over the ER's own body
+      }
+    }
+    regions.push(reg);
+    // the inner mitochondrial membrane is where the carnitine shuttle actually does its work
+    if (o.comp === "m" && S.index.compName("i")) {
+      regions.push({ loc: "mem:i", comp: "i", x: o.x, y: o.y, rx: o.rx * 0.82, ry: o.ry * 0.78, wavy: 18, noLabel: true });
+    }
+  }
+  // paint the ER first, so the nuclear envelope stays crisp where the ER laps over it
+  const iN = regions.findIndex((r) => r.comp === "n"), iR = regions.findIndex((r) => r.comp === "r");
+  if (iN >= 0 && iR >= 0 && iN < iR) regions.splice(iR, 0, ...regions.splice(iN, 1));
+  return { kind: "sub", ss: -1, focus: true, membrane: true, nodes, edges,
+    regions: regions.map((r) => ({ ...r, label: locName(r.loc), color: compColor(r.comp) })) };
+}
+
+/** The merged, membrane-aware view of a split pathway family. */
+function membraneHtml(base, soloSs = -1) {
+  const head = `<div class="kind">${t("memb.kind")}</div><h3>${esc(base)}</h3>`;
+  const fam = membraneFamilies().get(base);
+  if (!fam) {
+    if (soloSs < 0) return head;
+    // one pathway, not split by name, drawn in the compartments its reactions actually occupy
+    const own = [];
+    S.model.rxns.forEach((r, j) => { if (!r.removed && r.ss === soloSs) own.push(j); });
+    return head + `<p class="hint">${t("memb.cardSolo", { comps: compsUsedBy(soloSs).all.map(compName).join(", ") })}</p>`
+      + scopeCards(own, frame())
+      + `<h4>${t("memb.other")}</h4><div class="reg-list">`
+      + `<div class="reg-row flat" data-go="part:${soloSs}"><span class="nm">${t("memb.plain")}</span>`
+      + `<span class="val">${own.length}</span></div></div>`;
+  }
+  const rxns = [];
+  for (const p of fam) S.model.rxns.forEach((r, j) => { if (!r.removed && r.ss === p.ss) rxns.push(j); });
+  return `<div class="kind">${t("memb.kind")}</div><h3>${esc(base)}</h3>`
+    + `<p class="hint">${t("memb.card", { n: fam.length, comps: fam.map((p) => compName(p.comp)).join(", ") })}</p>`
+    + scopeCards(rxns, frame())
+    + `<h4>${t("memb.focusHead")}</h4><div class="reg-list">`
+    + fam.map((p) => `<div class="reg-row flat" data-go="part:${p.ss}"><span class="nm">${esc(S.model.subsystems[p.ss])}</span>`
+        + `<span class="val">${rxns.filter((j) => S.model.rxns[j].ss === p.ss).length}</span></div>`).join("")
+    + `</div>`;
+}
+
+/** Open the membrane view of the family a subsystem belongs to. */
+function openMembraneView(ss, quiet = false, keepSel = false) {
+  const fam = familyOf(ss);
+  if (!fam) return false;
+  const sc = etcScene(ss) || membraneScene(fam.base, fam.parts);
+  if (!sc) return false;
+  navPush();
+  S.view = { kind: "focus", ss: -1, center: { type: "membrane", ref: fam.base, ss: fam.solo ? ss : -1 } };
+  $("listView").hidden = true;
+  map.setScene(sc);
+  resetTrail();
+  if (!keepSel) S.sel = { type: "membrane", base: fam.base, ss: fam.solo ? ss : -1 };
+  renderCrumbs(); applyFrame(); renderDetails();
   return true;
 }
 
@@ -2271,7 +2706,12 @@ function onSearchPick(it) {
 function onMapSelect(node) {
   if (node?.ghost) { goToPathwayOf(node.ref); return; } // a reaction of another pathway: go there
   // adaptive view: a click on a metabolite or reaction re-arranges the map around it
-  if (S.adaptive && node && node.type < 2 && !(S.view.kind === "focus" && S.view.center.type === (node.type ? "rxn" : "met") && S.view.center.ref === node.ref)) { openFocus({ type: node.type ? "rxn" : "met", ref: node.ref }); return; }
+  // Adaptive re-layout rebuilds the map around the clicked node, which would throw away a picture that was
+  // built to show something the node alone cannot: the membranes a pathway works across, or the stretch a
+  // regulator controls. In those two views a click selects without re-arranging; the fan-out of a
+  // metabolite's other reactions (applyGhosts) still gives a way onward.
+  const keepsLayout = S.view.kind === "focus" && (S.view.center?.type === "membrane" || S.view.center?.type === "regulon");
+  if (S.adaptive && !keepsLayout && node && node.type < 2 && !(S.view.kind === "focus" && S.view.center.type === (node.type ? "rxn" : "met") && S.view.center.ref === node.ref)) { openFocus({ type: node.type ? "rxn" : "met", ref: node.ref }); return; }
   // Clicking empty space deselects to whatever the map is showing: the pathway in a pathway view, the
   // regulon in a regulon view. Dropping all the way to the model summary while a regulon is on screen
   // contradicts the hierarchy the sidebar now shows.
@@ -3539,6 +3979,7 @@ function selLabel(sel) {
     case "grp": return String(sel.g ?? "");
     case "gene": return geneSymbol(sel.sym);
     case "regulon": return sel.tf;
+    case "membrane": return sel.base;
     default: return "";
   }
 }
@@ -3561,6 +4002,7 @@ function wireGo(root) {
       if (k === "rxn") gotoReaction(+id);
       else if (k === "met") gotoMet(+id);
       else if (k === "sub") openSubsystem(+id);
+      else if (k === "part") openSubsystem(+id, false, null, true);   // this one half, on purpose
       else if (k === "base") gotoBase(+id);
       else if (k === "gene") selectDown({ type: "gene", sym: id });
     });
@@ -4283,7 +4725,7 @@ function regulonSummaryHtml(f) {
       + REG.routes.routes.slice(0, 6).map((rt, idx) =>
           `<details class="rt-list" data-rtdetail="${idx}"><summary>${esc(routeName(rt) || t("reg.route", { i: idx + 1, n: rt.length }))}`
           + `<span class="rt-n">${rt.length}</span></summary><div class="reg-list">`
-          + rt.slice(0, 40).map((j) => `<div class="reg-row" data-regrxn="${j}"><span class="nm">${esc(S.model.rxns[j].n || S.model.rxns[j].id)}</span>`
+          + rt.slice(0, 40).map((j) => `<div class="reg-row flat" data-regrxn="${j}"><span class="nm">${esc(S.model.rxns[j].n || S.model.rxns[j].id)}</span>`
               + `<span class="val">${f?.v ? fmtFlux(f.v[j]) : ""}</span></div>`).join("")
           + (rt.length > 40 ? `<div class="hint">${t("reg.more", { n: rt.length - 40 })}</div>` : "")
           + `</div></details>`).join("")
@@ -4935,7 +5377,14 @@ function rxnListHtml(kind, title, rxns, ss, canOpen) {
       }).join("") + `</div>`;
     }
   }
+  // When this pathway is one half of a compartment-split family, offer the whole thing with its membranes.
+  const fam = ss >= 0 ? familyOf(ss) : null;
+  const famBtn = fam
+    ? `<div class="actions"><button data-act="membrane">${fam.solo ? t("memb.openSolo") : t("memb.open", { n: fam.parts.length })}</button></div>`
+      + `<p class="hint">${fam.solo ? t("memb.whySolo") : t("memb.why", { base: esc(fam.base) })}</p>`
+    : "";
   return `<div class="kind">${esc(kind)}</div><h3>${esc(title)}</h3>
+    ${famBtn}
     ${scopeCards(rxns, f)}
     <div class="meta">${t("sub.meta", { n: rows.length, a: act.length })}${drawable(ss) ? "" : t("sub.listOnly")}</div>
     ${canOpen ? `<div class="actions"><button data-act="open">${t("sub.open")}</button></div>` : ""}
@@ -5098,6 +5547,7 @@ function renderDetails() {
       : sel.type === "sub" ? subHtml(sel.ss)
       : sel.type === "grp" ? grpHtml(sel.g)
       : sel.type === "regulon" ? regulonHtml(sel.tf)
+      : sel.type === "membrane" ? membraneHtml(sel.base, sel.ss ?? -1)
       : geneHtml(sel.sym);
   } catch (err) {
     console.error("renderDetails:", err);
@@ -5135,6 +5585,7 @@ function renderDetails() {
     el.onclick = () => regMarkTf(el.dataset.marktf);
   });
   const on = (act, fn) => { const b = box.querySelector(`[data-act="${act}"]`); if (b) b.onclick = fn; };
+  on("membrane", () => { const ss = S.sel?.type === "sub" ? S.sel.ss : -1; if (ss >= 0) openMembraneView(ss); });
   if (sel?.type === "met") {
     const m = sel.met, st = S.structures[S.model.bases[S.model.mets[m].b].id], f = frame();
     const host = box.querySelector("#detMol");
@@ -5516,7 +5967,11 @@ function bindUi() {
   $("groupSel").onchange = (ev) => {
     S.grouping = ev.target.value;
     try { localStorage.setItem("metflux.view", S.grouping); } catch { /* ignore */ }
-    if (S.view.kind === "sub") openSubsystem(S.view.ss, true); else { S.sel = null; openGlobal(); renderDetails(); }
+    if (S.view.kind === "sub") openSubsystem(S.view.ss, true, null, !!S.view.part);
+    // Membrane and regulon scenes are built around one centre and do not depend on the grouping, so the
+    // view stays as it is; only the root crumb is repainted, because it now leads back to a different map.
+    else if (S.view.kind === "focus") renderCrumbs();
+    else { S.sel = null; openGlobal(); renderDetails(); }
   };
   $("qtySel").value = S.quantity;
   $("qtySel").onchange = (ev) => {

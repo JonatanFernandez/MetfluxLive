@@ -458,7 +458,9 @@ export class MapView {
     c.addEventListener("pointerleave", () => { this.hover = -1; this.hooks.onHover?.(null); });
     // right click on a node: context menu (the app decides what is in it)
     c.addEventListener("contextmenu", (ev) => {
-      if (ev.pointerType === "touch" || pts.size) { ev.preventDefault(); return; } // touch: handled by the long press
+      // contextmenu fires between pointerdown and pointerup, so the mouse's own pointer is still in pts and
+      // pts.size was never 0 here -- it swallowed every right click. Only a touch gesture should suppress it.
+      if (ev.pointerType === "touch" || [...pts.values()].some((p) => p.touch)) { ev.preventDefault(); return; }
       const r = c.getBoundingClientRect();
       const h = this._hit(ev.clientX - r.left, ev.clientY - r.top);
       if (h < 0 || !this.hooks.onContext) return;
@@ -580,6 +582,9 @@ export class MapView {
     const sc = this.scene, ns = sc.nodes, z = this.cam.z;
     const sx = new Float32Array(ns.length), sy = new Float32Array(ns.length);
     for (let i = 0; i < ns.length; i++) { sx[i] = this._sx(ns[i].x); sy[i] = this._sy(ns[i].y); }
+    // Compartment outlines belong to the scene, not to one kind of view: a pathway drawn across a membrane
+    // needs them as much as the cell view does, and they go underneath everything else.
+    if (sc.regions) this._drawRegions(ctx);
     const sel = this.selected >= 0 ? this.selected : this.hover;
     const near = new Set();
     if (sel >= 0) { near.add(sel); for (const e of sc.edges) { if (e.r === sel) near.add(e.m); if (e.m === sel) near.add(e.r); } }
@@ -756,6 +761,7 @@ export class MapView {
 
     // labels: selection first, then by flux
     const boxes = [];
+    if (sc.regions) this._regionLabels(ctx, boxes);   // compartment names first, so nodes yield to them
     const order = sc.labelOrder || (sc.labelOrder = ns.map((_, i) => i));
     order.sort((p, q) => ns[q].flux - ns[p].flux);
     const maxLabels = Math.round((this.w * this.h) / 9000);
@@ -796,11 +802,66 @@ export class MapView {
   }
 
   /** Cell view backdrop: compartments as membrane-bounded shapes. */
+/** Compartment names over their outlines. Shared by the cell view and any scene that carries regions. */
+  _regionLabels(ctx, boxes) {
+    for (const r of this.scene.regions || []) {
+      if (r.noLabel) continue;
+      ctx.save();
+      try { ctx.letterSpacing = "1px"; } catch { /* older browsers */ }
+      this._label(ctx, r.label.toUpperCase(), this._sx(r.lx), this._sy(r.ly), r.cell || r.labelOnly ? 12 : 10.5, hexA(r.color, 0.95), boxes);
+      ctx.restore();
+    }
+  }
+
+  /** The conceptual shapes of the respiratory complexes, drawn in the plane of a flat membrane. */
+  _drawShape(ctx, r, cx, cy, k) {
+    const P = (x, y) => [cx + x * k, cy + y * k];
+    const poly = (pts) => {
+      ctx.beginPath();
+      pts.forEach(([x, y], i) => (i ? ctx.lineTo(...P(x, y)) : ctx.moveTo(...P(x, y))));
+      ctx.closePath();
+    };
+    // y runs from the intermembrane space (negative) through the membrane to the matrix (positive)
+    switch (r.shape) {
+      case "band":
+        ctx.beginPath();
+        ctx.rect(cx - r.rx * k, cy - r.ry * k, 2 * r.rx * k, 2 * r.ry * k);
+        break;
+      case "cI":                       // L-shaped: membrane arm plus the long arm into the matrix
+        poly([[-1, -1.05], [0.95, -1.05], [0.95, 1.05], [0.3, 1.05], [0.3, 3], [-1, 3]]);
+        break;
+      case "cII":                      // does not span the membrane and pumps nothing: it sits on the matrix face
+        poly([[-0.95, -0.15], [0.95, -0.15], [0.8, 2.1], [-0.8, 2.1]]);
+        break;
+      case "cIII":                     // dimeric, bulging into both spaces
+        poly([[-1.15, -1.5], [1.15, -1.5], [1.15, 1.7], [-1.15, 1.7]]);
+        break;
+      case "cIV":                      // tapering towards the matrix
+        poly([[-1.25, -1.35], [1.25, -1.35], [0.72, 1.6], [-0.72, 1.6]]);
+        break;
+      case "cV":                       // F0 in the membrane, a stalk, and the F1 head out in the matrix
+        poly([[-0.78, -1.05], [0.78, -1.05], [0.78, 1.05], [-0.78, 1.05]]);
+        ctx.fillStyle = hexA(r.color, 0.16); ctx.fill();
+        ctx.lineWidth = 1.4; ctx.strokeStyle = hexA(r.color, 0.75); ctx.stroke();
+        poly([[-0.24, 1.05], [0.24, 1.05], [0.24, 2], [-0.24, 2]]);
+        ctx.fillStyle = hexA(r.color, 0.16); ctx.fill(); ctx.stroke();
+        ctx.beginPath();
+        ctx.ellipse(...P(0, 2.85), 1.2 * k, 0.98 * k, 0, 0, 6.2832);
+        break;
+      default:
+        return;
+    }
+    // the bilayer stays faint so the complexes embedded in it read as objects, not as more membrane
+    ctx.fillStyle = hexA(r.color, r.faint ? 0.07 : 0.2); ctx.fill();
+    ctx.lineWidth = r.faint ? 1 : 1.5; ctx.strokeStyle = hexA(r.color, r.faint ? 0.3 : 0.85); ctx.stroke();
+  }
+
   _drawRegions(ctx) {
     const k = this.cam.z * UNIT;
     for (const r of this.scene.regions) {
       if (r.labelOnly) continue;
       const cx = this._sx(r.x), cy = this._sy(r.y), rx = r.rx * k, ry = r.ry * k;
+      if (r.shape) { this._drawShape(ctx, r, cx, cy, k); continue; }
       ctx.beginPath();
       if (r.wavy) { // cristae-like inner membrane
         for (let i = 0; i <= 240; i++) {
@@ -809,13 +870,58 @@ export class MapView {
           if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
         }
         ctx.closePath();
-      } else ctx.ellipse(cx, cy, rx, ry, 0, 0, 6.2832);
+      } else if (r.stack) {
+        // The Golgi is a stack of flattened cisternae, not a vesicle. Drawing it as one more ellipse said
+        // it was an organelle like the others; the stack says what it is at a glance.
+        const n = r.stack, gap = (2 * ry) / n;
+        for (let i = 0; i < n; i++) {
+          const yy = cy - ry + gap * (i + 0.5);
+          const w2 = rx * (0.72 + 0.28 * Math.sin((Math.PI * (i + 0.5)) / n));
+          ctx.moveTo(cx - w2, yy);
+          ctx.ellipse(cx, yy, w2, gap * 0.34, 0, 0, 6.2832);
+        }
+      } else {
+        ctx.ellipse(cx, cy, rx, ry, 0, 0, 6.2832);
+        // The ER does not pass through the nucleus, it wraps around it, so the nucleus is a hole punched in
+        // the ER's lumen. Winding the inner ellipse the other way leaves that hole under a nonzero fill.
+        if (r.hole) {
+          const hx = this._sx(r.hole.x), hy = this._sy(r.hole.y);
+          ctx.moveTo(hx + r.hole.rx * k, hy);
+          ctx.ellipse(hx, hy, r.hole.rx * k, r.hole.ry * k, 0, 0, 6.2832, true);
+        }
+      }
       ctx.fillStyle = hexA(r.color, r.cell ? 0.045 : 0.07); ctx.fill();
       const w = Math.max(2.5, 0.22 * k); // lipid bilayer: soft band + crisp line
       ctx.lineWidth = w; ctx.strokeStyle = hexA(r.color, 0.2);
       if (r.dash) ctx.setLineDash([w * 2.2, w * 0.7]);
       ctx.stroke(); ctx.setLineDash([]);
       ctx.lineWidth = 1.2; ctx.strokeStyle = hexA(r.color, 0.65); ctx.stroke();
+      if (r.double) {  // nuclear envelope: two bilayers with the perinuclear space between them
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rx * 0.88, ry * 0.85, 0, 0, 6.2832);
+        ctx.lineWidth = Math.max(1.8, 0.16 * k); ctx.strokeStyle = hexA(r.color, 0.18); ctx.stroke();
+        ctx.lineWidth = 1.1; ctx.strokeStyle = hexA(r.color, 0.5); ctx.stroke();
+      }
+      if (r.ribo) {
+        // Rough ER is not evenly studded: the ribosome-bearing sheets crowd the perinuclear region and give
+        // way to smooth, ribosome-free tubules towards the periphery. So the dots are dense next to the
+        // nucleus and thin out distally, rather than ringing the whole outline. (The sheet/tubule split is a
+        // gradient, and some tubular ER does carry ribosomes, so this is the usual picture, not a rule.)
+        ctx.fillStyle = hexA(r.color, 0.5);
+        const N = 72, dot = Math.max(1.1, 0.045 * k);
+        for (let i = 0; i < N; i++) {
+          const a = (i / N) * 6.2832, px = Math.cos(a);
+          if (r.perinuclear) {
+            const u = r.riboFlip ? (1 - px) / 2 : (px + 1) / 2;   // 0 at the nuclear end, 1 at the distal tip
+            if (u > 0.72) continue;                 // the far end is smooth ER
+            if (u > 0.4 && i % 2) continue;         // thinning out
+            if (u > 0.55 && i % 3) continue;
+          } else if (i % 3) continue;
+          ctx.beginPath();
+          ctx.arc(cx + px * rx, cy + Math.sin(a) * ry, dot, 0, 6.2832);
+          ctx.fill();
+        }
+      }
     }
   }
 
@@ -911,15 +1017,7 @@ export class MapView {
     }
     this._rings(ctx, sx, sy);
     const boxes = [];
-    if (sc.regions) {
-      for (const r of sc.regions) {
-        if (r.noLabel) continue;
-        ctx.save();
-        try { ctx.letterSpacing = "1px"; } catch { /* older browsers */ }
-        this._label(ctx, r.label.toUpperCase(), this._sx(r.lx), this._sy(r.ly), r.cell || r.labelOnly ? 12 : 10.5, hexA(r.color, 0.95), boxes);
-        ctx.restore();
-      }
-    }
+    if (sc.regions) this._regionLabels(ctx, boxes);
     const order = sc.labelOrder || (sc.labelOrder = ns.map((_, i) => i));
     order.sort((p, q) => (ns[q].flux - ns[p].flux) || (ns[q].size - ns[p].size));
     const rel = z / (this.homeZoom || 1);

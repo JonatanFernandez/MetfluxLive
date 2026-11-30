@@ -5,7 +5,10 @@ const GAP = 0.42;
 const rad = (n) => 0.13 + 0.04 * Math.sqrt(Math.min(n, 450));
 const ASPECT = { mito: 1.6, er: 1.9, golgi: 1.7, nuc: 1.1, lyso: 1, perox: 1, vac: 1.1, lipid: 1 };
 // preferred organelle centres, as fractions of the cell semi-axes (y grows downwards)
-const PREF = { nuc: [-0.42, -0.12], mito: [0.42, -0.26], er: [-0.3, 0.52], golgi: [0.24, 0.55], perox: [0.7, 0.22], lyso: [-0.72, 0.3], vac: [-0.72, 0.3], lipid: [0.1, -0.55] };
+// The nucleus, the ER and the Golgi are placed as a cluster, in the order material travels through them:
+// the ER membrane is continuous with the nuclear envelope, and the Golgi sits just beyond the ER that feeds
+// it. Scattering them round the cell, as the old preferences did, drew three unrelated islands.
+const PREF = { nuc: [-0.44, -0.16], mito: [0.44, -0.24], er: [-0.42, 0.24], golgi: [-0.06, 0.54], perox: [0.7, 0.22], lyso: [-0.72, 0.3], vac: [-0.72, 0.3], lipid: [0.1, -0.55] };
 const SPARE = [[0, -0.6], [0.75, -0.1], [-0.05, 0.1], [-0.7, -0.4], [0.6, 0.6]];
 
 const inEllipse = (x, y, E, grow = 0) => {
@@ -159,6 +162,10 @@ export function buildCellLayout(model, index) {
     orgs.push({ c, role: role[c], ...shape, members, bound: { x: 0, y: 0, rx: shape.outer.rx + shape.pad + 0.2, ry: shape.outer.ry + shape.pad + 0.2 } });
   }
   orgs.sort((a, b) => b.bound.rx * b.bound.ry - a.bound.rx * a.bound.ry);
+  // The nucleus is placed first and the ER immediately after it, so the ER can be put alongside and then
+  // drawn wrapping it: their membranes are continuous, and two islands at opposite ends of the cell lie.
+  const rank = (o) => (o.role === "nuc" ? 0 : o.role === "er" ? 1 : 2);
+  orgs.sort((a, b) => rank(a) - rank(b));
 
   // ---- the cell
   const cyt = at(C.cyt), ext = C.ext ? at(C.ext) : [];
@@ -179,7 +186,13 @@ export function buildCellLayout(model, index) {
     let ok = true, spare = 0;
     for (const o of orgs) {
       const pref = PREF[o.role] || SPARE[spare++ % SPARE.length];
-      const px = pref[0] * E.rx, py = pref[1] * E.ry;
+      let px = pref[0] * E.rx, py = pref[1] * E.ry;
+      const nb = o.role === "er" && placed.find((q) => q.o.role === "nuc");
+      if (nb) {   // beside the nucleus, on the same row, on whichever side has more room
+        const side = nb.B.x <= 0 ? 1 : -1;
+        px = nb.B.x + side * (nb.B.rx + o.bound.rx);
+        py = nb.B.y;
+      }
       const cand = [];
       for (let y = -E.ry; y <= E.ry; y += 0.6) for (let x = -E.rx; x <= E.rx; x += 0.6) cand.push([(x - px) ** 2 + (y - py) ** 2, x, y]);
       cand.sort((a, b) => a[0] - b[0]);
@@ -213,8 +226,29 @@ export function buildCellLayout(model, index) {
   if (C.ext) regions.push({ loc: C.ext, comp: C.ext, x: 0, y: 0, rx: 0, ry: 0, lx: 0, ly: -cell.O.ry - maxR(ext) - 0.7, labelOnly: true });
   for (const { o, B } of placed) {
     for (const n of o.members) { n.x += B.x; n.y += B.y; }
-    regions.push({ loc: o.c, comp: o.c, x: B.x, y: B.y, rx: o.outer.rx, ry: o.outer.ry, lx: B.x, ly: B.y - o.outer.ry - o.pad - 0.45, dash: o.role === "nuc" });
+    // The organelles that are not simple vesicles get the shape that says what they are: the nuclear
+    // envelope is two bilayers, the Golgi is a stack of cisternae, and the ER carries ribosomes.
+    const reg = { loc: o.c, comp: o.c, x: B.x, y: B.y, rx: o.outer.rx, ry: o.outer.ry,
+      lx: B.x, ly: B.y - o.outer.ry - o.pad - 0.45,
+      double: o.role === "nuc" || undefined,
+      stack: o.role === "golgi" ? 4 : undefined,
+      ribo: o.role === "er" || undefined };
+    const nucP = o.role === "er" && placed.find((q) => q.o.role === "nuc");
+    if (nucP) {
+      // Two outlines that just overlap, which is how the continuity is drawn in any textbook: the ER meets
+      // the nuclear envelope and spreads away from it. Growing rather than moving the ellipse keeps the
+      // ER's own reactions inside it.
+      const left = nucP.B.x < B.x;
+      const shift = Math.min(nucP.o.outer.rx * 0.26, o.outer.rx * 0.26);
+      reg.x = B.x + (left ? -shift : shift);
+      reg.rx = o.outer.rx + shift;
+      reg.perinuclear = true;
+      reg.riboFlip = !left;            // ribosomes crowd the end that faces the nucleus
+    }
+    regions.push(reg);
     if (o.inner) regions.push({ loc: "mem:" + C.inner, comp: C.inner, x: B.x, y: B.y, rx: o.inner.rx, ry: o.inner.ry, wavy: 18, noLabel: true });
   }
+  const iN = regions.findIndex((r) => r.double), iR = regions.findIndex((r) => r.ribo);
+  if (iN >= 0 && iR >= 0 && iN < iR) regions.splice(iR, 0, ...regions.splice(iN, 1));
   return { groups, groupOf, nodes, regions };
 }

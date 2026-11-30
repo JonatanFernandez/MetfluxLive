@@ -550,6 +550,7 @@ details.sec2[open] > summary { color: var(--text); margin-bottom: 6px; }
            padding: 2px 4px; border-radius: 3px; cursor: pointer; font-size: 12px; }
 .reg-row:hover { background: var(--panel2); }
 .reg-row .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reg-row.flat { grid-template-columns: 1fr auto; }
 .reg-row .val { font-variant-numeric: tabular-nums; color: var(--muted); }
 .reg-row .reg-genes { grid-column: 2 / -1; font-size: 11px; color: var(--muted); }
 .reg-row .reg-sign { opacity: 0.7; }
