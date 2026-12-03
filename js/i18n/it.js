@@ -1377,4 +1377,12 @@ export default {
   "tour.demo.multi.9.t": "Ciò che questo non può dirti",
   "tour.demo.multi.9.b": "Con 21 metaboliti le catene a tre passaggi TF → mRNA → metabolita risultano vuote: servono un gene il cui mRNA si sia mosso e il cui metabolita sia stato misurato, e qui quell'intersezione è quasi nulla. L'ordine dei regolatori regge; le catene causali richiedono un pannello più ricco.",
   "det.failed": "Non è stato possibile costruire questo pannello: {msg}. Il resto dell'applicazione continua a funzionare; i dettagli sono nella console del browser.",
+  "memb.toPlain": "Mostra senza membrane",
+  "memb.toPlainParts": "Mostra senza membrane ({n} parti)",
+  "memb.toPlainShort": "Senza membrane",
+  "memb.choosePart": "Scegli un compartimento da aprire",
+  "sub.neighbors": "Flusso verso altre vie",
+  "sub.neighborsNone": "Nessuno scambio attivo di metaboliti con altre vie.",
+  "sub.neighborsVia": "tramite {met}",
+  "sub.neighborsTip": "{name} — uscita: {out} · ingresso: {inc} (principale: {met})",
 };

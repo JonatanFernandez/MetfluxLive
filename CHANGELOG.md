@@ -6,6 +6,28 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [Unreleased]
+
+### Added
+- **Seventh worked example (paired multi-omics in anaerobic *E. coli*)** (`js/ui/demos.js`): whole-transcriptome RNA-seq (`GSE195954`) and intracellular metabolomics (`ST002076`) from the same cultures (`ΔarcA ΔihfA` vs. WT) with step-by-step walkthrough across all 7 languages.
+- **Bidirectional membrane / plain pathway switcher** (`index.html`, `css/app.css`, `js/app.js`): prominent floating pill (`#membBtn`) directly below the top-left breadcrumb toggles at any time between compartment/membrane view and plain pathway view; for multi-part compartment-split families (e.g. *Carnitine shuttle*), switching to plain view opens a compact dropdown listing every compartment part with the entry part highlighted first.
+- **«Flux to other pathways» neighbour panel** (`js/modelindex.js`, `js/app.js`): new `ModelIndex.groupNeighbors()` computes proportional pool-balanced exchange between a pathway (or cell-view group / membrane family) and all neighbouring pathways under the active map quantity (`Carbon`, `Nitrogen`, `ATP`, `NADH`…, falling back to `Carbon` in `ΔG′m` mode) without the global top-N truncation. Neighbours are ranked by total exchange (`out + in`), annotated with direction (`→`, `←`, `⇄`), primary bridging metabolite and detailed hover breakdown, and open on click; localised across all 7 languages.
+
+### Changed
+- **Membrane view as universal default for organelle pathways** (`js/app.js`): every drawable pathway occupying or spanning organelles — including *Oxidative phosphorylation*'s respiratory-chain diagram (`etcScene`) and compartment-split families — now opens in membrane view by default from all entry points (cell view, pathway view, cascade and search), while keeping the plain pathway view one click away via the top-left switcher or sidebar button.
+- **Two-half-plane joint membrane pathway layout** (`js/app.js`): redesigned `membraneScene()` to place cytosolic reactions and metabolites strictly in the left half-plane and organelles cleanly stacked on the right (keeping Nucleus + ER perinuclear), pinning transporters to cytosol-facing membrane arcs, ordering intra-organelle chains via BFS, and running compartment-clamped repulsion to eliminate cytosolic/organelle and node overlaps across all multi-compartment pathways.
+- **Decluttered global cell layout & organelle-avoiding flow arcs** (`js/celllayout.js`, `js/ui/mapview.js`):
+  - Repositioned organelles along the inner cell periphery so the central cytosol forms one open arena instead of being bisected by the ER.
+  - Added topology-guided cytosolic packing and relaxation so pathways cluster near the organelles and cytosolic neighbours they exchange with while staying clear of organelle shadows (`0` overlaps across all 7 GEMs).
+  - Oriented each organelle's membrane ring(s) so its primary `Transport reactions` hub faces the central cytosol (placing mitochondrial outer and inner `Transport reactions` on the left side of the mitochondrion).
+  - Added cached organelle-avoiding quadratic flow curves (`_globalCurve`), cutting unrelated-organelle crossings on Human-GEM from 32.1 % down to 0.7 %.
+- **Reordered pathway & cell-group summary card** (`js/app.js`): sections now flow top-to-bottom as **Open pathway map** (with secondary *Without membranes* shortcut when applicable) → **Known regulators of this pathway** (and RNA-seq summary) → **Reactions with most flux** → **Flux flexibility** → **Flux to other pathways**.
+
+### Fixed
+- **Cell-view group membrane action & history state** (`js/app.js`): fixed `[data-act="membrane"]` when a cell-view group (`S.sel.type === "grp"`) is selected, preserved explicit plain-view (`part`) navigation across Back/Forward history, excluded massive list-only transport/exchange subsystems from membrane-view rendering, and prevented mitochondrial inner-membrane (`mem:i`) flows from treating the host mitochondrion as an obstacle in `_globalCurve`.
+
+---
+
 ## [1.2] - 2026-11-26
 
 ### Added

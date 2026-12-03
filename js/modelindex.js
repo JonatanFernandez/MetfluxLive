@@ -174,6 +174,71 @@ export class ModelIndex {
     for (const o of list) o.e = o.flow ? o.lab / o.flow : 0;
     return { gFlux, gE, gD, flows: list };
   }
+
+  /**
+   * Direct flow exchange between `targets` (one group index or a Set/array of group indices treated as one
+   * combined scope) and every other group in `G`, using the exact same proportional pool balance and weights
+   * as `groupFlows` — without the global top-N truncation, so small pathways also see all their neighbours.
+   */
+  groupNeighbors(v, G, targets, Q) {
+    const { model } = this;
+    const groupOf = G.groupOf, skip = G.skip;
+    const tSet = targets instanceof Set ? targets : Array.isArray(targets) ? new Set(targets) : new Set([targets]);
+    const W = Q?.w || (this._wC || (this._wC = Float32Array.from(model.mets, (m) => this.baseCarbons[m.b])));
+    const skipBase = Q?.skipBase || this.currency;
+    // Only inspect metabolite pools actually touched by active reactions in `tSet`
+    const touched = new Set();
+    model.rxns.forEach((r, j) => {
+      if (r.removed || !v[j] || !tSet.has(groupOf[j])) return;
+      for (const m of r.m) {
+        const b = model.mets[m].b;
+        if (skipBase[b]) continue;
+        touched.add(G.perMet ? m : b);
+      }
+    });
+    const acc = new Map();
+    const bump = (other, dir, fl, b) => {
+      let o = acc.get(other);
+      if (!o) acc.set(other, (o = { g: other, out: 0, in: 0, total: 0, top: b, topFlow: 0 }));
+      if (dir > 0) o.out += fl; else o.in += fl;
+      o.total += fl;
+      if (fl > o.topFlow) { o.topFlow = fl; o.top = b; }
+    };
+    const P = new Map(), C = new Map(), one = [0];
+    const pool = (b, mets) => {
+      P.clear(); C.clear();
+      let tp = 0, tc = 0, tProd = 0, tCons = 0;
+      for (const m of mets) {
+        const wm = W[m];
+        if (!wm) continue;
+        for (let p = this.rxnStart[m]; p < this.rxnStart[m + 1]; p++) {
+          const j = this.rxnList[p], f = v[j] * this.rxnCoef[p] * wm;
+          if (!f) continue;
+          const g = groupOf[j];
+          if (g < 0) continue;
+          const isT = tSet.has(g);
+          if (!isT && skip && skip[g]) continue;
+          if (f > 0) {
+            tp += f;
+            if (isT) tProd += f; else P.set(g, (P.get(g) || 0) + f);
+          } else {
+            const af = -f;
+            tc += af;
+            if (isT) tCons += af; else C.set(g, (C.get(g) || 0) + af);
+          }
+        }
+      }
+      if (!tp || !tc) return;
+      const norm = Math.max(tp, tc);
+      if (tProd > 0) for (const [other, cb] of C) bump(other, 1, (tProd * cb) / norm, b);
+      if (tCons > 0) for (const [other, pa] of P) bump(other, -1, (pa * tCons) / norm, b);
+    };
+    for (const id of touched) {
+      if (G.perMet) { one[0] = id; pool(model.mets[id].b, one); }
+      else pool(id, this.metsOfBase[id]);
+    }
+    return [...acc.values()].filter((o) => o.total > 1e-9).sort((a, b) => b.total - a.total);
+  }
 }
 
 const ROLE_RX = [["ext", /extracell/i], ["inner", /inner mito|intermembrane/i], ["mito", /mitochondri/i], ["cyt", /cytosol|cytoplasm/i],

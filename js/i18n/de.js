@@ -1377,4 +1377,12 @@ export default {
   "tour.demo.multi.9.t": "Was das nicht sagen kann",
   "tour.demo.multi.9.b": "Mit 21 Metaboliten bleiben die dreistufigen Ketten TF → mRNA → Metabolit leer: Sie brauchen ein Gen, dessen mRNA sich bewegt hat und dessen Metabolit gemessen wurde, und diese Schnittmenge ist hier fast leer. Die Rangfolge der Regulatoren bleibt; die kausalen Ketten brauchen ein reicheres Panel.",
   "det.failed": "Dieses Panel konnte nicht erstellt werden: {msg}. Der Rest der Anwendung funktioniert weiterhin; Einzelheiten stehen in der Browser-Konsole.",
+  "memb.toPlain": "Ohne Membranen anzeigen",
+  "memb.toPlainParts": "Ohne Membranen anzeigen ({n} Teile)",
+  "memb.toPlainShort": "Ohne Membranen",
+  "memb.choosePart": "Kompartiment zum Öffnen wählen",
+  "sub.neighbors": "Fluss zu anderen Stoffwechselwegen",
+  "sub.neighborsNone": "Kein aktiver Metabolitaustausch mit anderen Wegen.",
+  "sub.neighborsVia": "über {met}",
+  "sub.neighborsTip": "{name} — ausgehend: {out} · eingehend: {inc} (Hauptmetabolit: {met})",
 };

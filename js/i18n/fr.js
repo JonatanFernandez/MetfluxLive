@@ -1377,4 +1377,12 @@ export default {
   "tour.demo.multi.9.t": "Ce que cela ne peut pas dire",
   "tour.demo.multi.9.b": "Avec 21 métabolites, les chaînes à trois étapes FT → ARNm → métabolite ressortent vides : il leur faut un gène dont l'ARNm a bougé et dont le métabolite a été mesuré, et cette intersection est ici presque vide. Le classement des régulateurs tient ; les chaînes causales exigent un panel plus riche.",
   "det.failed": "Ce panneau n'a pas pu être construit : {msg}. Le reste de l'application fonctionne toujours ; la console du navigateur contient les détails.",
+  "memb.toPlain": "Voir sans membranes",
+  "memb.toPlainParts": "Voir sans membranes ({n} parties)",
+  "memb.toPlainShort": "Sans membranes",
+  "memb.choosePart": "Choisir un compartiment à ouvrir",
+  "sub.neighbors": "Flux vers d'autres voies",
+  "sub.neighborsNone": "Aucun échange actif de métabolites avec d'autres voies.",
+  "sub.neighborsVia": "via {met}",
+  "sub.neighborsTip": "{name} — sortant : {out} · entrant : {inc} (principal : {met})",
 };

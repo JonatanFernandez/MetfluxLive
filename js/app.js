@@ -534,9 +534,10 @@ function openGlobal() {
 
 /** Open a pathway map; `grp` restricts a list view to one cell-view group. */
 function openSubsystem(ss, keepSel = false, grp = null, asPart = false) {
-  // A pathway the model splits by compartment opens as the whole thing with its membranes. The halves are
-  // still listed on that card and still reachable, but they are no longer where navigation drops you.
-  if (!asPart && !NAV.restoring && grp === null) {
+  // Any drawable pathway that spans or occupies an organelle opens with its membranes by default, from every
+  // entry point (cell view, pathway view, cascade, search). The plain pathway view stays one click away via
+  // `asPart = true` (the top-left switcher button or the sidebar card).
+  if (!asPart && !NAV.restoring) {
     const fam = familyOf(ss);
     if (fam && openMembraneView(ss, false, keepSel)) return;
   }
@@ -551,6 +552,15 @@ function openSubsystem(ss, keepSel = false, grp = null, asPart = false) {
 }
 
 const openGroup = (g) => openSubsystem(cellLayout().groups[g].ss, false, g);
+
+function closeMembMenu() { const m = $("membMenu"); if (m) m.hidden = true; }
+if (typeof document !== "undefined") {
+  document.addEventListener("pointerdown", (e) => {
+    const w = $("membWrap"), m = $("membMenu");
+    if (m && !m.hidden && w && !w.contains(e.target)) m.hidden = true;
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMembMenu(); });
+}
 
 function renderCrumbs() {
   const c = $("crumbs");
@@ -572,6 +582,67 @@ function renderCrumbs() {
     const cur = document.createElement("span");
     cur.textContent = S.model.subsystems[S.view.ss] + (S.view.grp != null ? " · " + locName(cellLayout().groups[S.view.grp].loc) : "");
     c.append(sep, cur);
+  }
+  const mw = $("membWrap"), mb = $("membBtn"), mm = $("membMenu");
+  if (mw && mb && mm) {
+    mm.hidden = true;
+    mm.textContent = "";
+    if ((S.view.kind === "sub" || S.view.kind === "list") && S.view.ss >= 0) {
+      const fam = familyOf(S.view.ss);
+      if (fam) {
+        mw.hidden = false;
+        mb.className = "memb-pill";
+        mb.textContent = fam.solo ? t("memb.openSolo") : t("memb.open", { n: fam.parts.length });
+        mb.title = fam.solo ? t("memb.whySolo") : t("memb.why", { base: fam.base });
+        mb.onclick = () => openMembraneView(S.view.ss);
+      } else {
+        mw.hidden = true;
+        mb.onclick = null;
+      }
+    } else if (S.view.kind === "focus" && S.view.center?.type === "membrane") {
+      const cn = S.view.center;
+      const famParts = cn.ss >= 0 ? [{ ss: cn.ss }] : (membraneFamilies().get(cn.ref) || []);
+      if (famParts.length === 1) {
+        mw.hidden = false;
+        mb.className = "memb-pill plain";
+        mb.textContent = t("memb.toPlain");
+        mb.title = t("memb.plain");
+        mb.onclick = () => openSubsystem(famParts[0].ss, false, null, true);
+      } else if (famParts.length > 1) {
+        mw.hidden = false;
+        mb.className = "memb-pill plain has-menu";
+        mb.textContent = t("memb.toPlainParts", { n: famParts.length });
+        mb.title = t("memb.choosePart");
+        const originSs = cn.originSs ?? -1;
+        const ordered = [...famParts].sort((x, y) => (y.ss === originSs ? 1 : 0) - (x.ss === originSs ? 1 : 0));
+        const head = document.createElement("div");
+        head.className = "mm-head";
+        head.textContent = t("memb.choosePart");
+        mm.appendChild(head);
+        for (const p of ordered) {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.role = "menuitem";
+          if (p.ss === originSs) b.className = "origin";
+          const nm = document.createElement("span");
+          nm.className = "mm-nm";
+          nm.textContent = S.model.subsystems[p.ss];
+          const cnt = document.createElement("span");
+          cnt.className = "mm-n";
+          cnt.textContent = String(S.index.rxnsOfSub[p.ss]?.length || 0);
+          b.append(nm, cnt);
+          b.onclick = () => { mm.hidden = true; openSubsystem(p.ss, false, null, true); };
+          mm.appendChild(b);
+        }
+        mb.onclick = (e) => { e.stopPropagation(); mm.hidden = !mm.hidden; };
+      } else {
+        mw.hidden = true;
+        mb.onclick = null;
+      }
+    } else {
+      mw.hidden = true;
+      mb.onclick = null;
+    }
   }
 }
 
@@ -625,13 +696,13 @@ function navGo(dir) {
     else if (v.kind === "focus") {
       if (v.center?.type === "membrane") {
         const fam = membraneFamilies().get(v.center.ref);
-        const ss = fam ? fam[0].ss : (v.center.ss ?? -1);
+        const ss = v.center.originSs >= 0 ? v.center.originSs : (fam ? fam[0].ss : (v.center.ss ?? -1));
         if (ss < 0 || !openMembraneView(ss)) openGlobal();
       } else if (v.center?.type === "regulon") {
         const rxns = REG.result?.tfs.find((x) => x.tf === v.center.ref)?.metRxns || REG.markedRxns;
         if (!rxns?.size || !openRegulonView(rxns, true, v.center.ref, v.center.routeIdx ?? 0)) openGlobal();
       } else openFocus(v.center);
-    } else openSubsystem(v.ss, true, v.grp ?? null);
+    } else openSubsystem(v.ss, true, v.grp ?? null, !!v.part);
     S.sel = st.sel;
     SEL_TRAIL = st.trail ? st.trail.slice() : [];
     map.cam = { ...st.cam }; map.camTarget = null;
@@ -933,7 +1004,7 @@ function compsUsedBy(ss) {
 /** The family a subsystem belongs to, or null. */
 function familyOf(ss) {
   const name = S.model.subsystems[ss];
-  if (!name) return null;
+  if (!name || !drawable(ss) || S.index.isTransportSub[ss]) return null;
   const base = name.replace(COMP_TAG, "").trim();
   const parts = membraneFamilies().get(base);
   if (parts && parts.some((p) => p.ss === ss)) return { base, parts };
@@ -997,7 +1068,7 @@ function etcScene(ss) {
   }
   // everything else in the subsystem is not part of the chain (the pyrophosphatases, for one): a row apart
   const rest = own.filter((j) => !of.has(j));
-  rest.forEach((j, k) => addRxn(j, -10.5 + (k * 21) / Math.max(1, rest.length - 1 || 1), 6.4));
+  rest.forEach((j, k) => addRxn(j, -10.5 + (k * 21) / Math.max(1, rest.length - 1 || 1), 6.8));
 
   // Metabolites go on the side of the membrane they are really on. Protons are the whole point here, so
   // they stay even though the rest of the map treats them as currency.
@@ -1048,7 +1119,7 @@ function etcScene(ss) {
     { loc: "etc:ims", label: t("etc.ims"), color: imsCol, x: 0, y: -2.2, rx: 13, ry: 2.2,
       labelOnly: true, lx: -11.9, ly: -4.4 },
     { loc: "etc:mat", label: t("etc.matrix"), color: memCol, x: 0, y: 3.4, rx: 13, ry: 3,
-      labelOnly: true, lx: -11.9, ly: 5.4 },
+      labelOnly: true, lx: -11.9, ly: 5.1 },
     { loc: "etc:mem", label: t("etc.membrane"), color: memCol, shape: "band", faint: true,
       x: 0, y: 0, rx: 13.4, ry: 1.05, lx: 12.2, ly: 3.6 },
   ];
@@ -1062,20 +1133,22 @@ function etcScene(ss) {
 
 function membraneScene(base, parts) {
   const { model, index } = S, f = frame(), cur = index.currency;
+  const partSs = new Set(parts.map((p) => p.ss));
   const inFamily = new Set();
-  for (const p of parts) model.rxns.forEach((r, j) => { if (!r.removed && r.ss === p.ss) inFamily.add(j); });
+  model.rxns.forEach((r, j) => { if (!r.removed && partSs.has(r.ss)) inFamily.add(j); });
   if (!inFamily.size) return null;
 
-  // which compartments each reaction touches, ignoring carriers
+  // which compartments each reaction touches, ignoring carriers (cached per reaction)
+  const compsCache = new Map();
   const compsOf = (j) => {
-    const set = new Set();
+    let set = compsCache.get(j);
+    if (set) return set;
+    set = new Set();
     for (const m of model.rxns[j].m) if (!cur[model.mets[m].b]) set.add(model.mets[m].c);
     if (!set.size) for (const m of model.rxns[j].m) set.add(model.mets[m].c);
+    compsCache.set(j, set);
     return set;
   };
-  // Which compartments the reactions genuinely use, rather than what the part names claim. The busiest win
-  // the limited number of islands; the drawing order is fixed so the nucleus and the ER stay adjacent,
-  // because the next step draws them as the one continuous structure they are.
   const COMP_DRAW_ORDER = ["n", "r", "g", "m", "x", "l", "v", "s"];
   const weight = new Map();
   for (const j of inFamily) for (const c of compsOf(j)) weight.set(c, (weight.get(c) || 0) + 1);
@@ -1088,94 +1161,291 @@ function membraneScene(base, parts) {
       return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
     });
   if (!organelles.length) return null;
-  // the cytosol holds everything; each organelle is an island inside it
-  const R_CYT = { rx: 13, ry: 8.5 };
-  // Each organelle is sized for what it has to hold, then they are packed left to right. Fixed radii meant
-  // fixed caps on how many reactions would fit, and the merged view ended up drawing fewer reactions than
-  // one of the halves it replaced -- 106 of the carnitine shuttle's 308, against 131 in the ER part alone.
-  const orgLoad = new Map(organelles.map((c) => [c, 0]));
+
+  const orgSet = new Set(organelles);
+  const mapComp = (c) => (c === "i" && orgSet.has("m") ? "m" : c);
+  const byFlux = (a, b) => Math.abs(f?.v?.[b] ?? 0) - Math.abs(f?.v?.[a] ?? 0);
+
+  // Classify every reaction BEFORE sizing organelles so load and cytosol usage are exact
+  const groups = { cytosol: [], membrane: new Map(), inside: new Map() };
+  const transMeta = new Map();                      // j -> { org, side: "cyt"|"org", peer }
+  let anyCytMet = false;
   for (const j of inFamily) {
-    const org = [...compsOf(j)].find((c) => orgLoad.has(c));
-    if (org) orgLoad.set(org, orgLoad.get(org) + 1);
+    const raw = compsOf(j);
+    const mapped = new Set([...raw].map(mapComp));
+    const orgsInJ = [...mapped].filter((c) => orgSet.has(c));
+    const touchesCyt = [...mapped].some((c) => !orgSet.has(c));
+    if (touchesCyt) anyCytMet = true;
+    if (!orgsInJ.length) {
+      groups.cytosol.push(j);
+    } else if (mapped.size === 1) {
+      const o = orgsInJ[0];
+      if (!groups.inside.has(o)) groups.inside.set(o, []);
+      groups.inside.get(o).push(j);
+    } else {
+      const o = orgsInJ[0];
+      if (!groups.membrane.has(o)) groups.membrane.set(o, []);
+      groups.membrane.get(o).push(j);
+      transMeta.set(j, { org: o, side: touchesCyt ? "cyt" : "org", peer: orgsInJ[1] || null });
+    }
   }
-  const span = R_CYT.rx * 1.9;
-  const wOf = (c) => Math.sqrt(Math.max(6, orgLoad.get(c)));
-  const totW = organelles.reduce((t2, c) => t2 + wOf(c), 0) || 1;
-  const sized = organelles.map((c) => {
-    const rx = Math.max(2.6, Math.min(7.5, (span * (wOf(c) / totW)) / 2.05));
-    return { comp: c, rx, ry: rx * 0.82 };
-  });
-  const used = sized.reduce((t2, o) => t2 + 2 * o.rx, 0) + 1.3 * Math.max(0, sized.length - 1);
-  let cursor = -used / 2;
-  const slots = sized.map((o) => {
-    const x = cursor + o.rx;
-    cursor += 2 * o.rx + 1.3;
-    return { comp: o.comp, x, y: 1.2, rx: o.rx, ry: o.ry };
-  });
+  const hasCytosol = groups.cytosol.length > 0 || anyCytMet;
+  const erAtNucleus = orgSet.has("n") && orgSet.has("r");
+
+  // Size each organelle from its actual reaction load (internal + transporters)
+  const loadOf = (c) => (groups.inside.get(c)?.length || 0) + 0.65 * (groups.membrane.get(c)?.length || 0);
+  const sizeOrg = (c) => {
+    const ld = Math.max(4, loadOf(c));
+    const rx = hasCytosol
+      ? Math.max(2.7, Math.min(7.2, 2.1 + 0.56 * Math.sqrt(ld)))
+      : Math.max(3.2, Math.min(9.2, 2.4 + 0.68 * Math.sqrt(ld)));
+    return { comp: c, rx, ry: rx * (hasCytosol ? 0.78 : 0.8) };
+  };
+  const sizedMap = new Map(organelles.map((c) => [c, sizeOrg(c)]));
+
+  // Place organelles:
+  //  - With cytosol: two disjoint half-planes (cytosol left x <= xSplit, organelles right x >= xOrgLeft).
+  //    Up to 3 organelles stack in a single right column so EVERY organelle's left membrane faces the cytosol
+  //    directly without another organelle in the way; 4–5 pack into 2-up rows while keeping Nucleus+ER joined.
+  //  - Without cytosol (e.g. Beta oxidation in mito + perox): organelles sit side-by-side centred.
+  const slots = [];
+  const xOrgLeft = 1.6;
+  const xSplit = xOrgLeft - 1.4;
+  const rightInRow = new Set();                     // organelles tucked behind a left sibling in a 2-up row
+  if (hasCytosol) {
+    const rows = [];
+    const rest = organelles.filter((c) => !(erAtNucleus && (c === "n" || c === "r")));
+    if (erAtNucleus) rows.push(["n", "r"]);
+    if (organelles.length <= 3) {
+      for (const c of rest) rows.push([c]);
+    } else {
+      for (let i = 0; i < rest.length; i += 2) rows.push(rest.slice(i, i + 2));
+    }
+    const GAP_Y = 1.9, GAP_X = 1.8;
+    const rowH = rows.map((row) => 2 * Math.max(...row.map((c) => sizedMap.get(c).ry)));
+    const totalH = rowH.reduce((s, h) => s + h, 0) + GAP_Y * Math.max(0, rows.length - 1);
+    let cy = -totalH / 2;
+    rows.forEach((row, ri) => {
+      const y = cy + rowH[ri] / 2;
+      let cx = xOrgLeft;
+      row.forEach((c, ci) => {
+        const s = sizedMap.get(c);
+        const gap = ci === 0 ? 0 : (erAtNucleus && row[0] === "n" && c === "r" ? 0.85 : GAP_X);
+        cx += gap;
+        slots.push({ comp: c, x: cx + s.rx, y, rx: s.rx, ry: s.ry });
+        if (ci > 0) rightInRow.add(c);
+        cx += 2 * s.rx;
+      });
+      cy += rowH[ri] + GAP_Y;
+    });
+  } else {
+    const GAP_X = 2.2;
+    const sized = organelles.map((c) => sizedMap.get(c));
+    const used = sized.reduce((s, o) => s + 2 * o.rx, 0) + GAP_X * Math.max(0, sized.length - 1);
+    let cursor = -used / 2;
+    for (const o of sized) {
+      slots.push({ comp: o.comp, x: cursor + o.rx, y: 0, rx: o.rx, ry: o.ry });
+      cursor += 2 * o.rx + GAP_X;
+    }
+  }
   const slotOf = new Map(slots.map((o) => [o.comp, o]));
-  // 98 of the 101 cytosol/nucleus reactions in Human-GEM never touch the ER: they are nuclear pore
-  // transport, which small molecules cross by diffusion. So the ER may only cover part of the envelope,
-  // and those transporters belong on the stretch that is still open to the cytosol.
-  const erAtNucleus = slotOf.has("n") && slotOf.has("r");
   // the inner mitochondrial compartment is drawn inside the mitochondrion, not as an island of its own
   if (slotOf.has("m") && !slotOf.has("i")) slotOf.set("i", slotOf.get("m"));
 
-  const nodes = [], edges = [], at = new Map();
-  const place = (j) => {
-    const cs = compsOf(j);
-    const org = [...cs].find((c) => slotOf.has(c));
-    if (cs.size > 1 && org) return { on: "membrane", o: slotOf.get(org) };     // a transporter
-    if (org && cs.size === 1) return { on: "inside", o: slotOf.get(org) };
-    return { on: "cytosol", o: null };
-  };
-  const groups = { cytosol: [], membrane: new Map(), inside: new Map() };
-  for (const j of inFamily) {
-    const p = place(j);
-    if (p.on === "cytosol") groups.cytosol.push(j);
-    else {
-      const bag = p.on === "membrane" ? groups.membrane : groups.inside;
-      if (!bag.has(p.o.comp)) bag.set(p.o.comp, []);
-      bag.get(p.o.comp).push(j);
+  // Order a set of reactions inside one compartment into contiguous metabolic chains (connected components + BFS)
+  const orderChains = (rxnArr, compFilter) => {
+    if (rxnArr.length <= 2) return rxnArr.slice().sort(byFlux);
+    const set = new Set(rxnArr);
+    const adj = new Map(rxnArr.map((j) => [j, new Set()]));
+    const byMet = new Map();
+    for (const j of rxnArr) {
+      for (const m of model.rxns[j].m) {
+        if (cur[model.mets[m].b]) continue;
+        if (compFilter && mapComp(model.mets[m].c) !== compFilter) continue;
+        if (!byMet.has(m)) byMet.set(m, []);
+        byMet.get(m).push(j);
+      }
     }
-  }
-  const byFlux = (a, b) => Math.abs(f?.v?.[b] ?? 0) - Math.abs(f?.v?.[a] ?? 0);
+    for (const js of byMet.values()) {
+      if (js.length > 18) continue;                 // skip ubiquitous hubs (e.g. CoA/carnitine pools) when chaining
+      for (let a = 0; a < js.length; a++) for (let b = a + 1; b < js.length; b++) {
+        adj.get(js[a]).add(js[b]); adj.get(js[b]).add(js[a]);
+      }
+    }
+    const visited = new Set(), comps = [];
+    for (const j of rxnArr) {
+      if (visited.has(j)) continue;
+      const comp = [], q = [j];
+      visited.add(j);
+      while (q.length) {
+        const u = q.shift();
+        comp.push(u);
+        for (const w of adj.get(u)) if (set.has(w) && !visited.has(w)) { visited.add(w); q.push(w); }
+      }
+      comps.push(comp);
+    }
+    comps.sort((a, b) => {
+      const fa = Math.max(...a.map((j) => Math.abs(f?.v?.[j] ?? 0)));
+      const fb = Math.max(...b.map((j) => Math.abs(f?.v?.[j] ?? 0)));
+      return (fb - fa) || (b.length - a.length);
+    });
+    const out = [];
+    for (const comp of comps) {
+      const start = comp.slice().sort((a, b) => (adj.get(a).size - adj.get(b).size) || byFlux(a, b))[0];
+      const seenC = new Set([start]), q = [start];
+      while (q.length) {
+        const u = q.shift();
+        out.push(u);
+        const nexts = [...adj.get(u)].filter((w) => !seenC.has(w)).sort(byFlux);
+        for (const w of nexts) { seenC.add(w); q.push(w); }
+      }
+    }
+    return out;
+  };
+
+  const nodes = [], edges = [], at = new Map();
   const addRxn = (j, x, y) => {
     const r = model.rxns[j];
     at.set("r" + j, nodes.length);
     nodes.push({ type: 1, ref: j, x, y, label: r.n && r.n.length <= 26 ? r.n : r.id });
   };
-  // Cytosolic reactions ring the organelles instead of queueing in a row above them. The cytosol is the
-  // whole of the space outside the organelles, so the drawing should use it; a row crowded the labels into
-  // one band and left the sides empty. The radius alternates slightly so neighbouring labels miss each other.
-  {
-    const arr = groups.cytosol.sort(byFlux);
-    const cy = slots.length ? slots.reduce((s, o) => s + o.y, 0) / slots.length : 0;
-    const reach = Math.max(...slots.map((o) => Math.abs(o.x) + o.rx), R_CYT.rx * 0.8);
-    arr.forEach((j, k) => {
-      const a = -Math.PI / 2 + ((k + 0.5) / arr.length) * Math.PI * 2;
-      const f2 = k % 2 ? 0.9 : 1;                 // stagger, to keep the labels off each other
-      addRxn(j, Math.cos(a) * (reach + 2.6) * f2, cy + Math.sin(a) * R_CYT.ry * 0.92 * f2);
-    });
-  }
+
+  // 1. Place organelle transporters on the membrane and internal reactions in chain-ordered elliptical rows
   for (const o of slots) {
-    // transporters sit on the organelle's own boundary
-    const free = erAtNucleus && o.comp === "n";    // keep off the arc the ER covers
-    (groups.membrane.get(o.comp) || []).sort(byFlux).forEach((j, k, arr) => {
-      const t2 = (k + 0.5) / Math.max(1, arr.length);
-      const a = free ? Math.PI * (0.58 + 0.84 * t2)            // the side still open to the cytosol
-                     : -Math.PI / 2 + t2 * Math.PI * 2;        // all the way round
-      addRxn(j, o.x + o.rx * Math.cos(a), o.y + o.ry * Math.sin(a));
-    });
-    // and the rest inside it
-    (groups.inside.get(o.comp) || []).sort(byFlux).forEach((j, k, arr) => {
-      const cols = Math.ceil(Math.sqrt(arr.length)), row = Math.floor(k / cols), col = k % cols;
-      const rows = Math.ceil(arr.length / cols);
-      addRxn(j, o.x + ((col + 0.5) / cols - 0.5) * o.rx * 1.15, o.y + ((row + 0.5) / rows - 0.5) * o.ry * 1.1);
-    });
+    const trans = (groups.membrane.get(o.comp) || []).slice().sort(byFlux);
+    const cytTrans = trans.filter((j) => transMeta.get(j)?.side === "cyt");
+    const orgTrans = trans.filter((j) => transMeta.get(j)?.side === "org");
+
+    if (cytTrans.length) {
+      let centerA = Math.PI, spanA;
+      if (!hasCytosol) {
+        centerA = -Math.PI / 2;
+        spanA = Math.PI * 2;
+      } else if (erAtNucleus && o.comp === "n") {
+        // Nuclear pores on the left arc that is open to the cytosol (away from the ER on its right)
+        centerA = Math.PI;
+        spanA = Math.PI * 0.84;
+      } else if (rightInRow.has(o.comp)) {
+        // ER beside nucleus or right-column sibling: place on open outer/top/bottom arc away from left neighbour
+        centerA = o.y <= 0 ? -Math.PI * 0.35 : Math.PI * 0.35;
+        spanA = Math.min(Math.PI * 0.9, Math.max(Math.PI * 0.4, cytTrans.length * 0.14));
+      } else {
+        // Organelle directly faces the cytosol on its left: concentrate transporters along the left arc
+        centerA = Math.PI;
+        spanA = Math.min(Math.PI * 0.88, Math.max(Math.PI * 0.32, cytTrans.length * 0.13));
+      }
+      const stagger = cytTrans.length > 20;
+      cytTrans.forEach((j, k) => {
+        const u = cytTrans.length === 1 ? 0.5 : (k + 0.5) / cytTrans.length;
+        const a = !hasCytosol ? (centerA + u * spanA) : (centerA - spanA / 2 + u * spanA);
+        const rf = stagger ? (k % 2 ? 0.94 : 1.04) : 1;
+        addRxn(j, o.x + o.rx * rf * Math.cos(a), o.y + o.ry * rf * Math.sin(a));
+      });
+    }
+    if (orgTrans.length) {
+      // Group inter-organelle transporters by target neighbour and place facing that neighbour
+      const byPeer = new Map();
+      for (const j of orgTrans) {
+        const p = transMeta.get(j)?.peer || o.comp;
+        if (!byPeer.has(p)) byPeer.set(p, []);
+        byPeer.get(p).push(j);
+      }
+      for (const [peerComp, list] of byPeer) {
+        const peer = slotOf.get(peerComp);
+        const baseA = peer ? Math.atan2(peer.y - o.y, peer.x - o.x) : 0;
+        const spanA = Math.min(Math.PI * 0.55, Math.max(0.25, list.length * 0.14));
+        list.forEach((j, k) => {
+          const u = list.length === 1 ? 0.5 : (k + 0.5) / list.length;
+          const a = baseA - spanA / 2 + u * spanA;
+          addRxn(j, o.x + o.rx * Math.cos(a), o.y + o.ry * Math.sin(a));
+        });
+      }
+    }
+
+    // Internal reactions: chain-ordered and packed inside the safe inner ellipse (staying inside mito cristae)
+    const inside = orderChains(groups.inside.get(o.comp) || [], o.comp);
+    if (inside.length) {
+      const rxIn = o.rx * (o.comp === "m" ? 0.64 : 0.72);
+      const ryIn = o.ry * (o.comp === "m" ? 0.60 : 0.68);
+      const nRows = Math.max(1, Math.round(Math.sqrt((inside.length * ryIn) / Math.max(0.5, rxIn))));
+      // Distribute reactions across rows proportionally to each row's elliptical chord length
+      const rowCaps = [];
+      for (let r = 0; r < nRows; r++) {
+        const yf = nRows === 1 ? 0 : ((r + 0.5) / nRows - 0.5) * 1.72;
+        rowCaps.push(Math.max(0.35, Math.sqrt(Math.max(0.12, 1 - yf * yf))));
+      }
+      const capSum = rowCaps.reduce((s, w) => s + w, 0);
+      let idx = 0;
+      for (let r = 0; r < nRows && idx < inside.length; r++) {
+        const rem = inside.length - idx;
+        const cnt = r === nRows - 1 ? rem : Math.max(1, Math.min(rem, Math.round((inside.length * rowCaps[r]) / capSum)));
+        const yf = nRows === 1 ? 0 : ((r + 0.5) / nRows - 0.5) * 1.72;
+        const y = o.y + yf * ryIn;
+        const halfW = rxIn * Math.sqrt(Math.max(0.15, 1 - yf * yf));
+        for (let c = 0; c < cnt; c++, idx++) {
+          const xf = cnt === 1 ? 0 : ((c + 0.5) / cnt - 0.5) * 2;
+          addRxn(inside[idx], o.x + xf * halfW, y);
+        }
+      }
+    }
   }
-  // Metabolites go where they actually are. A cytosolic carnitine belongs outside the mitochondrion and a
-  // matrix one inside it; placing both at the centroid of the reactions that use them would put the two
-  // sides of a transport step on top of each other and lose the only thing this view exists to show.
+
+  // 2. Place cytosolic reactions in the left half-plane (x <= xSplit - 2.2), vertically aligned with the
+  //    organelles they exchange metabolites with so cross-membrane edges stay short and uncrossed.
+  let cytMinX = xSplit - 6, cytMinY = -6, cytMaxY = 6;
+  if (groups.cytosol.length) {
+    // Map each cytosolic metabolite to the y-positions of organelles whose transporters use it
+    const metOrgY = new Map();
+    for (const o of slots) {
+      for (const j of groups.membrane.get(o.comp) || []) {
+        for (const m of model.rxns[j].m) {
+          if (cur[model.mets[m].b] || slotOf.has(model.mets[m].c)) continue;
+          if (!metOrgY.has(m)) metOrgY.set(m, []);
+          metOrgY.get(m).push(o.y);
+        }
+      }
+    }
+    const targetY = new Map();
+    for (const j of groups.cytosol) {
+      const ys = [];
+      for (const m of model.rxns[j].m) {
+        if (metOrgY.has(m)) ys.push(...metOrgY.get(m));
+      }
+      targetY.set(j, ys.length ? ys.reduce((s, y) => s + y, 0) / ys.length : 0);
+    }
+    // Order by organelle y-affinity band, then by internal metabolic chain order
+    const orderedCyt = orderChains(groups.cytosol, "c");
+    const chainRank = new Map(orderedCyt.map((j, i) => [j, i]));
+    const arr = groups.cytosol.slice().sort((a, b) => {
+      const ya = Math.round(targetY.get(a) * 2) / 2, yb = Math.round(targetY.get(b) * 2) / 2;
+      return (ya - yb) || (chainRank.get(a) - chainRank.get(b));
+    });
+    const orgTop = Math.min(...slots.map((o) => o.y - o.ry));
+    const orgBot = Math.max(...slots.map((o) => o.y + o.ry));
+    const nCols = Math.max(1, Math.min(5, Math.ceil(Math.sqrt(arr.length / 3.2))));
+    const nRows = Math.ceil(arr.length / nCols);
+    const colStep = 3.0;
+    const spanY = Math.max(orgBot - orgTop, (nRows - 1) * 1.45);
+    const y0 = -spanY / 2;
+    const rowStep = nRows > 1 ? spanY / (nRows - 1) : 0;
+    const xRightCol = xSplit - 2.2;
+    cytMinX = xRightCol - (nCols - 1) * colStep - 1.8;
+    // Fill rows top-to-bottom so targetY alignment stays faithful from top organelle to bottom organelle
+    arr.forEach((j, k) => {
+      const row = Math.floor(k / nCols), col = k % nCols;
+      const x = xRightCol - (nCols - 1 - col) * colStep;
+      const y = y0 + row * rowStep + (col % 2 ? 0.25 : -0.25);
+      addRxn(j, x, y);
+    });
+    cytMinY = Math.min(orgTop, y0 - 1.2);
+    cytMaxY = Math.max(orgBot, y0 + spanY + 1.2);
+  } else if (hasCytosol) {
+    cytMinY = Math.min(...slots.map((o) => o.y - o.ry));
+    cytMaxY = Math.max(...slots.map((o) => o.y + o.ry));
+  }
+
+  // 3. Collect metabolites, place them on their true compartment side with substrate/product offset,
+  //    then relax collisions within each compartment's legal region.
   const users = new Map();
   for (const j of inFamily) {
     if (!at.has("r" + j)) continue;
@@ -1187,50 +1457,170 @@ function membraneScene(base, parts) {
   }
   const seen = new Map();
   for (const m of users.keys()) seen.set(model.mets[m].b, (seen.get(model.mets[m].b) || 0) + 1);
-  // inside its own compartment, pull towards the reactions that use it, then clamp back in
-  const clamp = (x, y, o) => {
-    if (!o) {                                   // cytosol: outside every organelle, inside the cell
-      for (const q of slots) {
-        const dx = (x - q.x) / (q.rx * 1.18), dy = (y - q.y) / (q.ry * 1.18);
-        const d = Math.hypot(dx, dy);
-        if (d < 1 && d > 1e-6) { x = q.x + (dx / d) * q.rx * 1.18; y = q.y + (dy / d) * q.ry * 1.18; }
-      }
-      const dx = x / (R_CYT.rx * 0.93), dy = y / (R_CYT.ry * 0.9), d = Math.hypot(dx, dy);
-      if (d > 1) { x /= d; y /= d; }
+
+  const clampNode = (x, y, home) => {
+    if (!home) {
+      // Cytosol strictly stays left of xSplit so it can NEVER overlap any organelle
+      if (hasCytosol && x > xSplit - 0.35) x = xSplit - 0.35;
+      const minX = cytMinX - 2.5, maxY = Math.max(cytMaxY, 8) + 2.2, minY = Math.min(cytMinY, -8) - 2.2;
+      if (x < minX) x = minX;
+      if (y < minY) y = minY;
+      if (y > maxY) y = maxY;
       return [x, y];
     }
-    const dx = (x - o.x) / (o.rx * 0.78), dy = (y - o.y) / (o.ry * 0.74), d = Math.hypot(dx, dy);
-    return d > 1 ? [o.x + dx / d * o.rx * 0.78, o.y + dy / d * o.ry * 0.74] : [x, y];
+    const rxIn = home.rx * (home.comp === "m" ? 0.72 : 0.80);
+    const ryIn = home.ry * (home.comp === "m" ? 0.68 : 0.76);
+    const dx = (x - home.x) / rxIn, dy = (y - home.y) / ryIn, d = Math.hypot(dx, dy);
+    return d > 1 ? [home.x + (dx / d) * rxIn, home.y + (dy / d) * ryIn] : [x, y];
   };
+
+  // Track private-metabolite fan slots per reaction so substrate/product pairs don't land on the same coordinate
+  const rxnSlot = new Map();
+  const metEntries = [];
   for (const [m, js] of users) {
     const met = model.mets[m];
-    const home = slotOf.get(met.c) || null;     // the compartment this metabolite lives in
+    const home = slotOf.get(met.c) || null;
     const pts = js.map((j) => nodes[at.get("r" + j)]);
     let x = pts.reduce((s, n) => s + n.x, 0) / pts.length;
     let y = pts.reduce((s, n) => s + n.y, 0) / pts.length;
-    if (home) { x = home.x + (x - home.x) * 0.55; y = home.y + (y - home.y) * 0.55; }
-    else { y -= 0.9; }                          // cytosolic ones sit a little above their reactions
-    [x, y] = clamp(x, y, home);
-    at.set("m" + m, nodes.length);
+
+    // Average stoichiometric direction (-1 substrate, +1 product) to separate inputs from outputs
+    let sSum = 0;
+    for (const j of js) {
+      const r = model.rxns[j], q = r.m.indexOf(m), v = f?.v?.[j] ?? 0;
+      const c = q >= 0 ? r.c[q] : 0;
+      sSum += Math.sign(v < -1e-9 ? -c : c);
+    }
+    const dir = sSum === 0 ? 0 : Math.sign(sSum);
+
+    if (!home) {
+      const touchesTrans = js.some((j) => transMeta.has(j));
+      const touchesCytRxn = js.some((j) => !transMeta.has(j));
+      if (touchesTrans && !touchesCytRxn) {
+        // Metabolite only touches membrane transporters: pull cleanly into the cytosol corridor left of xSplit
+        const key = `c:${js[0]}:${dir}`;
+        const slot = rxnSlot.get(key) || 0;
+        rxnSlot.set(key, slot + 1);
+        x = Math.min(xSplit - 0.65, x - 1.35) - (dir < 0 ? 0.65 : 0) - Math.floor(slot / 2) * 0.55;
+        y += (slot % 2 ? 1 : -1) * (0.28 + Math.floor(slot / 2) * 0.42) + (dir * 0.25);
+      } else if (js.length === 1) {
+        // Private cytosolic metabolite: place substrate left/above, product right/below of its reaction
+        const key = `cp:${js[0]}:${dir}`;
+        const slot = rxnSlot.get(key) || 0;
+        rxnSlot.set(key, slot + 1);
+        const side = dir !== 0 ? dir : (slot % 2 ? 1 : -1);
+        x += side * (0.85 + Math.floor(slot / 2) * 0.45);
+        y += (slot % 2 ? 0.42 : -0.42) * (1 + Math.floor(slot / 2) * 0.6);
+      } else {
+        x += dir * 0.45;
+        y -= 0.35;
+      }
+    } else {
+      const onlyTrans = js.every((j) => transMeta.has(j));
+      if (onlyTrans) {
+        // Pull inside the organelle from its boundary transporter
+        x = home.x + (x - home.x) * 0.62;
+        y = home.y + (y - home.y) * 0.62;
+      }
+      if (js.length === 1) {
+        const key = `o:${home.comp}:${js[0]}:${dir}`;
+        const slot = rxnSlot.get(key) || 0;
+        rxnSlot.set(key, slot + 1);
+        const side = dir !== 0 ? dir : (slot % 2 ? 1 : -1);
+        x += side * (0.55 + Math.floor(slot / 2) * 0.32);
+        y += (slot % 2 ? 0.35 : -0.35) * (1 + Math.floor(slot / 2) * 0.5);
+      } else {
+        x += dir * 0.28;
+      }
+    }
+    [x, y] = clampNode(x, y, home);
+    const ni = nodes.length;
+    at.set("m" + m, ni);
     nodes.push({ type: 0, ref: m, x, y,
       label: model.bases[met.b].n + (seen.get(met.b) > 1 ? ` [${met.c}]` : ""), comp: met.c });
+    metEntries.push({ ni, home, compKey: home ? home.comp : "c" });
   }
+
+  // Fast compartment-local repulsion pass so metabolites never stack on top of each other or their reactions
+  const cytSet = new Set(groups.cytosol);
+  const byCompMets = new Map();
+  const byCompRxns = new Map();
+  for (const e of metEntries) {
+    if (!byCompMets.has(e.compKey)) byCompMets.set(e.compKey, []);
+    byCompMets.get(e.compKey).push(e);
+  }
+  for (const j of inFamily) {
+    const ri = at.get("r" + j);
+    if (ri === undefined) continue;
+    const tMeta = transMeta.get(j);
+    const ck = tMeta ? tMeta.org : (cytSet.has(j) ? "c" : mapComp([...compsOf(j)][0]));
+    if (!byCompRxns.has(ck)) byCompRxns.set(ck, []);
+    byCompRxns.get(ck).push(nodes[ri]);
+  }
+  for (const [ck, list] of byCompMets) {
+    if (list.length < 2) continue;
+    const home = list[0].home;
+    // Adaptive spacing: generous when sparse, compact when dense (e.g. 130+ lipids in one compartment)
+    const area = home ? Math.PI * home.rx * home.ry * 0.55 : Math.max(40, (xSplit - cytMinX) * (cytMaxY - cytMinY));
+    const dMin = Math.max(0.42, Math.min(0.88, Math.sqrt(area / list.length) * 0.58));
+    const dMinSq = dMin * dMin;
+    const dRxn = Math.min(0.55, dMin * 0.78);
+    const dRxnSq = dRxn * dRxn;
+    const rxnPts = byCompRxns.get(ck) || [];
+    for (let it = 0; it < 24; it++) {
+      let moved = false;
+      for (let a = 0; a < list.length; a++) {
+        const na = nodes[list[a].ni];
+        for (let b = a + 1; b < list.length; b++) {
+          const nb = nodes[list[b].ni];
+          let dx = nb.x - na.x, dy = nb.y - na.y;
+          const d2 = dx * dx + dy * dy;
+          if (d2 >= dMinSq) continue;
+          let d = Math.sqrt(d2);
+          if (d < 1e-4) {
+            const ang = ((a * 73 + b * 37) % 360) * 0.01745;
+            dx = Math.cos(ang); dy = Math.sin(ang); d = 1;
+          }
+          const push = (dMin - d) * 0.52;
+          const ux = (dx / d) * push, uy = (dy / d) * push;
+          na.x -= ux; na.y -= uy;
+          nb.x += ux; nb.y += uy;
+          moved = true;
+        }
+        // Gentle nudge off reaction diamonds
+        for (let r = 0; r < rxnPts.length; r++) {
+          const nr = rxnPts[r];
+          let dx = na.x - nr.x, dy = na.y - nr.y;
+          const d2 = dx * dx + dy * dy;
+          if (d2 >= dRxnSq) continue;
+          let d = Math.sqrt(d2);
+          if (d < 1e-4) { dx = -1; dy = 0.2; d = 1.02; }
+          const push = (dRxn - d) * 0.45;
+          na.x += (dx / d) * push; na.y += (dy / d) * push;
+          moved = true;
+        }
+      }
+      for (let a = 0; a < list.length; a++) {
+        const na = nodes[list[a].ni];
+        [na.x, na.y] = clampNode(na.x, na.y, home);
+      }
+      if (!moved) break;
+    }
+  }
+
   for (const j of inFamily) {
     const ri = at.get("r" + j);
     if (ri === undefined) continue;
     const r = model.rxns[j];
     r.m.forEach((m, q) => { const mi = at.get("m" + m); if (mi !== undefined) edges.push({ r: ri, m: mi, coef: r.c[q] }); });
   }
-  // the membranes themselves, drawn by the same code as the cell view
-  // No cell outline: whatever is not inside an organelle is cytosol by definition, so drawing a boundary
-  // around the whole scene only added an empty ring. The label alone carries the meaning; R_CYT survives
-  // as the (invisible) extent the layout is laid out within.
-  // ...and no cytosol label either when nothing of the pathway is actually out there: beta oxidation lives
-  // entirely inside the peroxisome and the mitochondrion, so labelling the empty space only misleads.
-  const cytosolUsed = groups.cytosol.length > 0
-    || [...users.keys()].some((m) => !slotOf.has(model.mets[m].c));
-  const regions = [{ loc: "c", comp: "c", x: 0, y: 0, rx: R_CYT.rx, ry: R_CYT.ry,
-    lx: -R_CYT.rx * 0.88, ly: -R_CYT.ry * 0.92, cell: true, labelOnly: true, noLabel: !cytosolUsed }];
+
+  // 4. Organelle membranes & compartment labels (reusing the cell view's biological drawings)
+  const cytNodes = nodes.filter((n) => (n.type === 0 ? !slotOf.has(n.comp) : cytSet.has(n.ref)));
+  const cytLabelX = cytNodes.length ? Math.min(...cytNodes.map((n) => n.x)) + 0.4 : xSplit - 4;
+  const cytLabelY = cytNodes.length ? Math.min(...cytNodes.map((n) => n.y)) - 1.15 : cytMinY - 0.8;
+  const regions = [{ loc: "c", comp: "c", x: 0, y: 0, rx: 13, ry: 8.5,
+    lx: cytLabelX, ly: cytLabelY, cell: true, labelOnly: true, noLabel: !hasCytosol }];
   const nuc = slotOf.get("n"), er = slotOf.get("r");
   for (const o of slots) {
     const reg = { loc: o.comp, comp: o.comp, x: o.x, y: o.y, rx: o.rx, ry: o.ry, lx: o.x, ly: o.y - o.ry - 0.45 };
@@ -1238,17 +1628,12 @@ function membraneScene(base, parts) {
     if (o.comp === "g") reg.stack = 4;                           // cisternae, not a vesicle
     if (o.comp === "r") {
       reg.ribo = true;                                           // ribosomes on the cytosolic face
-      // The outer nuclear membrane IS ER membrane, and the perinuclear space is continuous with the ER
-      // lumen, so the two are drawn as one structure rather than as neighbouring islands. The Golgi, by
-      // contrast, is deliberately left detached: it exchanges with the ER by vesicles, not by continuity.
       if (nuc) {
-        // The ER ensheathes the nucleus and extends away from it. Earlier this reached into the nucleus and
-        // read as the ER passing straight through it; now it encloses the nuclear envelope and leaves the
-        // nucleoplasm as a hole, so the perinuclear space falls inside the ER's own lumen, which is what it is.
         const shift = Math.min(nuc.rx * 0.26, er.rx * 0.26);
         reg.x = er.x - shift;                                    // the nucleus sits to its left
         reg.rx = er.rx + shift;                                  // grow, so the ER's own contents stay inside
         reg.perinuclear = true;                                  // ribosomes crowd the end next to the nucleus
+        reg.hole = { x: nuc.x, y: nuc.y, rx: nuc.rx, ry: nuc.ry };
         reg.lx = er.x;                                           // label stays over the ER's own body
       }
     }
@@ -1278,7 +1663,8 @@ function membraneHtml(base, soloSs = -1) {
       + scopeCards(own, frame())
       + `<h4>${t("memb.other")}</h4><div class="reg-list">`
       + `<div class="reg-row flat" data-go="part:${soloSs}"><span class="nm">${t("memb.plain")}</span>`
-      + `<span class="val">${own.length}</span></div></div>`;
+      + `<span class="val">${own.length}</span></div></div>`
+      + neighborsHtml(soloSs, false);
   }
   const rxns = [];
   for (const p of fam) S.model.rxns.forEach((r, j) => { if (!r.removed && r.ss === p.ss) rxns.push(j); });
@@ -1288,7 +1674,8 @@ function membraneHtml(base, soloSs = -1) {
     + `<h4>${t("memb.focusHead")}</h4><div class="reg-list">`
     + fam.map((p) => `<div class="reg-row flat" data-go="part:${p.ss}"><span class="nm">${esc(S.model.subsystems[p.ss])}</span>`
         + `<span class="val">${rxns.filter((j) => S.model.rxns[j].ss === p.ss).length}</span></div>`).join("")
-    + `</div>`;
+    + `</div>`
+    + neighborsHtml(fam.map((p) => p.ss), false);
 }
 
 /** Open the membrane view of the family a subsystem belongs to. */
@@ -1298,7 +1685,7 @@ function openMembraneView(ss, quiet = false, keepSel = false) {
   const sc = etcScene(ss) || membraneScene(fam.base, fam.parts);
   if (!sc) return false;
   navPush();
-  S.view = { kind: "focus", ss: -1, center: { type: "membrane", ref: fam.base, ss: fam.solo ? ss : -1 } };
+  S.view = { kind: "focus", ss: -1, center: { type: "membrane", ref: fam.base, ss: fam.solo ? ss : -1, originSs: ss } };
   $("listView").hidden = true;
   map.setScene(sc);
   resetTrail();
@@ -4002,6 +4389,7 @@ function wireGo(root) {
       if (k === "rxn") gotoReaction(+id);
       else if (k === "met") gotoMet(+id);
       else if (k === "sub") openSubsystem(+id);
+      else if (k === "grp") openGroup(+id);
       else if (k === "part") openSubsystem(+id, false, null, true);   // this one half, on purpose
       else if (k === "base") gotoBase(+id);
       else if (k === "gene") selectDown({ type: "gene", sym: id });
@@ -5322,8 +5710,42 @@ function rxnHtml(j) {
     ${S.editMode ? `<div class="actions edit"><button data-act="editRxn">${t(r.user ? "ed.act.editAdded" : "ed.act.editRxn")}</button><button data-act="copyRxn">${t("ed.act.copyRxn")}</button><button data-act="removeRxn" class="danger">${t(r.user ? "ed.act.dropRxn" : "ed.act.removeRxn")}</button></div>` : ""}`;
 }
 
+/** Neighbouring pathways (or cell-view groups) exchanging the most flux with `targets` under the active quantity. */
+function neighborsHtml(targets, useCell) {
+  const f = frame();
+  if (!f?.v) return "";
+  const cell = useCell ? cellLayout() : null;
+  const G = cell ? (cell.G || (cell.G = { key: "cell", n: cell.groups.length, groupOf: cell.groupOf, skip: null, perMet: true })) : S.index.pathwayGroups;
+  const qKind = S.quantity === "dg" ? "carbon" : S.quantity;
+  const Q = quantitySpec(f, qKind);
+  const rows = S.index.groupNeighbors(f.v, G, targets, Q);
+  if (!rows.length) return `<h4>${t("sub.neighbors")}${small(t("qty." + qKind))}</h4><p class="meta">${t("sub.neighborsNone")}</p>`;
+  const curLoc = cell && typeof targets === "number" ? cell.groups[targets]?.loc : null;
+  return `<h4>${t("sub.neighbors")}${small(t("qty." + qKind))}</h4><div class="reg-list">`
+    + rows.slice(0, 10).map((nb) => {
+      const both = nb.out > 0 && nb.in > 0 && Math.min(nb.out, nb.in) > nb.total * 0.05;
+      const cls = both ? "reg-mixed" : nb.out >= nb.in ? "reg-up" : "reg-down";
+      const arrow = both ? "&harr;" : nb.out >= nb.in ? "&rarr;" : "&larr;";
+      const gInfo = cell ? cell.groups[nb.g] : null;
+      const name = gInfo ? S.model.subsystems[gInfo.ss] : S.model.subsystems[nb.g];
+      const locTag = gInfo && gInfo.loc !== curLoc ? ` · ${locName(gInfo.loc)}` : "";
+      const topMet = nb.top != null ? S.model.bases[nb.top]?.n || "" : "";
+      const subParts = [];
+      if (topMet) subParts.push(t("sub.neighborsVia", { met: topMet }));
+      if (both) subParts.push(`→ ${fmtFlux(nb.out)} · ← ${fmtFlux(nb.in)}`);
+      const tip = t("sub.neighborsTip", { name: name + locTag, out: fmtFlux(nb.out), inc: fmtFlux(nb.in), met: topMet || "—" });
+      const go = gInfo ? `grp:${nb.g}` : `sub:${nb.g}`;
+      return `<div class="reg-row ${cls}" data-go="${go}" title="${esc(tip)}">`
+        + `<span class="reg-arrow">${arrow}</span>`
+        + `<span class="nm">${esc(name)}${locTag ? `<span class="reg-sign">${esc(locTag)}</span>` : ""}</span>`
+        + `<span class="val">${fmtFlux(nb.total)}</span>`
+        + (subParts.length ? `<span class="reg-genes">${esc(subParts.join(" · "))}</span>` : "")
+        + `</div>`;
+    }).join("") + `</div>`;
+}
+
 /** Shared body of the pathway and cell-group panels. */
-function rxnListHtml(kind, title, rxns, ss, canOpen) {
+function rxnListHtml(kind, title, rxns, ss, canOpen, grpIdx = null) {
   const { model } = S, f = frame();
   const rows = rxns.map((j) => [model.rxns[j].n, f ? Math.abs(f.v[j]) : 0, `rxn:${j}`]).sort((a, b) => b[1] - a[1]);
   const act = rows.filter((r) => r[1] > 0);
@@ -5377,21 +5799,20 @@ function rxnListHtml(kind, title, rxns, ss, canOpen) {
       }).join("") + `</div>`;
     }
   }
-  // When this pathway is one half of a compartment-split family, offer the whole thing with its membranes.
   const fam = ss >= 0 ? familyOf(ss) : null;
-  const famBtn = fam
-    ? `<div class="actions"><button data-act="membrane">${fam.solo ? t("memb.openSolo") : t("memb.open", { n: fam.parts.length })}</button></div>`
-      + `<p class="hint">${fam.solo ? t("memb.whySolo") : t("memb.why", { base: esc(fam.base) })}</p>`
-    : "";
+  const openBtns = canOpen
+    ? `<div class="actions"><button data-act="open">${t("sub.open")}</button>${fam ? `<button data-act="openPlain">${t("memb.toPlainShort")}</button>` : ""}</div>`
+    : (fam ? `<div class="actions"><button data-act="membrane">${fam.solo ? t("memb.openSolo") : t("memb.open", { n: fam.parts.length })}</button></div>` : "");
+  const nbTarget = grpIdx !== null ? grpIdx : ss;
   return `<div class="kind">${esc(kind)}</div><h3>${esc(title)}</h3>
-    ${famBtn}
     ${scopeCards(rxns, f)}
     <div class="meta">${t("sub.meta", { n: rows.length, a: act.length })}${drawable(ss) ? "" : t("sub.listOnly")}</div>
-    ${canOpen ? `<div class="actions"><button data-act="open">${t("sub.open")}</button></div>` : ""}
-    <h4>${t("sub.top")}</h4>${bars(act.slice(0, 14).map(([n, v, k]) => [n, fmtFlux(v), k, v / mx]), "#4cc9f0") || `<p class="meta">${t("sub.none")}</p>`}
-    ${rnaSub}
+    ${openBtns}
     ${tfSub}
-    ${ss >= 0 ? flexHtml(ss, rxns) : ""}`;
+    ${rnaSub}
+    <h4>${t("sub.top")}</h4>${bars(act.slice(0, 14).map(([n, v, k]) => [n, fmtFlux(v), k, v / mx]), "#4cc9f0") || `<p class="meta">${t("sub.none")}</p>`}
+    ${ss >= 0 ? flexHtml(ss, rxns) : ""}
+    ${nbTarget >= 0 ? neighborsHtml(nbTarget, grpIdx !== null) : ""}`;
 }
 
 // ------------------------------------------------------ flux flexibility (FVA per pathway) ----
@@ -5465,7 +5886,7 @@ const subHtml = (ss) => rxnListHtml(t("sub.kind"), S.model.subsystems[ss], S.ind
 
 function grpHtml(g) {
   const grp = cellLayout().groups[g];
-  return rxnListHtml(locName(grp.loc), S.model.subsystems[grp.ss], grp.rxns, grp.ss, S.view.kind === "global");
+  return rxnListHtml(locName(grp.loc), S.model.subsystems[grp.ss], grp.rxns, grp.ss, S.view.kind === "global", g);
 }
 
 /**
@@ -5585,7 +6006,10 @@ function renderDetails() {
     el.onclick = () => regMarkTf(el.dataset.marktf);
   });
   const on = (act, fn) => { const b = box.querySelector(`[data-act="${act}"]`); if (b) b.onclick = fn; };
-  on("membrane", () => { const ss = S.sel?.type === "sub" ? S.sel.ss : -1; if (ss >= 0) openMembraneView(ss); });
+  on("membrane", () => {
+    const ss = S.sel?.type === "sub" ? S.sel.ss : S.sel?.type === "grp" ? cellLayout().groups[S.sel.g].ss : -1;
+    if (ss >= 0) openMembraneView(ss);
+  });
   if (sel?.type === "met") {
     const m = sel.met, st = S.structures[S.model.bases[S.model.mets[m].b].id], f = frame();
     const host = box.querySelector("#detMol");
@@ -5608,8 +6032,13 @@ function renderDetails() {
     on("copyRxn", () => editor.openRxnDialog({ copyOf: sel.rxn }));
     on("removeRxn", () => editor.removeRxn(sel.rxn));
   } else if (sel?.type === "gene") on("perturb", () => addPerturb("gene", sel.sym));
-  else if (sel?.type === "sub") on("open", () => openSubsystem(sel.ss));
-  else if (sel?.type === "grp") on("open", () => openGroup(sel.g));
+  else if (sel?.type === "sub") {
+    on("open", () => openSubsystem(sel.ss));
+    on("openPlain", () => openSubsystem(sel.ss, false, null, true));
+  } else if (sel?.type === "grp") {
+    on("open", () => openGroup(sel.g));
+    on("openPlain", () => openSubsystem(cellLayout().groups[sel.g].ss, false, sel.g, true));
+  }
 }
 
 // ----------------------------------------------------------------- export ----

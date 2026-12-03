@@ -22,14 +22,7 @@ because it uses ES modules, a Web Worker and WebAssembly). No internet connectio
   Greek (metabolite, reaction and pathway names come from the model and are not translated). English and Spanish live in
   `js/i18n.js`, the others in `js/i18n/<code>.js`; a missing string falls back to English. The Docs exist in all seven
   languages (English and Spanish in `docs.html`, the others in `docs/<code>.html`, loaded on demand).
-- **Global map** — "Group: cascade" (default) orders pathways top to bottom by reaction steps from the medium (below); "Group: cell" distributes the reactions
-  by compartment in a cell diagram (cytosol, mitochondrion, ER, Golgi, lysosome, peroxisome, nucleus,
-  extracellular medium) and places the reactions that cross a membrane on that membrane; "Group: pathways"
-  draws one bubble per pathway; "Group: cascade" orders pathways (and, inside a pathway map, metabolites)
-  top to bottom by their number of reaction steps from the medium: medium on top, transport into the cell
-  as step 0, then the intracellular steps. Lines are the
-  carbon one group produces and another consumes. Double-click a group to open its pathway map
-  (○ metabolite, ◆ reaction, cofactors hidden).
+- **Global map** — "Group: cascade" (default) orders pathways top to bottom by reaction steps from the medium (below); "Group: cell" arranges organelles along the inner periphery (cytosol, mitochondrion, ER, Golgi, lysosome, peroxisome, nucleus, extracellular medium), orients membrane transport hubs towards the central cytosol, places cytosolic pathways near the compartments and neighbours they exchange with, and curves flow arcs around unrelated organelles; "Group: pathways" draws one bubble per pathway; "Group: cascade" orders pathways (and, inside a pathway map, metabolites) top to bottom by their number of reaction steps from the medium: medium on top, transport into the cell as step 0, then the intracellular steps. Lines are the carbon one group produces and another consumes. Double-click a group to open its pathway map (○ metabolite, ◆ reaction, cofactors hidden): pathways that span or occupy organelles (including the respiratory chain in oxidative phosphorylation and compartment-split families such as the carnitine shuttle) open in their **membrane view** by default, with a pill button below the top-left breadcrumb to switch between membrane and plain views at any time.
 - **Search** (`Ctrl+K`) — metabolites (name, formula, KEGG/HMDB/ChEBI), reactions (name, ID, EC),
   genes/enzymes and pathways.
 - **Culture medium** — the selector at the top of "Medium and sources" switches between a standard
@@ -51,8 +44,9 @@ because it uses ES modules, a Web Worker and WebAssembly). No internet connectio
   procedure, in the browser; the data never leave the computer (Docs › Cell types › Your own RNA-seq data).
 - **Reading the result** — a plain-language summary, what limits the objective (reduced costs), the value of
   each metabolite (shadow prices), the ATP/NADH/NADPH balance by pathway, phase planes of a nutrient, flux ranges
-  (FVA) of a reaction and of a whole pathway (cycle-free, with "what can replace it"), an essential-gene screen,
-  and a comparator of two cell types in the catalogue. Docs › Flux balance analysis.
+  (FVA) of a reaction and of a whole pathway (cycle-free, with "what can replace it"), pathway cards showing known
+  regulators, top-flux reactions, flux flexibility and proportional flux exchanged with neighbouring pathways, an
+  essential-gene screen, and a comparator of two cell types in the catalogue. Docs › Flux balance analysis.
 - **Three task tabs (*Simulate · Compare · Interpret*)** — the left panel is organised into three tabs:
   *Simulate* (medium, cell type, knockouts, tracers, model edits), *Compare* (saved scenarios, A→B flux map,
   conditional nutrient auxotrophy screen, and conditional gene essentiality / synthetic lethality screen), and
@@ -76,14 +70,15 @@ because it uses ES modules, a Web Worker and WebAssembly). No internet connectio
   MetfluxLive separates **transcriptional** from **post-transcriptional / allosteric** metabolic bottlenecks, traces
   3-step `TF → mRNA → metabolite` chains, highlights TF-regulated reactions on the map, and tests TF-driven enzyme
   scaling directly in FBA. Docs › Regulatory hypotheses.
-- **Worked examples (*Examples*)** — six reproducible guided experiments built directly from published data and
+- **Worked examples (*Examples*)** — seven reproducible guided experiments built directly from published data and
   aligned with each analysis workflow in the Docs, each with its own step-by-step walkthrough (where to enter data,
   required table format, and tour of the results): (1) `SDHB` knockout, A→B comparison and conditional screens
   (Cardaci et al. 2015), (2) `[U-13C6]glucose` normoxia vs. hypoxia isotope tracing and paired citrate MIDs,
   (3) HEK293 spent-medium exometabolomics fitting (Dietmair et al. 2012), (4) HEK293 producer vs. non-producer
   intracellular metabolomics contrast, Δ(ΔG′) and map overlay (Dietmair et al. 2012), (5) custom cell-type context
-  from HCT116 RNA-seq TPM (DepMap 26Q3), and (6) *E. coli* `ΔarcA` vs. WT differential RNA-seq TF inference
-  (Pal et al. 2020, GSE153906).
+  from HCT116 RNA-seq TPM (DepMap 26Q3), (6) *E. coli* `ΔarcA` vs. WT differential RNA-seq TF inference
+  (Pal et al. 2020, GSE153906), and (7) paired whole-transcriptome RNA-seq and intracellular metabolomics of
+  anaerobic *E. coli* regulator knockouts (GSE195954 + ST002076).
 - **Moving around and appearance** — back/forward (‹ ›, Alt+←/→), reactions of other pathways around a selected
   metabolite, a map centred on any metabolite or reaction (right-click menu, or "adaptive" on click), and an
   Appearance dialog (backgrounds, accent, flux colour, colour scales, colour-blind safe compartments).
@@ -381,14 +376,7 @@ porque usa módulos ES, un Web Worker y WebAssembly). No necesita conexión.
   griego (los nombres de metabolitos, reacciones y rutas vienen del modelo y no se traducen). Inglés y español están en
   `js/i18n.js`, los demás en `js/i18n/<código>.js`; una cadena que falte se muestra en inglés. Los Docs existen en los siete
   idiomas (inglés y español en `docs.html`, los demás en `docs/<código>.html`, que se cargan al elegirlos).
-- **Mapa global** — «Agrupar: cascada» (por defecto) ordena las rutas de arriba abajo por pasos de reacción desde el medio (ver abajo); «Agrupar: célula» reparte las reacciones
-  por compartimento en un esquema de célula (citosol, mitocondria, retículo, Golgi, lisosoma, peroxisoma,
-  núcleo, medio extracelular) y coloca sobre cada membrana las reacciones que la cruzan; «Agrupar: rutas»
-  dibuja una burbuja por ruta; «Agrupar: cascada» ordena las rutas (y, dentro del mapa de una ruta, los
-  metabolitos) de arriba abajo según sus pasos de reacción desde el medio: el medio arriba, el transporte
-  hacia la célula como paso 0 y después los pasos intracelulares. Las líneas son el
-  carbono que un grupo produce y otro consume. Doble clic en un grupo abre el mapa de su ruta
-  (○ metabolito, ◆ reacción, cofactores ocultos).
+- **Mapa global** — «Agrupar: cascada» (por defecto) ordena las rutas de arriba abajo por pasos de reacción desde el medio (ver abajo); «Agrupar: célula» coloca los orgánulos en la periferia interna (citosol, mitocondria, retículo, Golgi, lisosoma, peroxisoma, núcleo, medio extracelular), orienta los nodos de transporte hacia el citosol central, sitúa las rutas citosólicas junto a los compartimentos y vecinos con los que intercambian metabolitos y curva los arcos de flujo para evitar cruzar orgánulos ajenos; «Agrupar: rutas» dibuja una burbuja por ruta; «Agrupar: cascada» ordena las rutas (y, dentro del mapa de una ruta, los metabolitos) de arriba abajo según sus pasos de reacción desde el medio: el medio arriba, el transporte hacia la célula como paso 0 y después los pasos intracelulares. Las líneas son el carbono que un grupo produce y otro consume. Doble clic en un grupo abre el mapa de su ruta (○ metabolito, ◆ reacción, cofactores ocultos): las rutas que atraviesan u ocupan orgánulos (incluyendo la cadena respiratoria en fosforilación oxidativa y familias divididas por compartimento como la lanzadera de carnitina) se abren por defecto en su **vista con membranas**, con un botón debajo de la barra superior izquierda para alternar en cualquier momento entre la vista con y sin membranas.
 - **Buscador** (`Ctrl+K`) — metabolitos (nombre, fórmula, KEGG/HMDB/ChEBI), reacciones (nombre, ID, EC),
   genes/enzimas y rutas.
 - **Medio de cultivo** — el selector al principio de «Medio y fuentes» cambia entre un medio estándar tipo
@@ -411,8 +399,10 @@ porque usa módulos ES, un Web Worker y WebAssembly). No necesita conexión.
   mismo procedimiento, en el navegador; los datos no salen del ordenador (Docs › Tipos celulares › Tus propios datos).
 - **Leer el resultado** — un resumen en frases, qué limita el objetivo (costes reducidos), el valor de cada
   metabolito (precios sombra), el balance de ATP/NADH/NADPH por ruta, planos de fase de un nutriente, rangos de
-  flujo (FVA) de una reacción y de una ruta entera (sin ciclos, con «qué puede sustituirla»), un cribado de
-  genes esenciales y un comparador de dos tipos celulares en el catálogo. Docs › Análisis de balance de flujos.
+  flujo (FVA) de una reacción y de una ruta entera (sin ciclos, con «qué puede sustituirla»), fichas de ruta con
+  reguladores conocidos, reacciones con más flujo, flexibilidad y flujo proporcional intercambiado con rutas
+  vecinas, un cribado de genes esenciales y un comparador de dos tipos celulares en el catálogo. Docs › Análisis
+  de balance de flujos.
 - **Tres pestañas de trabajo (*Simular · Comparar · Interpretar*)** — el panel izquierdo se organiza en tres
   pestañas: *Simular* (medio, tipo celular, knockouts, trazadores, ediciones del modelo), *Comparar* (escenarios
   guardados, mapa de cambio A→B, cribado condicional de auxotrofías por nutrientes y cribado condicional de
@@ -439,14 +429,16 @@ porque usa módulos ES, un Web Worker y WebAssembly). No necesita conexión.
   **transcripcionales** de **postranscripcionales / alostéricos**, traza cadenas de 3 pasos
   `TF → ARNm → metabolito`, marca las reacciones reguladas en el mapa y prueba en FBA el escalado enzimático
   impulsado por un TF. Docs › Hipótesis regulatorias.
-- **Ejemplos guiados (*Ejemplos*)** — seis experimentos reproducibles construidos a partir de datos publicados y
+- **Ejemplos guiados (*Ejemplos*)** — siete experimentos reproducibles construidos a partir de datos publicados y
   alineados con cada tipo de análisis de la documentación, cada uno con su propio recorrido paso a paso (dónde
   pegar los datos, formato exacto de tabla y tour por los resultados): (1) knockout de `SDHB`, comparación A→B y
   cribados condicionales (Cardaci et al. 2015), (2) trazado isotópico con `[U-13C6]glucosa` en normoxia frente a
   hipoxia y barras pareadas de citrato, (3) ajuste de exometabolómica en medio gastado de HEK293 (Dietmair et al.
   2012), (4) contraste de metabolómica intracelular en HEK293 productora frente a parental, Δ(ΔG′) y capa en el mapa
-  (Dietmair et al. 2012), (5) tipo celular propio desde RNA-seq TPM de HCT116 (DepMap 26Q3), y (6) inferencia de
-  reguladores a partir de RNA-seq diferencial en *E. coli* `ΔarcA` frente a WT (Pal et al. 2020, GSE153906).
+  (Dietmair et al. 2012), (5) tipo celular propio desde RNA-seq TPM de HCT116 (DepMap 26Q3), (6) inferencia de
+  reguladores a partir de RNA-seq diferencial en *E. coli* `ΔarcA` frente a WT (Pal et al. 2020, GSE153906), y
+  (7) RNA-seq de transcriptoma completo y metabolómica intracelular pareados en knockouts de reguladores de
+  *E. coli* anaerobia (GSE195954 + ST002076).
 - **Navegación y apariencia** — atrás/adelante (‹ ›, Alt+←/→), reacciones de otras rutas alrededor de un
   metabolito seleccionado, mapa centrado en cualquier metabolito o reacción (menú del clic derecho, o
   «adaptable» al hacer clic) y un diálogo de Apariencia (fondos, acento, color del flujo, escalas de color,

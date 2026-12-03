@@ -925,6 +925,45 @@ export class MapView {
     }
   }
 
+  /**
+   * Quadratic control point (in screen pixels) for a global flow edge `f`. In cell view, tries a small set
+   * of gentle bends so flows curve around unrelated organelles rather than flying straight across them;
+   * cached in world coordinates on `f._cp` so 60 FPS animation pays zero extra cost.
+   */
+  _globalCurve(sc, f, sx, sy) {
+    if (!sc.regions) return this._curve(sx[f.a], sy[f.a], sx[f.b], sy[f.b], 0.16);
+    if (!f._cp) {
+      const orgs = sc._orgRegs || (sc._orgRegs = sc.regions.filter((r) => !r.cell && !r.labelOnly && !r.noLabel));
+      const na = sc.nodes[f.a], nb = sc.nodes[f.b];
+      const locA = (na.loc || "").replace(/^mem:/, ""), locB = (nb.loc || "").replace(/^mem:/, "");
+      const dx = nb.x - na.x, dy = nb.y - na.y;
+      const mx = (na.x + nb.x) / 2, my = (na.y + nb.y) / 2;
+      const inside = (n, r) => ((n.x - r.x) / (r.rx * 1.15)) ** 2 + ((n.y - r.y) / (r.ry * 1.15)) ** 2 < 1;
+      const avoid = orgs.filter((r) => r.comp !== locA && r.comp !== locB && !inside(na, r) && !inside(nb, r));
+      let bestCp = [mx - dy * 0.16, my + dx * 0.16];
+      if (avoid.length && dx * dx + dy * dy > 1) {
+        const bends = [0.16, -0.16, 0.32, -0.32, 0.50, -0.50, 0.72, -0.72];
+        let bestHits = Infinity;
+        for (const bend of bends) {
+          const cpx = mx - dy * bend, cpy = my + dx * bend;
+          let hits = 0;
+          for (let s = 1; s <= 5; s++) {
+            const t = s / 6, u = 1 - t;
+            const px = u * u * na.x + 2 * u * t * cpx + t * t * nb.x;
+            const py = u * u * na.y + 2 * u * t * cpy + t * t * nb.y;
+            for (const r of avoid) {
+              const ux = (px - r.x) / (r.rx * 0.94), uy = (py - r.y) / (r.ry * 0.94);
+              if (ux * ux + uy * uy < 1) { hits++; break; }
+            }
+          }
+          if (hits < bestHits) { bestHits = hits; bestCp = [cpx, cpy]; if (hits === 0) break; }
+        }
+      }
+      f._cp = bestCp;
+    }
+    return [this._sx(f._cp[0]), this._sy(f._cp[1])];
+  }
+
   _drawGlobal(ctx) {
     const sc = this.scene, ns = sc.nodes, z = this.cam.z;
     const sx = new Float32Array(ns.length), sy = new Float32Array(ns.length);
@@ -944,7 +983,7 @@ export class MapView {
       const touch = sel < 0 || f.a === sel || f.b === sel;
       if (sel >= 0 && touch) { near.add(f.a); near.add(f.b); }
       const d = touch ? 1 : 0.12;
-      const [cx, cy] = this._curve(sx[f.a], sy[f.a], sx[f.b], sy[f.b], 0.16);
+      const [cx, cy] = this._globalCurve(sc, f, sx, sy);
       ctx.beginPath(); ctx.moveTo(sx[f.a], sy[f.a]); ctx.quadraticCurveTo(cx, cy, sx[f.b], sy[f.b]);
       ctx.strokeStyle = this._edgeColor(f, (0.16 + 0.6 * f.s) * d);
       ctx.lineWidth = 0.7 + 6 * f.s * f.s; ctx.lineCap = "round"; ctx.stroke();

@@ -1378,4 +1378,12 @@ export default {
   "tour.demo.multi.9.t": "O que isto não pode dizer-te",
   "tour.demo.multi.9.b": "Com 21 metabolitos as cadeias de três passos FT → mRNA → metabolito saem vazias: precisam de um gene cujo mRNA se tenha movido e cujo metabolito tenha sido medido, e aqui essa interseção é quase nula. A ordenação dos reguladores mantém-se; as cadeias causais exigem um painel mais rico.",
   "det.failed": "Não foi possível construir este painel: {msg}. O resto da aplicação continua a funcionar; a consola do navegador tem os detalhes.",
+  "memb.toPlain": "Ver sem membranas",
+  "memb.toPlainParts": "Ver sem membranas ({n} partes)",
+  "memb.toPlainShort": "Sem membranas",
+  "memb.choosePart": "Escolher um compartimento para abrir",
+  "sub.neighbors": "Fluxo com outras vias",
+  "sub.neighborsNone": "Sem troca ativa de metabolitos com outras vias.",
+  "sub.neighborsVia": "via {met}",
+  "sub.neighborsTip": "{name} — saída: {out} · entrada: {inc} (principal: {met})",
 };
