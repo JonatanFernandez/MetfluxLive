@@ -165,9 +165,10 @@ export class MapView {
     this.camTarget = null;
     this.scene = { kind: "empty", nodes: [], edges: [] };
     this.hover = -1;
+    this.extHover = null; // { nodes: Set<idx>, edge: [a, b] | null } driven by sidebar hover
     this.selected = -1;
     this.pulse = null;
-    this.options = { particles: true, inactive: true };
+    this.options = { particles: true, inactive: true, blocked: true };
     this.tracerOn = false;
     this.mode = "flux"; // flux | tracer | delta
     this.masked = false;
@@ -183,10 +184,36 @@ export class MapView {
   setScene(scene, keepCamera = false) {
     this.scene = scene;
     this.hover = -1;
+    this.extHover = null;
     this.selected = -1;
-    scene.nodes.forEach((n) => { n.s = 0; n.e = 0; n.flux = 0; });
-    scene.edges.forEach((e, i) => { e.s = 0; e.flux = 0; e.phase = (i * 0.618) % 1; });
+    scene.nodes.forEach((n) => { n.s = 0; n.e = 0; n.flux = 0; n._rxns = null; });
+    scene.edges.forEach((e, i) => {
+      e.s = 0; e.flux = 0; e.phase = (i * 0.618) % 1;
+      if (scene.kind === "sub") {
+        const mn = scene.nodes[e.m], rn = scene.nodes[e.r];
+        if (mn && rn) (mn._rxns || (mn._rxns = [])).push(rn);
+      }
+    });
     if (!keepCamera) this.fit(false);
+  }
+
+  /** Highlight a node, node set, or global flow edge from the sidebar without stealing selection. */
+  setExternalHover(spec) {
+    if (!spec) { this.extHover = null; return; }
+    const nodes = new Set();
+    let edge = null;
+    if (Array.isArray(spec.edge) && spec.edge[0] >= 0 && spec.edge[1] >= 0) {
+      edge = spec.edge;
+      nodes.add(edge[0]);
+      nodes.add(edge[1]);
+    }
+    if (typeof spec.node === "number" && spec.node >= 0) nodes.add(spec.node);
+    if (spec.type !== undefined && spec.ref !== undefined) {
+      const i = this.findNode(spec.type, spec.ref);
+      if (i >= 0) nodes.add(i);
+    }
+    if (spec.nodes) for (const i of spec.nodes) if (i >= 0) nodes.add(i);
+    this.extHover = nodes.size || edge ? { nodes, edge } : null;
   }
 
   /** Frame the scene; with activeOnly, frame just the nodes carrying flux (if any). */
@@ -266,6 +293,7 @@ export class MapView {
             n.s = logScale(Math.max(n.flux, t0), tmax); n.de = fluxChange(t0, n.flux).size;
           }
           n.hidden = !!mask && !mask.met[n.ref];
+          n.sup = !!(d.supplied && d.supplied.has(n.ref)); // present in the culture medium or injected source
           const fc = mtb ? mtb.fcByMet.get(n.ref) : undefined;
           n.mtbFc = fc !== undefined ? fc : NaN;
           n.mtbSig = !!(mtb && mtb.sigMets.has(n.ref));
@@ -280,7 +308,9 @@ export class MapView {
           }
           n.hidden = !!mask && !mask.rxn[n.ref];
           n.pert = d.perturb ? d.perturb.get(n.ref) : undefined;
+          n.ko = n.pert === 0; // impossible due to a direct or GPR gene knockout
           n.blk = !!(d.blocked && d.blocked.has(n.ref)); // no detected enzyme in the chosen cell type
+          n.impossible = n.ko || n.blk;
           n.fx = d.flex ? d.flex.get(n.ref)?.cls : undefined; // flux variability class (FVA of the pathway)
           n.mtbObs = !!(mtb && mtb.obsRxns.has(n.ref));
           n.mtbTop = !!(mtb && mtb.topSteps.has(n.ref));
@@ -343,13 +373,24 @@ export class MapView {
     }
   }
 
-  /** A node is drawn when it passes the filter and either carries flux or inactive ones are shown. */
+  /** Whether a reaction node is visible under the active/idle/KO-blocked toggles. */
+  _rxnVis(n) {
+    if (n.hidden) return false;
+    if (n.s > 0 || this.masked || this.scene.kind !== "sub") return true;
+    if (this.mtbOn && (n.mtbObs || n.mtbTop)) return true;
+    if (this.rnaOn && Number.isFinite(n.rnaFc) && Math.abs(n.rnaFc) >= 0.35) return true;
+    return n.impossible ? this.options.blocked : this.options.inactive;
+  }
+
+  /** A node is drawn when it passes the filter and is active, feasible-idle (if shown), or KO/blocked (if shown). */
   _vis(n) {
-    return !n.hidden && (
-      this.options.inactive || n.s > 0 || this.masked || this.scene.kind !== "sub"
-      || (this.mtbOn && (Number.isFinite(n.mtbFc) || n.mtbObs || n.mtbTop))
-      || (this.rnaOn && Number.isFinite(n.rnaFc) && Math.abs(n.rnaFc) >= 0.35)
-    );
+    if (n.hidden) return false;
+    if (this.scene.kind !== "sub" || this.masked || n.s > 0) return true;
+    if (n.type === 1) return this._rxnVis(n);
+    if (n.sup) return true; // nutrients present in the medium / injected sources stay visible even if unconsumed
+    if (this.mtbOn && (Number.isFinite(n.mtbFc) || n.mtbObs || n.mtbTop)) return true;
+    if (n._rxns && n._rxns.length) return n._rxns.some((r) => this._rxnVis(r));
+    return this.options.inactive;
   }
 
   visibleCount() { let k = 0; for (const n of this.scene.nodes) if (this._vis(n)) k++; return k; }
@@ -521,6 +562,19 @@ export class MapView {
     else if (this.scene.kind === "global") this._drawGlobal(ctx);
   }
 
+  /** Render the current scene into any Canvas2D-compatible context (used for vector SVG figure export). */
+  renderTo(ctx, { staticFigure = true } = {}) {
+    const prevParts = this.options.particles, prevHover = this.hover, prevExt = this.extHover, prevPulse = this.pulse;
+    if (staticFigure) { this.options.particles = false; this.hover = -1; this.extHover = null; this.pulse = null; }
+    try {
+      if (this.scene.guides) this._drawGuides(ctx);
+      if (this.scene.kind === "sub") this._drawSub(ctx);
+      else if (this.scene.kind === "global") this._drawGlobal(ctx);
+    } finally {
+      this.options.particles = prevParts; this.hover = prevHover; this.extHover = prevExt; this.pulse = prevPulse;
+    }
+  }
+
   /** Cascade view: one faint line per level, labelled with its distance from the medium. */
   _drawGuides(ctx) {
     ctx.font = "11px Inter, system-ui, sans-serif"; ctx.textAlign = "left"; ctx.textBaseline = "bottom";
@@ -586,9 +640,11 @@ export class MapView {
     // needs them as much as the cell view does, and they go underneath everything else.
     if (sc.regions) this._drawRegions(ctx);
     const sel = this.selected >= 0 ? this.selected : this.hover;
+    const ext = this.extHover?.nodes?.size ? this.extHover.nodes : null;
     const near = new Set();
     if (sel >= 0) { near.add(sel); for (const e of sc.edges) { if (e.r === sel) near.add(e.m); if (e.m === sel) near.add(e.r); } }
-    const dim = (i) => (sel >= 0 && !near.has(i) ? 0.28 : 1);
+    if (ext) for (const i of ext) near.add(i);
+    const dim = (i) => ((sel >= 0 || ext) && !near.has(i) ? 0.28 : 1);
     const onScreen = (i) => sx[i] > -60 && sx[i] < this.w + 60 && sy[i] > -60 && sy[i] < this.h + 60;
     // an edge is drawn when the box around its two ends (plus the curve's bulge) meets the view: with both ends off
     // screen a long edge can still cross it when zoomed into a pathway
@@ -597,23 +653,30 @@ export class MapView {
       return Math.max(sx[i], sx[k]) > -m && Math.min(sx[i], sx[k]) < this.w + m && Math.max(sy[i], sy[k]) > -m && Math.min(sy[i], sy[k]) < this.h + m;
     };
 
-    // inactive edges
+    // feasible-but-idle edges (possible in the model, zero flux in the current optimal solution)
     if (this.options.inactive) {
-      ctx.beginPath();
-      for (const e of sc.edges) {
-        if (e.s > 0 || e.hidden || !segOn(e.r, e.m)) continue;
-        ctx.moveTo(sx[e.r], sy[e.r]); ctx.lineTo(sx[e.m], sy[e.m]);
-      }
-      ctx.strokeStyle = TH.inactiveEdge; ctx.lineWidth = 1; ctx.stroke();
-    }
-    // reactions without a detected enzyme in the cell type: grey dashed edges
-    {
       ctx.beginPath(); let any = false;
       for (const e of sc.edges) {
-        if (!sc.nodes[e.r]?.blk || e.hidden || !segOn(e.r, e.m)) continue;
+        if (e.s > 0 || e.hidden || sc.nodes[e.r]?.impossible || !segOn(e.r, e.m)) continue;
         ctx.moveTo(sx[e.r], sy[e.r]); ctx.lineTo(sx[e.m], sy[e.m]); any = true;
       }
-      if (any) { ctx.setLineDash([4, 4]); ctx.strokeStyle = TH.blocked; ctx.lineWidth = 1.3; ctx.stroke(); ctx.setLineDash([]); }
+      if (any) { ctx.strokeStyle = TH.inactiveEdge; ctx.lineWidth = 1; ctx.stroke(); }
+    }
+    // impossible edges: blocked by cell-type expression (grey dashed) or knocked out (red dashed)
+    if (this.options.blocked) {
+      ctx.beginPath(); let anyBlk = false;
+      for (const e of sc.edges) {
+        const rn = sc.nodes[e.r];
+        if (e.s > 0 || !rn?.blk || rn.ko || e.hidden || !segOn(e.r, e.m)) continue;
+        ctx.moveTo(sx[e.r], sy[e.r]); ctx.lineTo(sx[e.m], sy[e.m]); anyBlk = true;
+      }
+      if (anyBlk) { ctx.setLineDash([4, 4]); ctx.strokeStyle = TH.blocked; ctx.lineWidth = 1.3; ctx.stroke(); ctx.setLineDash([]); }
+      ctx.beginPath(); let anyKo = false;
+      for (const e of sc.edges) {
+        if (e.s > 0 || !sc.nodes[e.r]?.ko || e.hidden || !segOn(e.r, e.m)) continue;
+        ctx.moveTo(sx[e.r], sy[e.r]); ctx.lineTo(sx[e.m], sy[e.m]); anyKo = true;
+      }
+      if (anyKo) { ctx.setLineDash([4, 3]); ctx.strokeStyle = TH.ko; ctx.lineWidth = 1.4; ctx.globalAlpha = 0.55; ctx.stroke(); ctx.globalAlpha = 1; ctx.setLineDash([]); }
     }
     // flux that existed in the reference and is gone now
     if (this.mode === "delta") {
@@ -793,6 +856,9 @@ export class MapView {
       ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.stroke();
     };
     ring(this.hover, TH.hover, 4);
+    if (this.extHover?.nodes) {
+      for (const i of this.extHover.nodes) if (i !== this.selected) ring(i, TH.hover, 5.5);
+    }
     ring(this.selected, TH.selected, 5);
     if (this.pulse) {
       const u = (performance.now() - this.pulse.t0) / 1600;
@@ -969,6 +1035,8 @@ export class MapView {
     const sx = new Float32Array(ns.length), sy = new Float32Array(ns.length);
     for (let i = 0; i < ns.length; i++) { sx[i] = this._sx(ns[i].x); sy[i] = this._sy(ns[i].y); }
     const sel = this.selected >= 0 ? this.selected : this.hover;
+    const extEdge = this.extHover?.edge || null;
+    const extNodes = this.extHover?.nodes?.size ? this.extHover.nodes : null;
     if (sc.regions) this._drawRegions(ctx);
     // structural edges
     ctx.beginPath();
@@ -977,21 +1045,24 @@ export class MapView {
     // carbon flows
     const parts = [], near = new Set();
     if (sel >= 0) near.add(sel);
+    if (extNodes) for (const i of extNodes) near.add(i);
     const flows = sc.flows || [];
     for (let k = flows.length - 1; k >= 0; k--) {
       const f = flows[k];
-      const touch = sel < 0 || f.a === sel || f.b === sel;
-      if (sel >= 0 && touch) { near.add(f.a); near.add(f.b); }
+      const isExtEdge = extEdge && ((f.a === extEdge[0] && f.b === extEdge[1]) || (f.a === extEdge[1] && f.b === extEdge[0]));
+      const touch = extEdge ? isExtEdge : (sel < 0 || f.a === sel || f.b === sel);
+      if (sel >= 0 && !extEdge && touch) { near.add(f.a); near.add(f.b); }
       const d = touch ? 1 : 0.12;
       const [cx, cy] = this._globalCurve(sc, f, sx, sy);
       ctx.beginPath(); ctx.moveTo(sx[f.a], sy[f.a]); ctx.quadraticCurveTo(cx, cy, sx[f.b], sy[f.b]);
-      ctx.strokeStyle = this._edgeColor(f, (0.16 + 0.6 * f.s) * d);
-      ctx.lineWidth = 0.7 + 6 * f.s * f.s; ctx.lineCap = "round"; ctx.stroke();
-      if (this.options.particles && d === 1 && f.s > 0.25) parts.push([sx[f.a], sy[f.a], cx, cy, sx[f.b], sy[f.b], f.s, f.phase, this.mode === "delta" ? this._dc(f.d, 0.9) : this.tracerOn ? enrichColor(Math.max(f.e, 0.02), 0.9) : TH.particle]);
+      ctx.strokeStyle = isExtEdge ? TH.hover : this._edgeColor(f, (0.16 + 0.6 * f.s) * d);
+      ctx.lineWidth = (0.7 + 6 * f.s * f.s) + (isExtEdge ? 2.2 : 0); ctx.lineCap = "round"; ctx.stroke();
+      if (this.options.particles && d === 1 && (f.s > 0.25 || isExtEdge)) parts.push([sx[f.a], sy[f.a], cx, cy, sx[f.b], sy[f.b], f.s, f.phase, this.mode === "delta" ? this._dc(f.d, 0.9) : this.tracerOn ? enrichColor(Math.max(f.e, 0.02), 0.9) : TH.particle]);
     }
     this._drawParticles(ctx, parts);
+    const hasFocus = sel >= 0 || !!extNodes;
     for (let i = 0; i < ns.length; i++) {
-      const n = ns[i], r = this._radius(n), a = sel >= 0 && !near.has(i) ? 0.3 : 1;
+      const n = ns[i], r = this._radius(n), a = hasFocus && !near.has(i) ? 0.3 : 1;
       if (n.hidden) continue;
       const delta = this.mode === "delta";
       ctx.globalAlpha = a;
@@ -1061,14 +1132,14 @@ export class MapView {
     order.sort((p, q) => (ns[q].flux - ns[p].flux) || (ns[q].size - ns[p].size));
     const rel = z / (this.homeZoom || 1);
     const draw = (i) => {
-      const n = ns[i], r = this._radius(n), hl = near.has(i) && sel >= 0;
+      const n = ns[i], r = this._radius(n), hl = near.has(i) && hasFocus;
       this._label(ctx, n.label, sx[i], sy[i] + r + 9, hl ? 12.5 : 11, n.s > 0 || hl ? TH.labelOn : TH.groupLabelOff, boxes);
     };
-    if (sel >= 0) for (const i of near) if (!ns[i].hidden) draw(i);
+    if (hasFocus) for (const i of near) if (!ns[i].hidden) draw(i);
     let k = 0;
     for (const i of order) {
       const n = ns[i];
-      if (n.hidden || (near.has(i) && sel >= 0)) continue;
+      if (n.hidden || (near.has(i) && hasFocus)) continue;
       if (rel < 1.6 && !(n.s > 0) && !(this.masked) && (sc.regions || k > 30)) continue;
       draw(i); k++;
     }

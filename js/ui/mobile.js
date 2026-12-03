@@ -18,7 +18,7 @@ const ICONS = {
 // what goes into the More sheet, by group (element ids; labels of checkboxes are moved with their <label>)
 const MORE = [
   ["m.gMode", ["modeToggle"]],
-  ["m.gMap", ["optInactive", "optParticles", "optAdaptive"]],
+  ["m.gMap", ["optInactive", "optBlocked", "optParticles", "optAdaptive"]],
   ["m.gTools", ["tourBtn", "methodsBtn", "docsBtn", "editBtn", "importBtn", "exportBtn"]],
   ["m.gLook", ["themeBtn", "lookBtn", "langSel"]],
 ];

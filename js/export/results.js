@@ -316,6 +316,10 @@ export const DATASETS = [
     id: "map", kind: "chart", file: "map.png", when: (c) => !!c.canvas,
     build: (c) => new Promise((resolve) => c.canvas.toBlob(async (b) => resolve(b ? new Uint8Array(await b.arrayBuffer()) : null), "image/png")),
   },
+  {
+    id: "mapSvg", kind: "chart", file: "map.svg", when: (c) => !!c.mapSvg,
+    build: (c) => c.mapSvg(),
+  },
 
   // ---------------------------------------------------------------- the Interpret tab ----
   // These come from data the user supplied, so none of them needs a flux solution (`anytime: true`) and
@@ -507,6 +511,7 @@ const README = {
   "chart_label_fate.svg": "Share of the label that leaves in each product.", "chart_isotopologues.svg": "Isotopologue distributions of up to 15 metabolites.",
   "chart_medium_depletion.svg": "Medium components over time, each as a fraction of its own maximum concentration.", "chart_biomass.svg": "Biomass over time.",
   "map.png": "The map exactly as it was on screen.",
+  "map.svg": "Publication-ready vector SVG of the current map view (editable in Illustrator / Inkscape).",
 };
 
 /**

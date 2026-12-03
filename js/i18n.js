@@ -54,7 +54,9 @@ const es = {
   "h.dynPool": "Tamaño de pool intracelular",
   "h.dynHint": "Los tamaños de pool son supuestos uniformes: la velocidad de marcaje es orientativa.",
   "h.inactive": "inactivas",
-  "h.inactiveTitle": "Mostrar reacciones y metabolitos sin flujo",
+  "h.inactiveTitle": "Mostrar reacciones posibles pero sin flujo en la solución óptima actual",
+  "h.blocked": "KO / bloqueadas",
+  "h.blockedTitle": "Mostrar reacciones imposibles por knockout (KO) o enzima ausente en el tipo celular",
   "h.particles": "animación",
   "h.fit": "Encajar mapa",
   "h.measured": "Flujos de intercambio medidos",
@@ -119,7 +121,7 @@ const es = {
   "exp.isotopologues": "Distribuciones de isotopólogos (M+0, M+1…)", "exp.timecourse": "Serie temporal: medio, biomasa, intercambio",
   "exp.timecourseLabel": "Serie temporal: enriquecimiento", "exp.chartExchange": "Gráficas de captación y excreción",
   "exp.chartPathways": "Gráfica de actividad por ruta", "exp.chartChanges": "Gráfica de reacciones más alteradas", "exp.chartFate": "Gráfica del destino de la marca",
-  "exp.chartMid": "Gráfica de isotopólogos", "exp.chartTime": "Gráficas de depleción del medio y biomasa", "exp.map": "Imagen del mapa (PNG)",
+  "exp.chartMid": "Gráfica de isotopólogos", "exp.chartTime": "Gráficas de depleción del medio y biomasa", "exp.map": "Imagen del mapa (PNG)", "exp.mapSvg": "Figura vectorial del mapa (SVG)",
   "h.groupTitle": "Cómo se agrupan las reacciones en el mapa global",
   "h.filterTitle": "Mostrar solo lo afectado por el trazador o por el knockout/knockdown",
   "group.pathway": "Agrupar: rutas",
@@ -349,8 +351,10 @@ const en = {
   "h.dynBiomass": "Initial cell density",
   "h.dynPool": "Intracellular pool size",
   "h.dynHint": "Pool sizes are assumed uniform: labelling speed is indicative only.",
-  "h.inactive": "inactive",
-  "h.inactiveTitle": "Show reactions and metabolites carrying no flux",
+  "h.inactive": "idle",
+  "h.inactiveTitle": "Show feasible reactions carrying zero flux in the current optimal solution",
+  "h.blocked": "KO / blocked",
+  "h.blockedTitle": "Show reactions made impossible by a knockout (KO) or absent enzyme in the cell type",
   "h.particles": "animation",
   "h.fit": "Fit map",
   "h.measured": "Measured exchange fluxes",
@@ -415,7 +419,7 @@ const en = {
   "exp.isotopologues": "Isotopologue distributions (M+0, M+1…)", "exp.timecourse": "Time course: medium, biomass, exchange",
   "exp.timecourseLabel": "Time course: enrichment", "exp.chartExchange": "Uptake and secretion charts",
   "exp.chartPathways": "Pathway activity chart", "exp.chartChanges": "Most changed reactions chart", "exp.chartFate": "Label fate chart",
-  "exp.chartMid": "Isotopologue chart", "exp.chartTime": "Medium depletion and biomass charts", "exp.map": "Map image (PNG)",
+  "exp.chartMid": "Isotopologue chart", "exp.chartTime": "Medium depletion and biomass charts", "exp.map": "Map image (PNG)", "exp.mapSvg": "Publication vector figure (SVG)",
   "h.groupTitle": "How reactions are grouped on the global map",
   "h.filterTitle": "Show only what is affected by the tracer or by the knockout/knockdown",
   "group.pathway": "Group: pathways",
@@ -1657,5 +1661,7 @@ Object.assign(en, {"reg.kind": "Regulon", "reg.gone": "This regulon is no longer
 Object.assign(es, {"reg.kind": "Regulón", "reg.gone": "Este regulón ya no está en el mapa.", "reg.openMarked": "{tf} está marcado en el mapa — {n} reacciones. Ábrelo.", "scope.reactions": "Reacciones aquí", "scope.active": "Con flujo", "scope.flux": "Flujo en este conjunto", "scope.share": "Del flujo total", "scope.busiest": "Paso con más flujo", "scope.spans": "Abarca {p}", "scope.noRun": "Ejecuta una simulación para ver cuánto flujo llevan estas reacciones."});
 Object.assign(en, {"reg.lineUp": "pushed up by", "reg.lineDown": "held down by", "reg.lineMixed": "unclear", "reg.routesTitle": "Contiguous routes ({n})"});
 Object.assign(es, {"reg.lineUp": "lo suben", "reg.lineDown": "lo frenan", "reg.lineMixed": "sin dirección clara", "reg.routesTitle": "Rutas contiguas ({n})"});
+Object.assign(en, {"quick.title": "Start here", "quick.hide": "Hide quick start", "quick.show": "Show quick start", "quick.explore.t": "Explore cellular metabolism", "quick.explore.d": "Switch to the cell diagram and double-click any pathway or organelle.", "quick.simulate.t": "Simulate a knockout, medium or tracer", "quick.simulate.d": "Knock out a gene, change nutrient uptake or label ¹³C glucose.", "quick.interpret.t": "Interpret your omics data", "quick.interpret.d": "Paste spent-medium, intracellular metabolomics or differential RNA-seq.", "quick.demos": "Try 7 worked examples →", "quick.tour": "Interactive tour"});
+Object.assign(es, {"quick.title": "¿Por dónde empezar?", "quick.hide": "Ocultar inicio rápido", "quick.show": "Mostrar inicio rápido", "quick.explore.t": "Explorar el metabolismo celular", "quick.explore.d": "Pasa a la vista de célula y haz doble clic en cualquier ruta u orgánulo.", "quick.simulate.t": "Simular un knockout, medio o trazador", "quick.simulate.d": "Apaga un gen, cambia nutrientes o marca glucosa ¹³C.", "quick.interpret.t": "Interpretar mis datos ómicos", "quick.interpret.d": "Pega exometabolómica, metabolómica intracelular o RNA-seq diferencial.", "quick.demos": "Probar 7 ejemplos guiados →", "quick.tour": "Recorrido interactivo"});
 Object.assign(en, {"memb.kind": "Pathway across a membrane", "memb.open": "Show the whole pathway with its membranes ({n} parts)", "memb.openSolo": "Draw this pathway in its compartments", "etc.ims": "Intermembrane space", "etc.matrix": "Matrix", "etc.membrane": "Inner membrane", "etc.cI": "Complex I", "etc.cII": "Complex II / ETF-QO", "etc.cIII": "Complex III", "etc.cIV": "Complex IV", "etc.cV": "ATP synthase", "memb.focusHead": "Focus on one compartment", "memb.other": "Other views", "memb.plain": "Show it as a plain pathway instead", "memb.whySolo": "This pathway is not split in two, but its reactions do not all happen in the same place. Drawn by compartment, the membranes it works across become visible.", "memb.cardSolo": "One pathway drawn in the compartments its reactions actually occupy: {comps}. Reactions whose metabolites span two compartments are the transporters, and sit on the boundary.", "memb.why": "The model splits {base} by compartment. Drawn together, the membrane it works across is visible -- which is usually the reason the pathway exists.", "memb.card": "{n} compartment-split parts of one pathway, drawn together: {comps}. Reactions whose metabolites span two compartments are the transporters, and sit on the boundary.", "memb.parts": "The parts the model splits it into", "crumb.membrane": "{name} (with membranes)", "memb.toPlain": "View without membranes", "memb.toPlainParts": "View without membranes ({n} parts)", "memb.toPlainShort": "Without membranes", "memb.choosePart": "Choose a compartment to open", "sub.neighbors": "Flux to other pathways", "sub.neighborsNone": "No active metabolite exchange with other pathways.", "sub.neighborsVia": "via {met}", "sub.neighborsTip": "{name} — outgoing: {out} · incoming: {inc} (main: {met})"});
 Object.assign(es, {"memb.kind": "Ruta a través de una membrana", "memb.open": "Ver la ruta entera con sus membranas ({n} partes)", "memb.openSolo": "Dibujar la ruta en sus compartimentos", "etc.ims": "Espacio intermembrana", "etc.matrix": "Matriz", "etc.membrane": "Membrana interna", "etc.cI": "Complejo I", "etc.cII": "Complejo II / ETF-QO", "etc.cIII": "Complejo III", "etc.cIV": "Complejo IV", "etc.cV": "ATP sintasa", "memb.focusHead": "Centrarse en un compartimento", "memb.other": "Otras vistas", "memb.plain": "Verla como ruta plana, sin compartimentos", "memb.whySolo": "Esta ruta no está partida en dos, pero sus reacciones no ocurren todas en el mismo sitio. Dibujada por compartimentos se ven las membranas que atraviesa.", "memb.cardSolo": "Una ruta dibujada en los compartimentos que sus reacciones ocupan realmente: {comps}. Las reacciones cuyos metabolitos abarcan dos compartimentos son los transportadores, y van sobre el límite.", "memb.why": "El modelo parte {base} por compartimento. Dibujada junta se ve la membrana que atraviesa, que suele ser la razón de que la ruta exista.", "memb.card": "{n} partes de una misma ruta, partidas por compartimento y dibujadas juntas: {comps}. Las reacciones cuyos metabolitos abarcan dos compartimentos son los transportadores, y van sobre el límite.", "memb.parts": "Las partes en que el modelo la divide", "crumb.membrane": "{name} (con membranas)", "memb.toPlain": "Ver sin membranas", "memb.toPlainParts": "Ver sin membranas ({n} partes)", "memb.toPlainShort": "Sin membranas", "memb.choosePart": "Elige qué compartimento abrir", "sub.neighbors": "Flujo con otras rutas", "sub.neighborsNone": "Sin intercambio activo con otras rutas.", "sub.neighborsVia": "vía {met}", "sub.neighborsTip": "{name} — salida: {out} · entrada: {inc} (principal: {met})"});

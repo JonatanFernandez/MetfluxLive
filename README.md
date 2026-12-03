@@ -1,6 +1,6 @@
 # MetfluxLive
 
-**[English](#english)** · **[Español](#español)** · **[Changelog (v1.2)](CHANGELOG.md)**
+**[English](#english)** · **[Español](#español)** · **[Changelog (v1.3)](CHANGELOG.md)**
 
 ---
 
@@ -8,6 +8,13 @@
 
 Local viewer for metabolic fluxes and isotope tracing on genome-scale metabolic models
 (Human-GEM 2.1.1, Mouse-GEM 1.8.0, Rat-GEM 1.8.0, Zebrafish-GEM 1.6.0, Fruitfly-GEM 1.7.0, Worm-GEM 1.8.0, yeast-GEM 9.1.1 and E. coli iML1515 included, already preprocessed). Everything runs in the browser.
+
+### What you can do with MetfluxLive
+
+1. **Explore a living, compartment-aware metabolic map** — tailor the network to your cell line or tissue (>1,700 bundled expression profiles, or your own RNA-seq) and culture medium (DMEM, Plasmax, HPLM, or measured uptake/secretion rates).
+2. **Test hypotheses *in silico* before the bench** — simulate gene knockouts, enzyme inhibitors, nutrient shifts or contrasting conditions (e.g. normoxia vs. hypoxia) to see rerouted fluxes, compensating pathways, and conditional vulnerabilities (auxotrophies and synthetic lethalities).
+3. **Design stable-isotope tracing experiments** — simulate atom-resolved ¹³C, ¹⁵N, ¹⁸O or ³⁴S label propagation and isotopologue distributions (M+0, M+1…), and rank commercial tracers and measurable metabolites to separate conditions or resolve a target flux.
+4. **Enrich the interpretation of experimental data** — paste spent-medium (exometabolomics), intracellular metabolomics or differential RNA-seq tables locally (no data leave your computer) to check mass balances, separate transcriptional from post-transcriptional bottlenecks, and identify upstream transcription factors driving the metabolic state.
 
 ### Open
 
@@ -131,7 +138,7 @@ because it uses ES modules, a Web Worker and WebAssembly). No internet connectio
   sanity…); the requirements are in Docs › Editing the model. Edits are operations replayed on the published
   model and kept per model in the browser. RDKit (WebAssembly) is loaded on first use for SMILES and
   automatic atom maps; `tools/map_reaction.py` gives a RXNMapper map to paste.
-- **Download / Import** — tables (CSV), charts (SVG), the map (PNG), the settings and the whole session (JSON:
+- **Download / Import** — tables (CSV), charts (SVG), the map as raster PNG or publication-ready editable vector SVG (`map.svg`), the settings and the whole session (JSON:
   model edits, settings, scenarios), chosen with checkboxes. Import reads a `session.json`, `model_edits.json`
   or the downloaded `.zip` and recomputes the scenarios.
 - **Panels** — drag the border of a side panel to resize it (double-click restores it).
@@ -161,8 +168,9 @@ js/core/metcontrast.js       intracellular metabolomics contrast, permutation nu
 js/core/reginfer.js          sparse exact ULM TF activity inference and multi-omic bottleneck classification
 js/core/edits.js, chem.js    model edits (apply, validate, layout) and chemistry (SMILES, atom maps via RDKit)
 js/ui/editor.js, compare.js, demos.js  model editor dialogs; scenarios/comparison; worked examples
+js/scenes/membrane.js, regulon.js      membrane/OxPhos, regulon route and focus scene builders
 js/celllayout.js, js/cascade.js, js/i18n.js   cell and cascade layouts; EN/ES texts
-js/export/                   results download: datasets, SVG charts, zip writer
+js/export/                   results download: datasets, SVG charts, vector map SVG (mapsvg.js), zip writer
 docs.html, docs/             documentation in 7 languages
 vendor/highs/                HiGHS LP solver compiled to WebAssembly (MIT)
 vendor/rdkit/                RDKit MinimalLib 2026.03.6, WebAssembly (BSD-3), used only by the model editor
@@ -363,6 +371,13 @@ To cite MetfluxLive, see `CITATION.cff` (GitHub shows it as "Cite this repositor
 Visualizador local de flujos metabólicos y trazado isotópico sobre modelos metabólicos de escala
 genómica (Human-GEM 2.1.1, Mouse-GEM 1.8.0, Rat-GEM 1.8.0, Zebrafish-GEM 1.6.0, Fruitfly-GEM 1.7.0, Worm-GEM 1.8.0, yeast-GEM 9.1.1 y E. coli iML1515 incluidos, ya preprocesados). Todo se ejecuta en el navegador.
 
+### Para qué puedes usar MetfluxLive
+
+1. **Explorar un mapa metabólico vivo, no un póster estático** — adapta la red compartimentada a tu línea celular o tejido (más de 1.700 perfiles de expresión incluidos, o tu propio RNA-seq) y a tu medio de cultivo real (DMEM, Plasmax, HPLM o tasas medidas de captación/excreción).
+2. **Probar hipótesis *in silico* antes del experimento** — simula knockouts génicos, inhibidores enzimáticos, cambios de nutrientes o condiciones contrastadas (p. ej. normoxia frente a hipoxia) para ver qué rutas se desvían, qué vías compensan y qué vulnerabilidades condicionales (auxotrofías y letalidades sintéticas) aparecen.
+3. **Diseñar experimentos de trazado isotópico** — simula átomo a átomo cómo se propagan ¹³C, ¹⁵N, ¹⁸O o ³⁴S, predice distribuciones de isotopólogos (M+0, M+1…) y obtén recomendaciones sobre qué trazador comprar y qué metabolito medir para distinguir condiciones o aislar un flujo.
+4. **Enriquecer la interpretación de tus datos experimentales** — pega tablas de medio gastado (exometabolómica), metabolómica intracelular o RNA-seq diferencial en local (los datos no salen de tu ordenador) para comprobar balances de masa, separar cuellos de botella transcripcionales de postranscripcionales e identificar los factores de transcripción que impulsan el fenotipo.
+
 ### Abrir
 
 Abre `index.html` con **Five Server** (o cualquier servidor estático; no funciona con `file://`
@@ -494,7 +509,7 @@ porque usa módulos ES, un Web Worker y WebAssembly). No necesita conexión.
   Editar el modelo. Las ediciones son operaciones que se reaplican sobre el modelo publicado y se guardan por
   modelo en el navegador. RDKit (WebAssembly) se carga al primer uso para los SMILES y los mapas automáticos;
   `tools/map_reaction.py` da un mapa de RXNMapper para pegar.
-- **Descargar / Importar** — tablas (CSV), gráficas (SVG), el mapa (PNG), la configuración y la sesión completa
+- **Descargar / Importar** — tablas (CSV), gráficas (SVG), el mapa en PNG o como figura vectorial editable lista para publicación (`map.svg`), la configuración y la sesión completa
   (JSON: ediciones, ajustes, escenarios), elegidas con casillas. Importar lee un `session.json`, un
   `model_edits.json` o el `.zip` descargado y recalcula los escenarios.
 - **Paneles** — arrastra el borde de un panel lateral para cambiar su ancho (doble clic lo restaura).
@@ -524,8 +539,9 @@ js/core/metcontrast.js       contraste de metabolómica intracelular, prueba nul
 js/core/reginfer.js          inferencia ULM dispersa exacta de TFs y clasificación multiómica de cuellos de botella
 js/core/edits.js, chem.js    ediciones del modelo (aplicar, validar, disposición) y química (SMILES, mapas de átomos con RDKit)
 js/ui/editor.js, compare.js, demos.js  diálogos del editor del modelo; escenarios/comparación; ejemplos guiados
+js/scenes/membrane.js, regulon.js      escenas de membranas/OxPhos, rutas de regulón y foco local
 js/celllayout.js, js/cascade.js, js/i18n.js   disposición celular y en cascada; textos EN/ES
-js/export/                   descarga de resultados: tablas, gráficas SVG, escritor de zip
+js/export/                   descarga de resultados: tablas, gráficas SVG, mapa vectorial SVG (mapsvg.js), escritor de zip
 docs.html, docs/             documentación en 7 idiomas
 vendor/highs/                solver LP HiGHS compilado a WebAssembly (MIT)
 vendor/rdkit/                RDKit MinimalLib 2026.03.6, WebAssembly (BSD-3), sólo para el editor del modelo

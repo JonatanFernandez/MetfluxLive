@@ -24,6 +24,7 @@ import { buildCellLayout } from "./celllayout.js";
 import { metDepths, cascadeGlobal, cascadeSub } from "./cascade.js";
 import { IsotopologueSampler, naturalMid, withNaturalAbundance } from "./core/isotopologues.js";
 import { DATASETS, buildResults } from "./export/results.js";
+import { exportMapSvg } from "./export/mapsvg.js";
 import { makeZip, readStoredZip } from "./export/zip.js";
 import { t, initLang, setLang, getLang, docsLang, applyDom, LANGS } from "./i18n.js";
 import { applyEdits, editedLayout, editsFile, readEditsFile, modelLookups, EDIT_FORMAT } from "./core/edits.js";
@@ -35,6 +36,8 @@ import { initMobile, isMobile, showSheet, hideSheet } from "./ui/mobile.js";
 import { createDesign } from "./ui/design.js";
 import { loadTracers, tracerLabel } from "./core/tracerlib.js";
 import { QUANTITIES, ATOM_Q, COFACTOR_Q, REDOX_PAIRS, carrierBases, excludedPools, carrierShare, transferableAtoms, cofactorWeights, groupEnergy, dgRunning } from "./core/flows.js";
+import { buildMembraneFamilies, compsUsedBySubsystem, subsystemFamily, buildEtcScene, buildMembraneScene } from "./scenes/membrane.js";
+import { buildRegulonScene, buildFocusScene } from "./scenes/regulon.js";
 
 const SESSION_FORMAT = "metfluxlive-session";
 
@@ -776,172 +779,13 @@ function applyGhosts(force = false) {
  * picture. Currency metabolites are left out, as everywhere else, or ATP would tie everything to everything.
  */
 function regulonScene(rxns, limit = 16, routeIdx = 0) {
-  const { model, index } = S, f = frame(), cur = index.currency;
-  const rnaFc = REG.rnaSummary?.fcByRxn || null;
-  const fluxOf = (j) => (f?.v ? Math.abs(f.v[j]) : 0);
-  const mrnaOf = (j) => (rnaFc && rnaFc.has(j) ? Math.abs(rnaFc.get(j)) : 0);
-
-  // Include both flux-carrying regulated reactions AND strongly DE regulated reactions (|log2FC| >= 0.5)
-  // so transcriptional programs that FBA currently leaves at zero flux are still visible.
-  const active = [...rxns].filter((j) => fluxOf(j) > 1e-9 || mrnaOf(j) >= 0.5);
-  const pool = active.length >= 2 ? active : [...rxns];
-  const { routes, scattered } = regulonRoutes(pool, model, cur, 2);
-
-  // Rank contiguous routes by combined flux + transcriptional activity (tie-breaking by length)
-  const rankedRoutes = routes
-    .map((rt) => ({
-      rt,
-      score: rt.reduce((s, j) => s + (fluxOf(j) > 1e-9 ? 2 + Math.log10(1 + fluxOf(j)) : 0) + mrnaOf(j), 0),
-    }))
-    .sort((a, b) => (b.score - a.score) || (b.rt.length - a.rt.length))
-    .map((x) => x.rt);
-
-  const sortedScattered = scattered.slice().sort((a, b) => (fluxOf(b) - fluxOf(a)) || (mrnaOf(b) - mrnaOf(a)));
-  REG.routes = { routes: rankedRoutes, scattered: sortedScattered };
-
-  // Decide which subset to render based on routeIdx (0..k-1 = specific contiguous route, "scattered" = scattered, "all" = top across routes)
-  let picked = [], isContiguous = false;
-  if (routeIdx === "scattered") {
-    picked = sortedScattered.slice(0, limit);
-  } else if (typeof routeIdx === "number" && rankedRoutes[routeIdx]) {
-    picked = rankedRoutes[routeIdx];
-    isContiguous = true;
-  } else if (rankedRoutes.length) {
-    picked = rankedRoutes[0];
-    isContiguous = true;
-    routeIdx = 0;
-  } else {
-    picked = (sortedScattered.length ? sortedScattered : pool.slice().sort((a, b) => (fluxOf(b) - fluxOf(a)) || (mrnaOf(b) - mrnaOf(a)))).slice(0, limit);
-  }
-  REG.routeIdx = routeIdx;
-  if (!picked.length) return null;
-
-  // Build adjacency graph inside `picked` through shared non-currency metabolites
-  const pset = new Set(picked);
-  const adj = new Map(picked.map((j) => [j, new Set()]));
-  const byMet = new Map();
-  for (const j of picked) {
-    for (const m of model.rxns[j].m) {
-      if (cur[model.mets[m].b]) continue;
-      if (!byMet.has(m)) byMet.set(m, []);
-      byMet.get(m).push(j);
-    }
-  }
-  for (const js of byMet.values()) {
-    for (let a = 0; a < js.length; a++) for (let b = a + 1; b < js.length; b++) {
-      adj.get(js[a]).add(js[b]); adj.get(js[b]).add(js[a]);
-    }
-  }
-
-  // BFS layering from the natural entry reaction (lowest degree, preferring highest flux/mRNA)
-  const layerOf = new Map();
-  const ordered = [];
-  const start = [...picked].sort((a, b) => (adj.get(a).size - adj.get(b).size) || (fluxOf(b) - fluxOf(a)) || (mrnaOf(b) - mrnaOf(a)))[0];
-  const q = [start];
-  layerOf.set(start, 0);
-  while (q.length && ordered.length < limit) {
-    const u = q.shift();
-    ordered.push(u);
-    const l = layerOf.get(u);
-    const nexts = [...adj.get(u)].filter((w) => pset.has(w) && !layerOf.has(w)).sort((a, b) => (fluxOf(b) - fluxOf(a)) || (mrnaOf(b) - mrnaOf(a)));
-    for (const w of nexts) { layerOf.set(w, l + 1); q.push(w); }
-  }
-  for (const j of picked) {
-    if (ordered.length >= limit) break;
-    if (!layerOf.has(j)) { layerOf.set(j, 0); ordered.push(j); }
-  }
-  picked = ordered;
-
-  const nodes = [], edges = [], metAt = new Map(), rxnAt = new Map();
-  const seen = new Map();
-  for (const j of picked) for (const m of model.rxns[j].m) if (!cur[model.mets[m].b]) seen.set(model.mets[m].b, (seen.get(model.mets[m].b) || 0) + 1);
-
-  if (isContiguous && picked.length >= 2) {
-    // Directional left-to-right layered pathway layout: reactions sit in columns by BFS depth
-    const byLayer = new Map();
-    for (const j of picked) {
-      const l = layerOf.get(j) || 0;
-      if (!byLayer.has(l)) byLayer.set(l, []);
-      byLayer.get(l).push(j);
-    }
-    const layers = [...byLayer.keys()].sort((a, b) => a - b);
-    const DX = 4.6, DY = 3.2;
-    const midL = (layers.length - 1) / 2;
-    layers.forEach((l, li) => {
-      const col = byLayer.get(l);
-      const midR = (col.length - 1) / 2;
-      col.forEach((j, ri) => {
-        const r = model.rxns[j];
-        rxnAt.set(j, nodes.length);
-        nodes.push({ type: 1, ref: j, x: (li - midL) * DX, y: (ri - midR) * DY, label: r.n && r.n.length <= 26 ? r.n : r.id });
-      });
-    });
-
-    // Place shared metabolites cleanly between their reactions, private metabolites slightly above/below
-    const users = new Map();
-    for (const j of picked) for (const m of model.rxns[j].m) {
-      if (cur[model.mets[m].b]) continue;
-      if (!users.has(m)) users.set(m, []);
-      users.get(m).push(j);
-    }
-    const privSlot = new Map();
-    const pairSlot = new Map();
-    for (const [m, js] of users) {
-      let x = 0, y = 0;
-      if (js.length === 1) {
-        const j = js[0], rn = nodes[rxnAt.get(j)];
-        const r = model.rxns[j], coef = r.c[r.m.indexOf(m)] || 0, v = f?.v ? f.v[j] : 0;
-        const isProd = v < -1e-9 ? coef < 0 : coef > 0;
-        const k = (privSlot.get(j) || 0);
-        privSlot.set(j, k + 1);
-        const side = k % 2 === 0 ? -1 : 1;
-        const tier = Math.floor(k / 2);
-        x = rn.x + (isProd ? 1.15 : -1.15);
-        y = rn.y + side * (1.25 + tier * 0.85);
-      } else {
-        for (const j of js) { const rn = nodes[rxnAt.get(j)]; x += rn.x; y += rn.y; }
-        x /= js.length; y /= js.length;
-        const pk = js.slice().sort((a, b) => a - b).join(",");
-        const k = pairSlot.get(pk) || 0;
-        pairSlot.set(pk, k + 1);
-        if (k > 0) y += (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.95;
-      }
-      const met = model.mets[m];
-      metAt.set(m, nodes.length);
-      nodes.push({ type: 0, ref: m, x, y, label: model.bases[met.b].n + (seen.get(met.b) > 1 ? ` [${met.c}]` : ""), comp: met.c });
-    }
-  } else {
-    // Fallback ring layout for scattered reactions without shared metabolites
-    const R = 6.5;
-    picked.forEach((j, k) => {
-      const a = (k / picked.length) * 6.283 - Math.PI / 2;
-      const r = model.rxns[j];
-      rxnAt.set(j, nodes.length);
-      nodes.push({ type: 1, ref: j, x: R * Math.cos(a), y: R * Math.sin(a), label: r.n && r.n.length <= 26 ? r.n : r.id });
-    });
-    const users = new Map();
-    for (const j of picked) for (const m of model.rxns[j].m) {
-      if (cur[model.mets[m].b]) continue;
-      if (!users.has(m)) users.set(m, []);
-      users.get(m).push(j);
-    }
-    for (const [m, js] of users) {
-      let x = 0, y = 0;
-      for (const j of js) { const n = nodes[rxnAt.get(j)]; x += n.x; y += n.y; }
-      x /= js.length; y /= js.length;
-      if (js.length === 1) { x *= 1.42; y *= 1.42; }
-      else { const pull = Math.min(1, 2 / js.length); x *= pull; y *= pull; }
-      const met = model.mets[m];
-      metAt.set(m, nodes.length);
-      nodes.push({ type: 0, ref: m, x, y, label: model.bases[met.b].n + (seen.get(met.b) > 1 ? ` [${met.c}]` : ""), comp: met.c });
-    }
-  }
-
-  for (const j of picked) {
-    const r = model.rxns[j], ri = rxnAt.get(j);
-    r.m.forEach((m, q) => { if (metAt.has(m)) edges.push({ r: ri, m: metAt.get(m), coef: r.c[q] }); });
-  }
-  return { kind: "sub", ss: -1, focus: true, regulon: true, nodes, edges };
+  const res = buildRegulonScene({
+    model: S.model, index: S.index, frame: frame(),
+    rnaFc: REG.rnaSummary?.fcByRxn || null, regulonRoutes,
+  }, rxns, limit, routeIdx);
+  REG.routes = { routes: res.routes, scattered: res.scattered };
+  REG.routeIdx = res.routeIdx;
+  return res.scene;
 }
 
 /** Show the map centred on the marked regulon (or one of its contiguous routes). */
@@ -963,692 +807,11 @@ function openRegulonView(rxns, skipPush = false, tfName = REG.markedTf, routeIdx
 // chemistry -- is nowhere on the picture. These functions put the family back together and draw the
 // membrane it works across, reusing the compartment regions the cell view already knows how to render.
 
-// "endoplasmic reticular" is how the Metabolic Atlas models actually spell it, and missing it dropped the
-// largest part of the carnitine shuttle (131 reactions) out of the family.
-const COMP_TAG = /\s*\((cytosolic|mitochondrial|peroxisomal|lysosomal|nuclear|ER|endoplasmic reticul(?:um|ar)|golgi)\)/ig;
-const TAG_TO_COMP = { cytosolic: "c", mitochondrial: "m", peroxisomal: "x", lysosomal: "l", nuclear: "n", er: "r", "endoplasmic reticulum": "r", "endoplasmic reticular": "r", golgi: "g" };
-
-/** Subsystem families that differ only by a compartment tag, keyed by their shared base name. */
-function membraneFamilies() {
-  if (S._membFam) return S._membFam;
-  const out = new Map();
-  (S.model.subsystems || []).forEach((name, ss) => {
-    if (!name) return;
-    const tags = [...name.matchAll(COMP_TAG)].map((m) => m[1].toLowerCase());
-    if (!tags.length) return;
-    const base = name.replace(COMP_TAG, "").trim();
-    if (!out.has(base)) out.set(base, []);
-    out.get(base).push({ ss, name, comp: TAG_TO_COMP[tags[tags.length - 1]] || "c" });
-  });
-  for (const [k, v] of out) if (v.length < 2) out.delete(k);     // one compartment is not a split
-  return (S._membFam = out);
-}
-
-/** The compartments a subsystem's own reactions use: all of them, and the organelles among them. */
-function compsUsedBy(ss) {
-  const cache = (S._ssComps ||= new Map());
-  if (cache.has(ss)) return cache.get(ss);
-  const cur = S.index.currency, set = new Set();
-  for (const r of S.model.rxns) {
-    if (r.removed || r.ss !== ss) continue;
-    let any = false;
-    for (const m of r.m) if (!cur[S.model.mets[m].b]) { set.add(S.model.mets[m].c); any = true; }
-    if (!any) for (const m of r.m) set.add(S.model.mets[m].c);
-  }
-  const all = [...set];
-  const out = { all, orgs: all.filter((c) => c !== "c" && c !== "e") };
-  cache.set(ss, out);
-  return out;
-}
-
-/** The family a subsystem belongs to, or null. */
-function familyOf(ss) {
-  const name = S.model.subsystems[ss];
-  if (!name || !drawable(ss) || S.index.isTransportSub[ss]) return null;
-  const base = name.replace(COMP_TAG, "").trim();
-  const parts = membraneFamilies().get(base);
-  if (parts && parts.some((p) => p.ss === ss)) return { base, parts };
-  // Not split by name, but a pathway whose own reactions sit in more than one compartment is just as much
-  // a pathway across a membrane -- and there are far more of those than there are "(mitochondrial)" names.
-  // Any organelle at all is worth drawing. A pathway that happens entirely inside the mitochondrion is
-  // still telling you where it happens, and two of those even carry a "(mitochondrial)" name without
-  // having a sibling to be split from.
-  const { orgs } = compsUsedBy(ss);
-  if (!orgs.length) return null;
-  return { base: S.model.subsystems[ss], parts: [{ ss, comp: orgs[0] }], solo: true };
-}
-
-/**
- * One scene for a whole family, with the compartments drawn as membranes.
- *
- * Every reaction is placed in the compartment its metabolites live in; a reaction whose metabolites span two
- * compartments is a transporter and is placed ON the boundary between them, which is where it works.
- */
-// The respiratory chain, left to right along the inner membrane, in the order the electrons travel.
-// Complex II neither spans the membrane nor pumps, which the shapes are meant to show.
-const ETC_COMPLEXES = [
-  { shape: "cI",   x: -9.6, key: "etc.cI",   re: /NADH:ubiquinone oxidoreductase/i },
-  { shape: "cII",  x: -5.1, key: "etc.cII",  re: /electron-transferring-flavoprotein dehydrogenase|succinate dehydrogenase/i },
-  { shape: "cIII", x: -0.6, key: "etc.cIII", re: /ubiquinol:ferricytochrome-c oxidoreductase/i },
-  { shape: "cIV",  x: 4,    key: "etc.cIV",  re: /ferrocytochrome-c:oxygen oxidoreductase|cytochrome c oxidase|CYOO/i },
-  { shape: "cV",   x: 9.2,  key: "etc.cV",   re: /ATP phosphohydrolase|ATP synthase/i },
-];
-
-/**
- * Oxidative phosphorylation drawn the way it is taught: one membrane crossing the view, the intermembrane
- * space above it and the matrix below, and each complex as its own shape embedded in the membrane. The
- * generic compartment drawing cannot say any of that -- it collapses the whole chain into one ellipse.
- * Returns null for anything that is not the respiratory chain.
- */
-function etcScene(ss) {
-  const { model } = S, f = frame(), cur = S.index.currency;
-  if (!/oxidative phosphoryl/i.test(model.subsystems[ss] || "")) return null;
-  const own = [];
-  model.rxns.forEach((r, j) => { if (!r.removed && r.ss === ss) own.push(j); });
-  const of = new Map();
-  for (const j of own) {
-    const c = ETC_COMPLEXES.find((q) => q.re.test(`${model.rxns[j].n || ""} ${model.rxns[j].id}`));
-    if (c) of.set(j, c);
-  }
-  if (!of.size) return null;
-
-  const nodes = [], edges = [], at = new Map();
-  const addRxn = (j, x, y) => {
-    at.set("r" + j, nodes.length);
-    const r = model.rxns[j];
-    nodes.push({ type: 1, ref: j, x, y, label: r.n && r.n.length <= 30 ? r.n : r.id });
-  };
-  // the complexes sit in the membrane; several reactions on one complex stack vertically within it
-  const byComplex = new Map();
-  for (const [j, c] of of) { if (!byComplex.has(c.shape)) byComplex.set(c.shape, []); byComplex.get(c.shape).push(j); }
-  for (const [shape, js] of byComplex) {
-    const c = ETC_COMPLEXES.find((q) => q.shape === shape);
-    js.sort((a, b) => Math.abs(f?.v?.[b] ?? 0) - Math.abs(f?.v?.[a] ?? 0));
-    js.forEach((j, k) => addRxn(j, c.x + (k - (js.length - 1) / 2) * 1.15, 0));
-  }
-  // everything else in the subsystem is not part of the chain (the pyrophosphatases, for one): a row apart
-  const rest = own.filter((j) => !of.has(j));
-  rest.forEach((j, k) => addRxn(j, -10.5 + (k * 21) / Math.max(1, rest.length - 1 || 1), 6.8));
-
-  // Metabolites go on the side of the membrane they are really on. Protons are the whole point here, so
-  // they stay even though the rest of the map treats them as currency.
-  const keep = (m) => !cur[model.mets[m].b] || model.bases[model.mets[m].b].n === "H+";
-  const users = new Map();
-  for (const j of own) {
-    if (!at.has("r" + j)) continue;
-    for (const m of model.rxns[j].m) {
-      if (!keep(m)) continue;
-      if (!users.has(m)) users.set(m, []);
-      users.get(m).push(j);
-    }
-  }
-  const rowY = (c) => (c === "i" ? -2.9 : c === "m" ? 4 : 7.6);
-  const placed = new Map();                       // row -> points already used, so labels do not collide
-  const put = (m, x, y0, tag) => {
-    const met = model.mets[m], row = placed.get(y0) || [];
-    let y = y0, tries = 0;
-    while (row.some((q) => Math.abs(q.x - x) < 2.4 && Math.abs(q.y - y) < 1.05) && tries++ < 12) {
-      y += y0 < 0 ? -1.2 : 1.2;                   // stack away from the membrane
-      if (tries % 3 === 0) { x += 1.4; y = y0; }
-    }
-    row.push({ x, y }); placed.set(y0, row);
-    at.set(tag, nodes.length);
-    nodes.push({ type: 0, ref: m, x, y, comp: met.c, label: model.bases[met.b].n + ` [${met.c}]` });
-  };
-  for (const [m, js] of [...users].sort((a, b) => b[1].length - a[1].length)) {
-    const met = model.mets[m], y0 = rowY(met.c);
-    // One shared proton node would drag every complex's edge to the middle of the picture and bury the one
-    // thing the diagram is for. Protons get a node per complex, right where they cross.
-    if (model.bases[met.b].n === "H+" && js.length > 1) {
-      js.forEach((j) => put(m, nodes[at.get("r" + j)].x + 0.55, y0, `m${m}@${j}`));
-      continue;
-    }
-    put(m, js.reduce((t2, j) => t2 + nodes[at.get("r" + j)].x, 0) / js.length, y0, "m" + m);
-  }
-  for (const j of own) {
-    const ri = at.get("r" + j);
-    if (ri === undefined) continue;
-    model.rxns[j].m.forEach((m, q) => {
-      const mi = at.get(`m${m}@${j}`) ?? at.get("m" + m);
-      if (mi !== undefined) edges.push({ r: ri, m: mi, coef: model.rxns[j].c[q] });
-    });
-  }
-
-  const memCol = compColor("m"), imsCol = compColor("i") || compColor("m");
-  const regions = [
-    { loc: "etc:ims", label: t("etc.ims"), color: imsCol, x: 0, y: -2.2, rx: 13, ry: 2.2,
-      labelOnly: true, lx: -11.9, ly: -4.4 },
-    { loc: "etc:mat", label: t("etc.matrix"), color: memCol, x: 0, y: 3.4, rx: 13, ry: 3,
-      labelOnly: true, lx: -11.9, ly: 5.1 },
-    { loc: "etc:mem", label: t("etc.membrane"), color: memCol, shape: "band", faint: true,
-      x: 0, y: 0, rx: 13.4, ry: 1.05, lx: 12.2, ly: 3.6 },
-  ];
-  for (const c of ETC_COMPLEXES) {
-    if (!byComplex.has(c.shape)) continue;
-    regions.push({ loc: "etc:" + c.shape, label: t(c.key), color: memCol, shape: c.shape,
-      x: c.x, y: 0, rx: 1.3, ry: 3, lx: c.x, ly: -1.75 });
-  }
-  return { kind: "sub", ss: -1, focus: true, membrane: true, etc: true, nodes, edges, regions };
-}
-
-function membraneScene(base, parts) {
-  const { model, index } = S, f = frame(), cur = index.currency;
-  const partSs = new Set(parts.map((p) => p.ss));
-  const inFamily = new Set();
-  model.rxns.forEach((r, j) => { if (!r.removed && partSs.has(r.ss)) inFamily.add(j); });
-  if (!inFamily.size) return null;
-
-  // which compartments each reaction touches, ignoring carriers (cached per reaction)
-  const compsCache = new Map();
-  const compsOf = (j) => {
-    let set = compsCache.get(j);
-    if (set) return set;
-    set = new Set();
-    for (const m of model.rxns[j].m) if (!cur[model.mets[m].b]) set.add(model.mets[m].c);
-    if (!set.size) for (const m of model.rxns[j].m) set.add(model.mets[m].c);
-    compsCache.set(j, set);
-    return set;
-  };
-  const COMP_DRAW_ORDER = ["n", "r", "g", "m", "x", "l", "v", "s"];
-  const weight = new Map();
-  for (const j of inFamily) for (const c of compsOf(j)) weight.set(c, (weight.get(c) || 0) + 1);
-  const organelles = [...weight.keys()]
-    .filter((c) => c !== "c" && c !== "e" && !(c === "i" && weight.has("m")))
-    .sort((a, b) => weight.get(b) - weight.get(a))
-    .slice(0, 5)                                    // more islands than this stops being readable
-    .sort((a, b) => {
-      const ia = COMP_DRAW_ORDER.indexOf(a), ib = COMP_DRAW_ORDER.indexOf(b);
-      return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
-    });
-  if (!organelles.length) return null;
-
-  const orgSet = new Set(organelles);
-  const mapComp = (c) => (c === "i" && orgSet.has("m") ? "m" : c);
-  const byFlux = (a, b) => Math.abs(f?.v?.[b] ?? 0) - Math.abs(f?.v?.[a] ?? 0);
-
-  // Classify every reaction BEFORE sizing organelles so load and cytosol usage are exact
-  const groups = { cytosol: [], membrane: new Map(), inside: new Map() };
-  const transMeta = new Map();                      // j -> { org, side: "cyt"|"org", peer }
-  let anyCytMet = false;
-  for (const j of inFamily) {
-    const raw = compsOf(j);
-    const mapped = new Set([...raw].map(mapComp));
-    const orgsInJ = [...mapped].filter((c) => orgSet.has(c));
-    const touchesCyt = [...mapped].some((c) => !orgSet.has(c));
-    if (touchesCyt) anyCytMet = true;
-    if (!orgsInJ.length) {
-      groups.cytosol.push(j);
-    } else if (mapped.size === 1) {
-      const o = orgsInJ[0];
-      if (!groups.inside.has(o)) groups.inside.set(o, []);
-      groups.inside.get(o).push(j);
-    } else {
-      const o = orgsInJ[0];
-      if (!groups.membrane.has(o)) groups.membrane.set(o, []);
-      groups.membrane.get(o).push(j);
-      transMeta.set(j, { org: o, side: touchesCyt ? "cyt" : "org", peer: orgsInJ[1] || null });
-    }
-  }
-  const hasCytosol = groups.cytosol.length > 0 || anyCytMet;
-  const erAtNucleus = orgSet.has("n") && orgSet.has("r");
-
-  // Size each organelle from its actual reaction load (internal + transporters)
-  const loadOf = (c) => (groups.inside.get(c)?.length || 0) + 0.65 * (groups.membrane.get(c)?.length || 0);
-  const sizeOrg = (c) => {
-    const ld = Math.max(4, loadOf(c));
-    const rx = hasCytosol
-      ? Math.max(2.7, Math.min(7.2, 2.1 + 0.56 * Math.sqrt(ld)))
-      : Math.max(3.2, Math.min(9.2, 2.4 + 0.68 * Math.sqrt(ld)));
-    return { comp: c, rx, ry: rx * (hasCytosol ? 0.78 : 0.8) };
-  };
-  const sizedMap = new Map(organelles.map((c) => [c, sizeOrg(c)]));
-
-  // Place organelles:
-  //  - With cytosol: two disjoint half-planes (cytosol left x <= xSplit, organelles right x >= xOrgLeft).
-  //    Up to 3 organelles stack in a single right column so EVERY organelle's left membrane faces the cytosol
-  //    directly without another organelle in the way; 4–5 pack into 2-up rows while keeping Nucleus+ER joined.
-  //  - Without cytosol (e.g. Beta oxidation in mito + perox): organelles sit side-by-side centred.
-  const slots = [];
-  const xOrgLeft = 1.6;
-  const xSplit = xOrgLeft - 1.4;
-  const rightInRow = new Set();                     // organelles tucked behind a left sibling in a 2-up row
-  if (hasCytosol) {
-    const rows = [];
-    const rest = organelles.filter((c) => !(erAtNucleus && (c === "n" || c === "r")));
-    if (erAtNucleus) rows.push(["n", "r"]);
-    if (organelles.length <= 3) {
-      for (const c of rest) rows.push([c]);
-    } else {
-      for (let i = 0; i < rest.length; i += 2) rows.push(rest.slice(i, i + 2));
-    }
-    const GAP_Y = 1.9, GAP_X = 1.8;
-    const rowH = rows.map((row) => 2 * Math.max(...row.map((c) => sizedMap.get(c).ry)));
-    const totalH = rowH.reduce((s, h) => s + h, 0) + GAP_Y * Math.max(0, rows.length - 1);
-    let cy = -totalH / 2;
-    rows.forEach((row, ri) => {
-      const y = cy + rowH[ri] / 2;
-      let cx = xOrgLeft;
-      row.forEach((c, ci) => {
-        const s = sizedMap.get(c);
-        const gap = ci === 0 ? 0 : (erAtNucleus && row[0] === "n" && c === "r" ? 0.85 : GAP_X);
-        cx += gap;
-        slots.push({ comp: c, x: cx + s.rx, y, rx: s.rx, ry: s.ry });
-        if (ci > 0) rightInRow.add(c);
-        cx += 2 * s.rx;
-      });
-      cy += rowH[ri] + GAP_Y;
-    });
-  } else {
-    const GAP_X = 2.2;
-    const sized = organelles.map((c) => sizedMap.get(c));
-    const used = sized.reduce((s, o) => s + 2 * o.rx, 0) + GAP_X * Math.max(0, sized.length - 1);
-    let cursor = -used / 2;
-    for (const o of sized) {
-      slots.push({ comp: o.comp, x: cursor + o.rx, y: 0, rx: o.rx, ry: o.ry });
-      cursor += 2 * o.rx + GAP_X;
-    }
-  }
-  const slotOf = new Map(slots.map((o) => [o.comp, o]));
-  // the inner mitochondrial compartment is drawn inside the mitochondrion, not as an island of its own
-  if (slotOf.has("m") && !slotOf.has("i")) slotOf.set("i", slotOf.get("m"));
-
-  // Order a set of reactions inside one compartment into contiguous metabolic chains (connected components + BFS)
-  const orderChains = (rxnArr, compFilter) => {
-    if (rxnArr.length <= 2) return rxnArr.slice().sort(byFlux);
-    const set = new Set(rxnArr);
-    const adj = new Map(rxnArr.map((j) => [j, new Set()]));
-    const byMet = new Map();
-    for (const j of rxnArr) {
-      for (const m of model.rxns[j].m) {
-        if (cur[model.mets[m].b]) continue;
-        if (compFilter && mapComp(model.mets[m].c) !== compFilter) continue;
-        if (!byMet.has(m)) byMet.set(m, []);
-        byMet.get(m).push(j);
-      }
-    }
-    for (const js of byMet.values()) {
-      if (js.length > 18) continue;                 // skip ubiquitous hubs (e.g. CoA/carnitine pools) when chaining
-      for (let a = 0; a < js.length; a++) for (let b = a + 1; b < js.length; b++) {
-        adj.get(js[a]).add(js[b]); adj.get(js[b]).add(js[a]);
-      }
-    }
-    const visited = new Set(), comps = [];
-    for (const j of rxnArr) {
-      if (visited.has(j)) continue;
-      const comp = [], q = [j];
-      visited.add(j);
-      while (q.length) {
-        const u = q.shift();
-        comp.push(u);
-        for (const w of adj.get(u)) if (set.has(w) && !visited.has(w)) { visited.add(w); q.push(w); }
-      }
-      comps.push(comp);
-    }
-    comps.sort((a, b) => {
-      const fa = Math.max(...a.map((j) => Math.abs(f?.v?.[j] ?? 0)));
-      const fb = Math.max(...b.map((j) => Math.abs(f?.v?.[j] ?? 0)));
-      return (fb - fa) || (b.length - a.length);
-    });
-    const out = [];
-    for (const comp of comps) {
-      const start = comp.slice().sort((a, b) => (adj.get(a).size - adj.get(b).size) || byFlux(a, b))[0];
-      const seenC = new Set([start]), q = [start];
-      while (q.length) {
-        const u = q.shift();
-        out.push(u);
-        const nexts = [...adj.get(u)].filter((w) => !seenC.has(w)).sort(byFlux);
-        for (const w of nexts) { seenC.add(w); q.push(w); }
-      }
-    }
-    return out;
-  };
-
-  const nodes = [], edges = [], at = new Map();
-  const addRxn = (j, x, y) => {
-    const r = model.rxns[j];
-    at.set("r" + j, nodes.length);
-    nodes.push({ type: 1, ref: j, x, y, label: r.n && r.n.length <= 26 ? r.n : r.id });
-  };
-
-  // 1. Place organelle transporters on the membrane and internal reactions in chain-ordered elliptical rows
-  for (const o of slots) {
-    const trans = (groups.membrane.get(o.comp) || []).slice().sort(byFlux);
-    const cytTrans = trans.filter((j) => transMeta.get(j)?.side === "cyt");
-    const orgTrans = trans.filter((j) => transMeta.get(j)?.side === "org");
-
-    if (cytTrans.length) {
-      let centerA = Math.PI, spanA;
-      if (!hasCytosol) {
-        centerA = -Math.PI / 2;
-        spanA = Math.PI * 2;
-      } else if (erAtNucleus && o.comp === "n") {
-        // Nuclear pores on the left arc that is open to the cytosol (away from the ER on its right)
-        centerA = Math.PI;
-        spanA = Math.PI * 0.84;
-      } else if (rightInRow.has(o.comp)) {
-        // ER beside nucleus or right-column sibling: place on open outer/top/bottom arc away from left neighbour
-        centerA = o.y <= 0 ? -Math.PI * 0.35 : Math.PI * 0.35;
-        spanA = Math.min(Math.PI * 0.9, Math.max(Math.PI * 0.4, cytTrans.length * 0.14));
-      } else {
-        // Organelle directly faces the cytosol on its left: concentrate transporters along the left arc
-        centerA = Math.PI;
-        spanA = Math.min(Math.PI * 0.88, Math.max(Math.PI * 0.32, cytTrans.length * 0.13));
-      }
-      const stagger = cytTrans.length > 20;
-      cytTrans.forEach((j, k) => {
-        const u = cytTrans.length === 1 ? 0.5 : (k + 0.5) / cytTrans.length;
-        const a = !hasCytosol ? (centerA + u * spanA) : (centerA - spanA / 2 + u * spanA);
-        const rf = stagger ? (k % 2 ? 0.94 : 1.04) : 1;
-        addRxn(j, o.x + o.rx * rf * Math.cos(a), o.y + o.ry * rf * Math.sin(a));
-      });
-    }
-    if (orgTrans.length) {
-      // Group inter-organelle transporters by target neighbour and place facing that neighbour
-      const byPeer = new Map();
-      for (const j of orgTrans) {
-        const p = transMeta.get(j)?.peer || o.comp;
-        if (!byPeer.has(p)) byPeer.set(p, []);
-        byPeer.get(p).push(j);
-      }
-      for (const [peerComp, list] of byPeer) {
-        const peer = slotOf.get(peerComp);
-        const baseA = peer ? Math.atan2(peer.y - o.y, peer.x - o.x) : 0;
-        const spanA = Math.min(Math.PI * 0.55, Math.max(0.25, list.length * 0.14));
-        list.forEach((j, k) => {
-          const u = list.length === 1 ? 0.5 : (k + 0.5) / list.length;
-          const a = baseA - spanA / 2 + u * spanA;
-          addRxn(j, o.x + o.rx * Math.cos(a), o.y + o.ry * Math.sin(a));
-        });
-      }
-    }
-
-    // Internal reactions: chain-ordered and packed inside the safe inner ellipse (staying inside mito cristae)
-    const inside = orderChains(groups.inside.get(o.comp) || [], o.comp);
-    if (inside.length) {
-      const rxIn = o.rx * (o.comp === "m" ? 0.64 : 0.72);
-      const ryIn = o.ry * (o.comp === "m" ? 0.60 : 0.68);
-      const nRows = Math.max(1, Math.round(Math.sqrt((inside.length * ryIn) / Math.max(0.5, rxIn))));
-      // Distribute reactions across rows proportionally to each row's elliptical chord length
-      const rowCaps = [];
-      for (let r = 0; r < nRows; r++) {
-        const yf = nRows === 1 ? 0 : ((r + 0.5) / nRows - 0.5) * 1.72;
-        rowCaps.push(Math.max(0.35, Math.sqrt(Math.max(0.12, 1 - yf * yf))));
-      }
-      const capSum = rowCaps.reduce((s, w) => s + w, 0);
-      let idx = 0;
-      for (let r = 0; r < nRows && idx < inside.length; r++) {
-        const rem = inside.length - idx;
-        const cnt = r === nRows - 1 ? rem : Math.max(1, Math.min(rem, Math.round((inside.length * rowCaps[r]) / capSum)));
-        const yf = nRows === 1 ? 0 : ((r + 0.5) / nRows - 0.5) * 1.72;
-        const y = o.y + yf * ryIn;
-        const halfW = rxIn * Math.sqrt(Math.max(0.15, 1 - yf * yf));
-        for (let c = 0; c < cnt; c++, idx++) {
-          const xf = cnt === 1 ? 0 : ((c + 0.5) / cnt - 0.5) * 2;
-          addRxn(inside[idx], o.x + xf * halfW, y);
-        }
-      }
-    }
-  }
-
-  // 2. Place cytosolic reactions in the left half-plane (x <= xSplit - 2.2), vertically aligned with the
-  //    organelles they exchange metabolites with so cross-membrane edges stay short and uncrossed.
-  let cytMinX = xSplit - 6, cytMinY = -6, cytMaxY = 6;
-  if (groups.cytosol.length) {
-    // Map each cytosolic metabolite to the y-positions of organelles whose transporters use it
-    const metOrgY = new Map();
-    for (const o of slots) {
-      for (const j of groups.membrane.get(o.comp) || []) {
-        for (const m of model.rxns[j].m) {
-          if (cur[model.mets[m].b] || slotOf.has(model.mets[m].c)) continue;
-          if (!metOrgY.has(m)) metOrgY.set(m, []);
-          metOrgY.get(m).push(o.y);
-        }
-      }
-    }
-    const targetY = new Map();
-    for (const j of groups.cytosol) {
-      const ys = [];
-      for (const m of model.rxns[j].m) {
-        if (metOrgY.has(m)) ys.push(...metOrgY.get(m));
-      }
-      targetY.set(j, ys.length ? ys.reduce((s, y) => s + y, 0) / ys.length : 0);
-    }
-    // Order by organelle y-affinity band, then by internal metabolic chain order
-    const orderedCyt = orderChains(groups.cytosol, "c");
-    const chainRank = new Map(orderedCyt.map((j, i) => [j, i]));
-    const arr = groups.cytosol.slice().sort((a, b) => {
-      const ya = Math.round(targetY.get(a) * 2) / 2, yb = Math.round(targetY.get(b) * 2) / 2;
-      return (ya - yb) || (chainRank.get(a) - chainRank.get(b));
-    });
-    const orgTop = Math.min(...slots.map((o) => o.y - o.ry));
-    const orgBot = Math.max(...slots.map((o) => o.y + o.ry));
-    const nCols = Math.max(1, Math.min(5, Math.ceil(Math.sqrt(arr.length / 3.2))));
-    const nRows = Math.ceil(arr.length / nCols);
-    const colStep = 3.0;
-    const spanY = Math.max(orgBot - orgTop, (nRows - 1) * 1.45);
-    const y0 = -spanY / 2;
-    const rowStep = nRows > 1 ? spanY / (nRows - 1) : 0;
-    const xRightCol = xSplit - 2.2;
-    cytMinX = xRightCol - (nCols - 1) * colStep - 1.8;
-    // Fill rows top-to-bottom so targetY alignment stays faithful from top organelle to bottom organelle
-    arr.forEach((j, k) => {
-      const row = Math.floor(k / nCols), col = k % nCols;
-      const x = xRightCol - (nCols - 1 - col) * colStep;
-      const y = y0 + row * rowStep + (col % 2 ? 0.25 : -0.25);
-      addRxn(j, x, y);
-    });
-    cytMinY = Math.min(orgTop, y0 - 1.2);
-    cytMaxY = Math.max(orgBot, y0 + spanY + 1.2);
-  } else if (hasCytosol) {
-    cytMinY = Math.min(...slots.map((o) => o.y - o.ry));
-    cytMaxY = Math.max(...slots.map((o) => o.y + o.ry));
-  }
-
-  // 3. Collect metabolites, place them on their true compartment side with substrate/product offset,
-  //    then relax collisions within each compartment's legal region.
-  const users = new Map();
-  for (const j of inFamily) {
-    if (!at.has("r" + j)) continue;
-    for (const m of model.rxns[j].m) {
-      if (cur[model.mets[m].b]) continue;
-      if (!users.has(m)) users.set(m, []);
-      users.get(m).push(j);
-    }
-  }
-  const seen = new Map();
-  for (const m of users.keys()) seen.set(model.mets[m].b, (seen.get(model.mets[m].b) || 0) + 1);
-
-  const clampNode = (x, y, home) => {
-    if (!home) {
-      // Cytosol strictly stays left of xSplit so it can NEVER overlap any organelle
-      if (hasCytosol && x > xSplit - 0.35) x = xSplit - 0.35;
-      const minX = cytMinX - 2.5, maxY = Math.max(cytMaxY, 8) + 2.2, minY = Math.min(cytMinY, -8) - 2.2;
-      if (x < minX) x = minX;
-      if (y < minY) y = minY;
-      if (y > maxY) y = maxY;
-      return [x, y];
-    }
-    const rxIn = home.rx * (home.comp === "m" ? 0.72 : 0.80);
-    const ryIn = home.ry * (home.comp === "m" ? 0.68 : 0.76);
-    const dx = (x - home.x) / rxIn, dy = (y - home.y) / ryIn, d = Math.hypot(dx, dy);
-    return d > 1 ? [home.x + (dx / d) * rxIn, home.y + (dy / d) * ryIn] : [x, y];
-  };
-
-  // Track private-metabolite fan slots per reaction so substrate/product pairs don't land on the same coordinate
-  const rxnSlot = new Map();
-  const metEntries = [];
-  for (const [m, js] of users) {
-    const met = model.mets[m];
-    const home = slotOf.get(met.c) || null;
-    const pts = js.map((j) => nodes[at.get("r" + j)]);
-    let x = pts.reduce((s, n) => s + n.x, 0) / pts.length;
-    let y = pts.reduce((s, n) => s + n.y, 0) / pts.length;
-
-    // Average stoichiometric direction (-1 substrate, +1 product) to separate inputs from outputs
-    let sSum = 0;
-    for (const j of js) {
-      const r = model.rxns[j], q = r.m.indexOf(m), v = f?.v?.[j] ?? 0;
-      const c = q >= 0 ? r.c[q] : 0;
-      sSum += Math.sign(v < -1e-9 ? -c : c);
-    }
-    const dir = sSum === 0 ? 0 : Math.sign(sSum);
-
-    if (!home) {
-      const touchesTrans = js.some((j) => transMeta.has(j));
-      const touchesCytRxn = js.some((j) => !transMeta.has(j));
-      if (touchesTrans && !touchesCytRxn) {
-        // Metabolite only touches membrane transporters: pull cleanly into the cytosol corridor left of xSplit
-        const key = `c:${js[0]}:${dir}`;
-        const slot = rxnSlot.get(key) || 0;
-        rxnSlot.set(key, slot + 1);
-        x = Math.min(xSplit - 0.65, x - 1.35) - (dir < 0 ? 0.65 : 0) - Math.floor(slot / 2) * 0.55;
-        y += (slot % 2 ? 1 : -1) * (0.28 + Math.floor(slot / 2) * 0.42) + (dir * 0.25);
-      } else if (js.length === 1) {
-        // Private cytosolic metabolite: place substrate left/above, product right/below of its reaction
-        const key = `cp:${js[0]}:${dir}`;
-        const slot = rxnSlot.get(key) || 0;
-        rxnSlot.set(key, slot + 1);
-        const side = dir !== 0 ? dir : (slot % 2 ? 1 : -1);
-        x += side * (0.85 + Math.floor(slot / 2) * 0.45);
-        y += (slot % 2 ? 0.42 : -0.42) * (1 + Math.floor(slot / 2) * 0.6);
-      } else {
-        x += dir * 0.45;
-        y -= 0.35;
-      }
-    } else {
-      const onlyTrans = js.every((j) => transMeta.has(j));
-      if (onlyTrans) {
-        // Pull inside the organelle from its boundary transporter
-        x = home.x + (x - home.x) * 0.62;
-        y = home.y + (y - home.y) * 0.62;
-      }
-      if (js.length === 1) {
-        const key = `o:${home.comp}:${js[0]}:${dir}`;
-        const slot = rxnSlot.get(key) || 0;
-        rxnSlot.set(key, slot + 1);
-        const side = dir !== 0 ? dir : (slot % 2 ? 1 : -1);
-        x += side * (0.55 + Math.floor(slot / 2) * 0.32);
-        y += (slot % 2 ? 0.35 : -0.35) * (1 + Math.floor(slot / 2) * 0.5);
-      } else {
-        x += dir * 0.28;
-      }
-    }
-    [x, y] = clampNode(x, y, home);
-    const ni = nodes.length;
-    at.set("m" + m, ni);
-    nodes.push({ type: 0, ref: m, x, y,
-      label: model.bases[met.b].n + (seen.get(met.b) > 1 ? ` [${met.c}]` : ""), comp: met.c });
-    metEntries.push({ ni, home, compKey: home ? home.comp : "c" });
-  }
-
-  // Fast compartment-local repulsion pass so metabolites never stack on top of each other or their reactions
-  const cytSet = new Set(groups.cytosol);
-  const byCompMets = new Map();
-  const byCompRxns = new Map();
-  for (const e of metEntries) {
-    if (!byCompMets.has(e.compKey)) byCompMets.set(e.compKey, []);
-    byCompMets.get(e.compKey).push(e);
-  }
-  for (const j of inFamily) {
-    const ri = at.get("r" + j);
-    if (ri === undefined) continue;
-    const tMeta = transMeta.get(j);
-    const ck = tMeta ? tMeta.org : (cytSet.has(j) ? "c" : mapComp([...compsOf(j)][0]));
-    if (!byCompRxns.has(ck)) byCompRxns.set(ck, []);
-    byCompRxns.get(ck).push(nodes[ri]);
-  }
-  for (const [ck, list] of byCompMets) {
-    if (list.length < 2) continue;
-    const home = list[0].home;
-    // Adaptive spacing: generous when sparse, compact when dense (e.g. 130+ lipids in one compartment)
-    const area = home ? Math.PI * home.rx * home.ry * 0.55 : Math.max(40, (xSplit - cytMinX) * (cytMaxY - cytMinY));
-    const dMin = Math.max(0.42, Math.min(0.88, Math.sqrt(area / list.length) * 0.58));
-    const dMinSq = dMin * dMin;
-    const dRxn = Math.min(0.55, dMin * 0.78);
-    const dRxnSq = dRxn * dRxn;
-    const rxnPts = byCompRxns.get(ck) || [];
-    for (let it = 0; it < 24; it++) {
-      let moved = false;
-      for (let a = 0; a < list.length; a++) {
-        const na = nodes[list[a].ni];
-        for (let b = a + 1; b < list.length; b++) {
-          const nb = nodes[list[b].ni];
-          let dx = nb.x - na.x, dy = nb.y - na.y;
-          const d2 = dx * dx + dy * dy;
-          if (d2 >= dMinSq) continue;
-          let d = Math.sqrt(d2);
-          if (d < 1e-4) {
-            const ang = ((a * 73 + b * 37) % 360) * 0.01745;
-            dx = Math.cos(ang); dy = Math.sin(ang); d = 1;
-          }
-          const push = (dMin - d) * 0.52;
-          const ux = (dx / d) * push, uy = (dy / d) * push;
-          na.x -= ux; na.y -= uy;
-          nb.x += ux; nb.y += uy;
-          moved = true;
-        }
-        // Gentle nudge off reaction diamonds
-        for (let r = 0; r < rxnPts.length; r++) {
-          const nr = rxnPts[r];
-          let dx = na.x - nr.x, dy = na.y - nr.y;
-          const d2 = dx * dx + dy * dy;
-          if (d2 >= dRxnSq) continue;
-          let d = Math.sqrt(d2);
-          if (d < 1e-4) { dx = -1; dy = 0.2; d = 1.02; }
-          const push = (dRxn - d) * 0.45;
-          na.x += (dx / d) * push; na.y += (dy / d) * push;
-          moved = true;
-        }
-      }
-      for (let a = 0; a < list.length; a++) {
-        const na = nodes[list[a].ni];
-        [na.x, na.y] = clampNode(na.x, na.y, home);
-      }
-      if (!moved) break;
-    }
-  }
-
-  for (const j of inFamily) {
-    const ri = at.get("r" + j);
-    if (ri === undefined) continue;
-    const r = model.rxns[j];
-    r.m.forEach((m, q) => { const mi = at.get("m" + m); if (mi !== undefined) edges.push({ r: ri, m: mi, coef: r.c[q] }); });
-  }
-
-  // 4. Organelle membranes & compartment labels (reusing the cell view's biological drawings)
-  const cytNodes = nodes.filter((n) => (n.type === 0 ? !slotOf.has(n.comp) : cytSet.has(n.ref)));
-  const cytLabelX = cytNodes.length ? Math.min(...cytNodes.map((n) => n.x)) + 0.4 : xSplit - 4;
-  const cytLabelY = cytNodes.length ? Math.min(...cytNodes.map((n) => n.y)) - 1.15 : cytMinY - 0.8;
-  const regions = [{ loc: "c", comp: "c", x: 0, y: 0, rx: 13, ry: 8.5,
-    lx: cytLabelX, ly: cytLabelY, cell: true, labelOnly: true, noLabel: !hasCytosol }];
-  const nuc = slotOf.get("n"), er = slotOf.get("r");
-  for (const o of slots) {
-    const reg = { loc: o.comp, comp: o.comp, x: o.x, y: o.y, rx: o.rx, ry: o.ry, lx: o.x, ly: o.y - o.ry - 0.45 };
-    if (o.comp === "n") reg.double = true;                       // inner and outer nuclear membrane
-    if (o.comp === "g") reg.stack = 4;                           // cisternae, not a vesicle
-    if (o.comp === "r") {
-      reg.ribo = true;                                           // ribosomes on the cytosolic face
-      if (nuc) {
-        const shift = Math.min(nuc.rx * 0.26, er.rx * 0.26);
-        reg.x = er.x - shift;                                    // the nucleus sits to its left
-        reg.rx = er.rx + shift;                                  // grow, so the ER's own contents stay inside
-        reg.perinuclear = true;                                  // ribosomes crowd the end next to the nucleus
-        reg.hole = { x: nuc.x, y: nuc.y, rx: nuc.rx, ry: nuc.ry };
-        reg.lx = er.x;                                           // label stays over the ER's own body
-      }
-    }
-    regions.push(reg);
-    // the inner mitochondrial membrane is where the carnitine shuttle actually does its work
-    if (o.comp === "m" && S.index.compName("i")) {
-      regions.push({ loc: "mem:i", comp: "i", x: o.x, y: o.y, rx: o.rx * 0.82, ry: o.ry * 0.78, wavy: 18, noLabel: true });
-    }
-  }
-  // paint the ER first, so the nuclear envelope stays crisp where the ER laps over it
-  const iN = regions.findIndex((r) => r.comp === "n"), iR = regions.findIndex((r) => r.comp === "r");
-  if (iN >= 0 && iR >= 0 && iN < iR) regions.splice(iR, 0, ...regions.splice(iN, 1));
-  return { kind: "sub", ss: -1, focus: true, membrane: true, nodes, edges,
-    regions: regions.map((r) => ({ ...r, label: locName(r.loc), color: compColor(r.comp) })) };
-}
+const membraneFamilies = () => S._membFam || (S._membFam = buildMembraneFamilies(S.model));
+const compsUsedBy = (ss) => compsUsedBySubsystem(S.model, S.index, ss, (S._ssComps ||= new Map()));
+const familyOf = (ss) => subsystemFamily(S.model, S.index, drawable, ss, membraneFamilies(), (S._ssComps ||= new Map()));
+const etcScene = (ss) => buildEtcScene({ model: S.model, index: S.index, frame: frame(), compColor, t }, ss);
+const membraneScene = (base, parts) => buildMembraneScene({ model: S.model, index: S.index, frame: frame(), compColor, locName }, base, parts);
 
 /** The merged, membrane-aware view of a split pathway family. */
 function membraneHtml(base, soloSs = -1) {
@@ -1694,46 +857,7 @@ function openMembraneView(ss, quiet = false, keepSel = false) {
   return true;
 }
 
-function focusScene(center) {
-  const { model, index } = S, f = frame(), cur = index.currency;
-  const nodes = [], edges = [], metAt = new Map(), rxnAt = new Map();
-  const metLabel = (m) => model.bases[model.mets[m].b].n + ` [${model.mets[m].c}]`;
-  const addMet = (m, x, y) => { if (metAt.has(m)) return metAt.get(m); metAt.set(m, nodes.length); nodes.push({ type: 0, ref: m, x, y, label: metLabel(m), comp: model.mets[m].c }); return nodes.length - 1; };
-  const addRxn = (j, x, y) => { if (rxnAt.has(j)) return rxnAt.get(j); rxnAt.set(j, nodes.length); const r = model.rxns[j]; nodes.push({ type: 1, ref: j, x, y, label: r.n.length <= 26 ? r.n : r.id }); return nodes.length - 1; };
-  const rxnsOf = (m) => { const out = []; for (let p = index.rxnStart[m]; p < index.rxnStart[m + 1]; p++) { const j = index.rxnList[p]; if (!model.rxns[j].removed) out.push({ j, coef: index.rxnCoef[p], x: f ? f.v[j] * index.rxnCoef[p] : 0 }); } return out; };
-  const fan = (items, center0, R, step) => items.map((it, k) => { const a = center0 + (k - (items.length - 1) / 2) * step; return { ...it, x: R * Math.cos(a), y: R * Math.sin(a), a }; });
-  if (center.type === "met") {
-    const m = center.ref, ci = addMet(m, 0, 0);
-    const all = rxnsOf(m).sort((a, b) => Math.abs(b.x) - Math.abs(a.x));
-    const prod = all.filter((r) => r.x > 1e-9).slice(0, 12), cons = all.filter((r) => r.x < -1e-9).slice(0, 12), idle = all.filter((r) => Math.abs(r.x) <= 1e-9).slice(0, 8);
-    const R1 = 3.2, step = 0.32;
-    for (const g of [fan(prod, Math.PI, R1, step), fan(cons, 0, R1, step), fan(idle, Math.PI / 2, R1 + 0.8, step)]) for (const it of g) {
-      const ri = addRxn(it.j, it.x, it.y);
-      edges.push({ r: ri, m: ci, coef: it.coef });
-      const r = model.rxns[it.j], others = r.m.map((mm, q) => [mm, r.c[q]]).filter(([mm]) => mm !== m && !cur[model.mets[mm].b]);
-      others.forEach(([mm, cc], k) => {
-        const a = it.a + (k - (others.length - 1) / 2) * 0.11, R2 = R1 + 3;
-        const mi = addMet(mm, R2 * Math.cos(a), R2 * Math.sin(a));
-        edges.push({ r: ri, m: mi, coef: cc });
-      });
-    }
-  } else {
-    const j = center.ref, r = model.rxns[j], ri = addRxn(j, 0, 0), v = f ? f.v[j] : 0, dir = v < 0 ? -1 : 1;
-    const mets = r.m.map((mm, q) => ({ m: mm, coef: r.c[q] })).filter((x) => !cur[model.mets[x.m].b]);
-    const subs = mets.filter((x) => x.coef * dir < 0), prods = mets.filter((x) => x.coef * dir > 0), R1 = 3, step = 0.45;
-    for (const g of [fan(subs, Math.PI, R1, step), fan(prods, 0, R1, step)]) for (const it of g) {
-      const mi = addMet(it.m, it.x, it.y);
-      edges.push({ r: ri, m: mi, coef: it.coef });
-      const near = rxnsOf(it.m).filter((x) => x.j !== j && Math.abs(x.x) > 1e-9).sort((a, b) => Math.abs(b.x) - Math.abs(a.x)).slice(0, 5);
-      near.forEach((nx, k) => {
-        const a = it.a + (k - (near.length - 1) / 2) * 0.16, R2 = R1 + 3;
-        const rj = addRxn(nx.j, R2 * Math.cos(a), R2 * Math.sin(a));
-        edges.push({ r: rj, m: mi, coef: nx.coef });
-      });
-    }
-  }
-  return { kind: "sub", ss: -1, focus: true, nodes, edges };
-}
+const focusScene = (center) => buildFocusScene({ model: S.model, index: S.index, frame: frame() }, center);
 
 // ---------------------------------------------------------------- worked examples ----
 // The demo library (js/ui/demos.js). A demo is replayed through the application's own functions, so it
@@ -3399,7 +2523,9 @@ function applyFrame() {
   const mask = filt === "all" ? null : frameMask(f, filt);
   if (S.view.kind === "sub" || S.view.kind === "focus") {
     const pertA = f?.ref?.scen ? f.ref.scen.result.pert : null; // what A itself had knocked out (nothing for the unperturbed reference)
-    map.setData(f ? { v: mf.v, turnover: frameTurnover(mf), metE: mf.metE, uncertain: view === "a" ? null : f.uncertain, mode, mask, ref: f.ref?.v, refE: f.ref?.metE, refTurnover: view === "ab" ? refTurnover(f) : null, perturb: view === "a" ? pertA : S.result.pert, dG: S.quantity === "dg" ? S.flowData.dG : null, blocked: S.ctxBlock ? (S.ctxBlockSet ??= new Set(S.ctxBlock)) : null, qflux: view === "ab" ? null : cofactorRxnFlux(mf, S.quantity), flex: view !== "a" && S.flex && S.flex.result === S.result && S.flex.frameIdx === S.frameIdx ? S.flex.map : null, mtb: mtbMapData("sub"), rna: rnaMapData("sub") } : {});
+    const supplied = new Set();
+    for (const it of S.supplies) if (it.unlimited || it.conc > 0) supplied.add(it.met);
+    map.setData(f ? { v: mf.v, turnover: frameTurnover(mf), metE: mf.metE, uncertain: view === "a" ? null : f.uncertain, mode, mask, ref: f.ref?.v, refE: f.ref?.metE, refTurnover: view === "ab" ? refTurnover(f) : null, perturb: view === "a" ? pertA : S.result.pert, dG: S.quantity === "dg" ? S.flowData.dG : null, blocked: S.ctxBlock ? (S.ctxBlockSet ??= new Set(S.ctxBlock)) : null, supplied, qflux: view === "ab" ? null : cofactorRxnFlux(mf, S.quantity), flex: view !== "a" && S.flex && S.flex.result === S.result && S.flex.frameIdx === S.frameIdx ? S.flex.map : null, mtb: mtbMapData("sub"), rna: rnaMapData("sub") } : {});
   } else if (S.view.kind === "global") {
     let gHas = null;
     if (mask) {
@@ -4383,9 +3509,10 @@ function trailHtml() {
 
 function wireGo(root) {
   root.querySelectorAll("[data-go]").forEach((elx) => {
+    const raw = elx.dataset.go, i = raw.indexOf(":");
+    const k = raw.slice(0, i), id = raw.slice(i + 1);
     elx.addEventListener("click", () => {
-      const raw = elx.dataset.go, i = raw.indexOf(":");
-      const k = raw.slice(0, i), id = raw.slice(i + 1);
+      map.setExternalHover(null);
       if (k === "rxn") gotoReaction(+id);
       else if (k === "met") gotoMet(+id);
       else if (k === "sub") openSubsystem(+id);
@@ -4394,6 +3521,18 @@ function wireGo(root) {
       else if (k === "base") gotoBase(+id);
       else if (k === "gene") selectDown({ type: "gene", sym: id });
     });
+    elx.addEventListener("mouseenter", () => {
+      if (k === "rxn") map.setExternalHover({ type: 1, ref: +id });
+      else if (k === "met") map.setExternalHover({ type: 0, ref: +id });
+      else if ((k === "sub" || k === "grp") && map.scene.kind === "global") {
+        const ni = map.findNode(2, +id);
+        if (ni >= 0) {
+          if (map.selected >= 0 && map.selected !== ni) map.setExternalHover({ edge: [map.selected, ni] });
+          else map.setExternalHover({ node: ni });
+        }
+      }
+    });
+    elx.addEventListener("mouseleave", () => map.setExternalHover(null));
   });
 }
 
@@ -5298,6 +4437,35 @@ function limitsHtml(f) {
   return `<h4>${t("sum.limits")}${small(t("sum.limitsUnit"))}</h4>` + bars(rows.map(([n, L, k]) => [n, "+" + fmtFlux(L.gain), k, L.gain / mx]), "linear-gradient(90deg,#b48cff,#ff5d6c)") + `<p class="meta">${t("sum.limitsNote")}</p>`;
 }
 
+function quickStartHidden() {
+  try { return localStorage.getItem("metflux.hideQuick") === "1"; } catch { return false; }
+}
+
+/** Compact onboarding intent cards shown on the initial global summary until dismissed or omics/compare are active. */
+function quickStartHtml() {
+  const busy = !!(frame()?.ref || compare.current() || REG.result || MTB.result || EXO.rates?.length || S.perturb.length);
+  if (busy) return "";
+  if (quickStartHidden()) {
+    return `<div class="qs-restore"><button type="button" class="link" data-quick="show">${esc(t("quick.show"))}</button></div>`;
+  }
+  const card = (id, ico, titleKey, descKey) =>
+    `<button type="button" class="qs-card" data-quick="${id}">`
+    + `<span class="qs-ico" aria-hidden="true">${ico}</span>`
+    + `<span class="qs-body"><span class="qs-t">${esc(t(titleKey))}</span><span class="qs-d">${esc(t(descKey))}</span></span>`
+    + `<span class="qs-go" aria-hidden="true">›</span></button>`;
+  return `<div class="qs-box" id="quickStart">`
+    + `<div class="qs-head"><b>${esc(t("quick.title"))}</b><button type="button" class="qs-close" data-quick="hide" title="${esc(t("quick.hide"))}" aria-label="${esc(t("quick.hide"))}">×</button></div>`
+    + `<div class="qs-cards">`
+    + card("explore", "◎", "quick.explore.t", "quick.explore.d")
+    + card("simulate", "⚡", "quick.simulate.t", "quick.simulate.d")
+    + card("interpret", "◈", "quick.interpret.t", "quick.interpret.d")
+    + `</div>`
+    + `<div class="qs-foot">`
+    + `<button type="button" class="link qs-demo" data-quick="demos">${esc(t("quick.demos"))}</button>`
+    + `<button type="button" class="link" data-quick="tour">${esc(t("quick.tour"))}</button>`
+    + `</div></div>`;
+}
+
 function summaryHtml() {
   const f = frame();
   if (!f) return `<div class="kind">${t("sum.title")}</div><h3>${esc(S.model.meta.name || S.model.meta.id)}</h3><p class="meta">${t("sum.computing")}</p>`;
@@ -5310,7 +4478,11 @@ function summaryHtml() {
     const r0 = f.ref.objective, pct = Math.abs(r0) > 1e-12 ? Math.round(100 * (f.objective / r0 - 1)) : 0;
     vs = `<div class="delta ${pct < 0 ? "down" : pct > 0 ? "up" : ""}">${pct > 0 ? "+" : ""}${pct} % ${f.ref.scen ? t("sum.vsScen", { name: esc(f.ref.scen.name), x: fmtFlux(r0) }) : t("sum.vsref", { x: fmtFlux(r0) })}</div>`;
   }
+  const qs = quickStartHtml();
+  const qsTop = qs.includes("qs-box") ? qs : "";
+  const qsBot = qs.includes("qs-restore") ? qs : "";
   let h = `<div class="kind">${t("sum.title")}${S.result.frames.length > 1 ? " · t = " + fmtTime(f.t) : ""}</div><h3>${esc($("modelSelect").selectedOptions[0]?.text || model.meta.id || "")}</h3><div class="meta">${esc(model.meta.name || "")}</div>
+    ${qsTop}
     <div class="cards">
       <div class="card"><div class="lbl">${t(isGrowthRxn(obj) ? "sum.growth" : "sum.objective")}</div><div class="big">${fmtFlux(f.objective)}<small><a class="unitlink" target="_blank" href="docs.html?lang=${docsLang()}#${docsLang()}-units" title="${esc(t(isGrowthRxn(obj) ? "unit.growthTip" : "unit.fluxTip"))}">${isGrowthRxn(obj) ? "h⁻¹" : "mmol/gDW/h"}</a></small></div>${vs}</div>
       ${S.cfg.secondary && f.status === "optimal" ? `<div class="card"><div class="lbl">${t("sum.secondary")}</div><div class="big">${fmtFlux(f.v[S.cfg.secondary.rxn])}<small>${isGrowthRxn(model.rxns[S.cfg.secondary.rxn]) ? "h⁻¹" : "mmol/gDW/h"}</small></div><div class="delta">${esc(model.rxns[S.cfg.secondary.rxn].n)} · ${t("sum.secKeep", { p: Math.round(100 * S.cfg.secondary.frac) })}</div></div>` : ""}
@@ -5357,7 +4529,7 @@ function summaryHtml() {
   h += `<h4>${t("sum.uptake")}${small("mmol/gDW/h")}</h4>${top(up, "#5fd38d") || '<p class="meta">—</p>'}`;
   h += `<h4>${t("sum.secretion")}</h4>${top(out, "#4cc9f0") || '<p class="meta">—</p>'}`;
   if (S.result.frames.length > 1) h += `<h4>${t("sum.medium")}${small(t("sum.mediumUnit"))}</h4>${concChart()}`;
-  return h;
+  return h + qsBot;
 }
 
 function concChart() {
@@ -5986,11 +5158,52 @@ function renderDetails() {
     trail.querySelectorAll("[data-up]").forEach((el) => { el.onclick = () => selectUp(+el.dataset.up); });
     box.prepend(trail);
   }
+  map.setExternalHover(null);
   wireGo(box);
+  box.querySelectorAll("[data-quick]").forEach((el) => {
+    el.onclick = () => {
+      const act = el.dataset.quick;
+      if (act === "hide") {
+        try { localStorage.setItem("metflux.hideQuick", "1"); } catch { /* ignore */ }
+        renderDetails();
+      } else if (act === "show") {
+        try { localStorage.removeItem("metflux.hideQuick"); } catch { /* ignore */ }
+        renderDetails();
+      } else if (act === "explore") {
+        if (cellLayout()) {
+          S.grouping = "cell";
+          $("groupSel").value = "cell";
+          try { localStorage.setItem("metflux.view", "cell"); } catch { /* ignore */ }
+        }
+        S.sel = null;
+        openGlobal();
+        map.fit(true, false);
+        if (isMobile()) hideSheet();
+      } else if (act === "simulate") {
+        setTask("sim");
+        $("secMedium")?.classList.remove("folded");
+        $("secPerturb")?.classList.remove("folded");
+        if (isMobile()) showSheet("left");
+        $("secPerturb")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        setTimeout(() => $("addPerturb")?.focus(), 180);
+      } else if (act === "interpret") {
+        setTask("data");
+        for (const id of ["secExo", "secMtb", "secRna"]) $(id)?.classList.remove("folded");
+        if (isMobile()) showSheet("left");
+        $("left")?.scrollTo({ top: 0, behavior: "smooth" });
+      } else if (act === "demos") {
+        openDemoDialog();
+      } else if (act === "tour") {
+        tour();
+      }
+    };
+  });
   const openReg = box.querySelector("[data-openreg]");
   if (openReg) openReg.onclick = () => selectDown({ type: "regulon", tf: REG.markedTf });
   box.querySelectorAll("[data-regrxn]").forEach((el) => {
-    el.onclick = () => { map.selected = map.findNode(1, +el.dataset.regrxn); selectDown({ type: "rxn", rxn: +el.dataset.regrxn }); };
+    el.onclick = () => { map.setExternalHover(null); map.selected = map.findNode(1, +el.dataset.regrxn); selectDown({ type: "rxn", rxn: +el.dataset.regrxn }); };
+    el.addEventListener("mouseenter", () => map.setExternalHover({ type: 1, ref: +el.dataset.regrxn }));
+    el.addEventListener("mouseleave", () => map.setExternalHover(null));
   });
   box.querySelectorAll("[data-regroute]").forEach((el) => {
     el.onclick = () => {
@@ -6003,7 +5216,15 @@ function renderDetails() {
     };
   });
   box.querySelectorAll("[data-marktf]").forEach((el) => {
-    el.onclick = () => regMarkTf(el.dataset.marktf);
+    el.onclick = () => { map.setExternalHover(null); regMarkTf(el.dataset.marktf); };
+    el.addEventListener("mouseenter", () => {
+      if (!REG.index || map.scene.kind !== "sub") return;
+      const rxSet = regulonReactions(REG.index, S.model, el.dataset.marktf);
+      const idxs = new Set();
+      map.scene.nodes.forEach((n, i) => { if (n.type === 1 && rxSet.has(n.ref)) idxs.add(i); });
+      if (idxs.size) map.setExternalHover({ nodes: idxs });
+    });
+    el.addEventListener("mouseleave", () => map.setExternalHover(null));
   });
   const on = (act, fn) => { const b = box.querySelector(`[data-act="${act}"]`); if (b) b.onclick = fn; };
   on("membrane", () => {
@@ -6080,6 +5301,11 @@ function exportContext() {
     sampler: steadyTracer ? sampler(f) : f.e && ds ? { mid: (m, n, ms) => ds.mid(m, n, ms, fi) } : null, fate: labelFate(f),
     midSeries: f.e && ds ? midTimeSeries : null,
     events: (S.result.evList || []).map((ev) => (ev.type === "medium" ? { time_h: ev.t, type: "replace_medium", medium: mediumName(ev.mediumId) } : { time_h: ev.t, type: "add", metabolite: S.index.metName(ev.met), concentration_mM: ev.conc, labelled_atoms: ev.label ? Array.from(ev.label, (x, a) => (x > 0 ? a : -1)).filter((a) => a >= 0) : [], fraction: ev.fraction })), canvas: S.view.kind === "list" ? null : $("map"),
+    mapSvg: S.view.kind === "list" ? null : () => exportMapSvg(map, {
+      title: $("crumbs")?.textContent?.trim() || "",
+      caption: `${modelLabel} · ${mediumName(S.mediumId)} · ${S.result.frames.length > 1 ? "dynamic, t = " + fmtTime(f.t) : "steady state"}`,
+      light: document.documentElement.dataset.theme === "light",
+    }),
     selectedMet: S.sel?.type === "met" ? S.sel.met : null,
     flowsFor: (kind) => frameFlows(f, kind, S.index.pathwayGroups), thermo: S.flowData.hasDG ? { dG: S.flowData.dG, sd: S.flowData.dGsd, cond: S.base.thermo.cond } : null,
     // What the Interpret tab holds. Each is null when that analysis has not been run, and every dataset
@@ -6135,10 +5361,11 @@ async function downloadResults() {
   try {
     const files = await buildResults(exportContext(), ids, (p) => { st.textContent = t("exp.working", { p: Math.round(100 * p) }); });
     const stamp = new Date().toISOString().slice(0, 16).replace(/[-:]/g, "").replace("T", "-");
-    // a single JSON file (session or edits) is downloaded as it is, ready to import
+    // a single JSON or SVG file is downloaded directly, without wrapping in a zip
     const single = files.filter((x) => x.name !== "README.txt");
-    const one = single.length === 1 && single[0].name.endsWith(".json");
-    const blob = one ? new Blob([single[0].data], { type: "application/json" }) : makeZip(files);
+    const one = single.length === 1 && (single[0].name.endsWith(".json") || single[0].name.endsWith(".svg"));
+    const mime = single[0]?.name.endsWith(".svg") ? "image/svg+xml;charset=utf-8" : "application/json";
+    const blob = one ? new Blob([single[0].data], { type: mime }) : makeZip(files);
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob); a.download = one ? `metfluxlive_${S.slug}_${stamp}_${single[0].name}` : `metfluxlive_${S.slug}_${stamp}.zip`;
     document.body.appendChild(a); a.click(); a.remove();
@@ -6436,6 +5663,7 @@ function bindUi() {
     if (v) { ev.preventDefault(); setCmpView(v); }
   });
   $("optInactive").onchange = (ev) => { map.options.inactive = ev.target.checked; };
+  $("optBlocked").onchange = (ev) => { map.options.blocked = ev.target.checked; };
   $("optParticles").onchange = (ev) => { map.options.particles = ev.target.checked; };
   try { S.adaptive = localStorage.getItem("metflux.adaptive") === "1"; } catch { /* ignore */ }
   $("optAdaptive").checked = !!S.adaptive;
