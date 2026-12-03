@@ -40,7 +40,12 @@ export function createDesign(app) {
     };
     attachSearch(dlg.querySelector("#desRxn"), dlg.querySelector("#desRxnRes"), () => S.search, (it) => { rxnPick = it.ref; dlg.querySelector("#desRxnSel").textContent = t("des.rxnChosen", { n: S.model.rxns[it.ref].n }); }, { filter: (it) => it.type === "rxn", limit: 60 });
     dlg.querySelector("#desRun").onclick = run;
-    dlg.querySelector("#desOut").addEventListener("click", (ev) => { const c = ev.target.closest("[data-cell]"); if (c) showCell(...c.dataset.cell.split("|")); });
+    dlg.querySelector("#desOut").addEventListener("click", (ev) => {
+      const a = ev.target.closest("[data-applytr]");
+      if (a && app.applyLibraryTracer) { app.applyLibraryTracer(a.dataset.applytr); dlg.close(); return; }
+      const c = ev.target.closest("[data-cell]");
+      if (c) showCell(...c.dataset.cell.split("|"));
+    });
   }
 
   async function open() {
@@ -159,7 +164,8 @@ export function createDesign(app) {
     const { rows, bases, sits } = results, best = rows[0];
     const shade = (s) => (s === null ? "transparent" : `rgba(76,201,240,${Math.min(0.85, s / 20).toFixed(2)})`);
     const top3 = best.cells.filter((c) => c.s !== null).sort((a, b) => b.s - a.s).slice(0, 3);
-    let h = `<div class="plain"><b>${t("des.best")}</b> ${t("des.bestText", { tr: esc(best.tr.name), item: esc(best.tr.item), list: top3.map((c) => `${esc(c.n)} (${c.s.toFixed(1)}×)`).join(", "), a: esc(sits[0].name), b: esc(sits[1].name) })}</div>`;
+    let h = `<div class="plain"><b>${t("des.best")}</b> ${t("des.bestText", { tr: esc(best.tr.name), item: esc(best.tr.item), list: top3.map((c) => `${esc(c.n)} (${c.s.toFixed(1)}×)`).join(", "), a: esc(sits[0].name), b: esc(sits[1].name) })}`
+      + (app.applyLibraryTracer ? ` <button type="button" class="link" data-applytr="${esc(best.tr.id)}">${esc(t("des.applyBest"))}</button>` : "") + `</div>`;
     h += `<div class="ctt-scroll"><table class="des-heat"><thead><tr><th>${t("des.thTracer")}</th>${bases.map(([n]) => `<th>${esc(n)}</th>`).join("")}</tr></thead><tbody>`;
     for (const r of rows) h += `<tr><td title="${esc(t("trl.use." + r.tr.use) + " · " + r.tr.item)}">${esc(r.tr.name)}</td>${r.cells.map((c) => `<td class="num" data-cell="${r.tr.id}|${c.b}" style="background:${shade(c.s)}" title="${esc(t("des.cellTitle"))}">${c.s === null ? "—" : c.s.toFixed(1)}</td>`).join("")}</tr>`;
     h += `</tbody></table></div><p class="hint">${t("des.heatNote", { sd: (results.sd * 100).toFixed(1) })}</p><div id="desCell"></div>`;
@@ -185,6 +191,27 @@ export function createDesign(app) {
       <div class="des-legend">${results.sits.map((s, i) => `<span><i style="background:${colors[i % 4]}"></i>${esc(s.name)}</span>`).join("")}</div>`;
   }
 
+  /**
+   * Open the tracer designer pre-configured for a specific reaction (mode B) or saved-scenario contrast (mode A)
+   * with custom target metabolite names, optionally launching the ranking immediately.
+   */
+  async function openFor({ mode = "B", rxn = null, bases = null, autoRun = false } = {}) {
+    await open();
+    const btn = dlg.querySelector(`.des-mode [data-mode="${mode}"]`);
+    if (btn) btn.click();
+    if (mode === "B" && rxn !== null && S.model?.rxns?.[rxn]) {
+      rxnPick = rxn;
+      const r = S.model.rxns[rxn];
+      dlg.querySelector("#desRxn").value = r.n || r.id;
+      dlg.querySelector("#desRxnSel").textContent = t("des.rxnChosen", { n: r.n || r.id });
+    }
+    if (Array.isArray(bases) && bases.length) {
+      const names = [...new Set(bases.map((b) => (typeof b === "number" ? S.model?.bases?.[b]?.n : String(b))).filter(Boolean))];
+      if (names.length) dlg.querySelector("#desMeasured").value = names.join(", ");
+    }
+    if (autoRun) await run();
+  }
+
   function reset() { dlg?.remove(); dlg = null; results = null; } // after a language change
-  return { open, reset };
+  return { open, openFor, reset };
 }

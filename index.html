@@ -253,16 +253,31 @@
       </section>
       <section id="secDataIntro" class="task-intro" data-task="data">
         <p class="hint" data-i18n="data.intro"></p>
+        <details id="dataGuide" class="data-guide">
+          <summary data-i18n="data.guideTitle"></summary>
+          <div class="guide-wrap" data-i18n-html="data.guideTable"></div>
+        </details>
       </section>
       <section id="secExo" class="fold" data-task="data">
-        <h2><span data-i18n="data.exoTitle"></span> <a class="link" data-docs="exometabolomics" target="_blank" data-i18n="obj.help"></a></h2>
-        <p class="hint" data-i18n="data.exoHint"></p>
-        <button id="exoOpen" data-i18n="exo.open" data-i18n-title="exo.openTitle"></button>
+        <h2><span data-i18n="data.exoTitle"></span></h2>
+        <div class="data-mode">
+          <div class="data-mode-h"><b data-i18n="data.exoMedTitle"></b> <a class="link" data-docs="exometabolomics" target="_blank" data-i18n="obj.help"></a></div>
+          <p class="hint" data-i18n="data.exoHint"></p>
+          <button id="exoOpen" data-i18n="exo.open" data-i18n-title="exo.openTitle"></button>
+        </div>
+        <div class="data-mode">
+          <div class="data-mode-h"><b data-i18n="data.exoShTitle"></b> <a class="link" data-docs="exometabolomics" target="_blank" data-i18n="obj.help"></a></div>
+          <p class="hint" data-i18n="data.exoShHint"></p>
+          <button id="shOpen" data-i18n="sh.openBtn" data-i18n-title="sh.openTitle"></button>
+        </div>
       </section>
       <section id="secMtb" class="fold" data-task="data">
-        <h2><span data-i18n="h.mtb"></span> <a class="link" data-docs="metabolomics" target="_blank" data-i18n="obj.help"></a></h2>
-        <p class="hint" data-i18n="data.mtbHint"></p>
-        <button id="mtbOpen" data-i18n="mtb.open" data-i18n-title="mtb.openTitle"></button>
+        <h2><span data-i18n="h.mtb"></span></h2>
+        <div class="data-mode">
+          <div class="data-mode-h"><b data-i18n="data.mtbCardTitle"></b> <a class="link" data-docs="metabolomics" target="_blank" data-i18n="obj.help"></a></div>
+          <p class="hint" data-i18n="data.mtbHint"></p>
+          <button id="mtbOpen" data-i18n="mtb.open" data-i18n-title="mtb.openTitle"></button>
+        </div>
         <p class="hint" id="mtbNote"></p>
         <div class="row" id="mtbOverlayWrap" hidden>
           <label class="check"><input id="mtbOverlay" type="checkbox"> <span data-i18n="mtb.showMap"></span></label>
@@ -270,10 +285,15 @@
         </div>
       </section>
       <section id="secRna" class="fold" data-task="data">
-        <h2><span data-i18n="data.rnaTitle"></span> <a class="link" data-docs="contexts" target="_blank" data-i18n="obj.help"></a></h2>
-        <p class="hint" data-i18n="data.rnaHint"></p>
-        <div class="stack">
+        <h2><span data-i18n="data.rnaTitle"></span></h2>
+        <div class="data-mode">
+          <div class="data-mode-h"><b data-i18n="data.rnaBasalTitle"></b> <a class="link" data-docs="userdata" target="_blank" data-i18n="obj.help"></a></div>
+          <p class="hint" data-i18n="data.rnaBasalHint"></p>
           <button id="rnaOpen" data-i18n="rna.open" data-i18n-title="rna.openTitle"></button>
+        </div>
+        <div class="data-mode">
+          <div class="data-mode-h"><b data-i18n="data.rnaDiffTitle"></b> <a class="link" data-docs="regulators" target="_blank" data-i18n="obj.help"></a></div>
+          <p class="hint" data-i18n="data.rnaDiffHint"></p>
           <button id="regOpen" data-i18n="reg.open" data-i18n-title="reg.openTitle"></button>
         </div>
         <p class="hint" id="regNote"></p>
@@ -298,9 +318,9 @@
       <div id="badges"><span id="editBadge" class="badge-chip edit" hidden></span><span id="compareBadge" class="badge-chip cmp" hidden data-i18n-title="cmp.badgeTitle"></span></div>
       <div id="viewOpts">
         <select id="groupSel" data-i18n-title="h.groupTitle">
+          <option value="cell" data-i18n="group.cell" selected></option>
           <option value="cascade" data-i18n="group.cascade"></option>
           <option value="pathway" data-i18n="group.pathway"></option>
-          <option value="cell" data-i18n="group.cell"></option>
         </select>
         <select id="filterSel" data-i18n-title="h.filterTitle">
           <option value="all" data-i18n="filter.all"></option>
@@ -471,27 +491,66 @@
   <dialog id="exoDialog" class="editor">
     <form method="dialog" id="exoForm">
       <header><h3 data-i18n="exo.title"></h3><button class="icon" value="cancel" data-i18n-aria="h.close">✕</button></header>
-      <details class="rna-how"><summary data-i18n="exo.howH"></summary><div data-i18n-html="exo.how"></div></details>
-      <label class="rna-file"><span data-i18n="exo.file"></span> <input id="exoFile" type="file" accept=".tsv,.tab,.txt,.csv,text/plain,text/csv,text/tab-separated-values"></label>
-      <textarea id="exoText" rows="6" spellcheck="false" data-i18n-ph="exo.paste"></textarea>
-      <div class="exo-grid">
-        <label><span data-i18n="exo.gdwPerCell"></span><input id="exoGdw" type="number" min="0" step="any" value="300"></label>
-        <label><span data-i18n="exo.condition"></span><select id="exoCond"></select></label>
+      <div class="tabs exo-tabs" role="tablist">
+        <button type="button" id="exoTabTable" class="on" data-i18n="exo.tabTable"></button>
+        <button type="button" id="exoTabSeahorse" data-i18n="sh.tab"></button>
       </div>
-      <div class="row"><button type="button" id="exoParse" class="primary" data-i18n="exo.parse"></button></div>
-      <p class="hint" id="exoStatus"></p>
-      <div id="exoOut" hidden>
-        <div id="exoRates"></div>
-        <details id="exoUnmappedBox" hidden><summary id="exoUnmappedH"></summary><div id="exoUnmapped"></div></details>
+      <div id="exoTablePane">
+        <details class="rna-how"><summary data-i18n="exo.howH"></summary><div data-i18n-html="exo.how"></div></details>
+        <label class="rna-file"><span data-i18n="exo.file"></span> <input id="exoFile" type="file" accept=".tsv,.tab,.txt,.csv,text/plain,text/csv,text/tab-separated-values"></label>
+        <textarea id="exoText" rows="6" spellcheck="false" data-i18n-ph="exo.paste"></textarea>
         <div class="exo-grid">
-          <label><span data-i18n="exo.mu"></span><input id="exoMu" type="number" min="0" step="any"></label>
-          <label><span data-i18n="exo.muSd"></span><input id="exoMuSd" type="number" min="0" step="any"></label>
+          <label><span data-i18n="exo.gdwPerCell"></span><input id="exoGdw" type="number" min="0" step="any" value="300"></label>
+          <label><span data-i18n="exo.condition"></span><select id="exoCond"></select></label>
+        </div>
+        <div class="row"><button type="button" id="exoParse" class="primary" data-i18n="exo.parse"></button></div>
+        <p class="hint" id="exoStatus"></p>
+        <div id="exoOut" hidden>
+          <div id="exoRates"></div>
+          <details id="exoUnmappedBox" hidden><summary id="exoUnmappedH"></summary><div id="exoUnmapped"></div></details>
+          <div class="exo-grid">
+            <label><span data-i18n="exo.mu"></span><input id="exoMu" type="number" min="0" step="any"></label>
+            <label><span data-i18n="exo.muSd"></span><input id="exoMuSd" type="number" min="0" step="any"></label>
+          </div>
+          <div class="row">
+            <button type="button" id="exoApply" data-i18n="exo.apply" data-i18n-title="exo.applyTitle"></button>
+            <button type="button" id="exoCheck" data-i18n="exo.check" data-i18n-title="exo.checkTitle"></button>
+          </div>
+          <div id="exoFit"></div>
+        </div>
+      </div>
+      <div id="exoSeahorsePane" hidden>
+        <details class="rna-how"><summary data-i18n="sh.howH"></summary><div data-i18n-html="sh.how"></div></details>
+        <div class="exo-grid">
+          <label><span data-i18n="sh.platform"></span><select id="shPlatform"><option value="xfe96">XFe96 / XF Pro</option><option value="xfe24">XFe24 / XF24</option><option value="xfp">XFp (8-well)</option></select></label>
+          <label><span data-i18n="sh.normUnit"></span><select id="shNormUnit"><option value="cells" data-i18n="sh.uCells"></option><option value="per10k" data-i18n="sh.uPer10k"></option><option value="ugProtein" data-i18n="sh.uProtein"></option></select></label>
+          <label id="shNormValWrap"><span data-i18n="sh.normVal"></span><input id="shNormVal" type="number" min="0" step="any" value="20000"></label>
+          <label id="shCellMassWrap"><span data-i18n="exo.gdwPerCell"></span><input id="shCellMass" type="number" min="0" step="any" value="300"></label>
+        </div>
+        <div class="exo-grid">
+          <label><span data-i18n="sh.basalOcr"></span><input id="shBasal" type="number" min="0" step="any" placeholder="pmol O₂/min"></label>
+          <label><span data-i18n="sh.rotAa"></span><input id="shRotAa" type="number" min="0" step="any" placeholder="optional"></label>
+          <label><span data-i18n="sh.oligo"></span><input id="shOligo" type="number" min="0" step="any" placeholder="optional"></label>
+          <label><span data-i18n="sh.fccp"></span><input id="shFccp" type="number" min="0" step="any" placeholder="optional"></label>
+        </div>
+        <div class="exo-grid">
+          <label><span data-i18n="sh.acidMode"></span><select id="shAcidMode"><option value="ecar" data-i18n="sh.mEcar"></option><option value="per" data-i18n="sh.mPer"></option><option value="glycoper" data-i18n="sh.mGlycoPer"></option></select></label>
+          <label><span data-i18n="sh.acidVal"></span><input id="shAcidVal" type="number" min="0" step="any" placeholder="mpH/min or pmol/min"></label>
+          <label><span data-i18n="sh.bf"></span><input id="shBf" type="number" min="0.1" step="0.1" value="2.4"></label>
+          <label><span data-i18n="sh.ccf"></span><input id="shCcf" type="number" min="0" step="0.01" value="0.61"></label>
         </div>
         <div class="row">
-          <button type="button" id="exoApply" data-i18n="exo.apply" data-i18n-title="exo.applyTitle"></button>
-          <button type="button" id="exoCheck" data-i18n="exo.check" data-i18n-title="exo.checkTitle"></button>
+          <button type="button" id="shCalc" class="primary" data-i18n="sh.calc"></button>
+          <button type="button" id="shExample" class="link" data-i18n="sh.example"></button>
         </div>
-        <div id="exoFit"></div>
+        <p class="hint" id="shStatus"></p>
+        <div id="shOut" hidden>
+          <div id="shSummary"></div>
+          <div class="row">
+            <button type="button" id="shApply" class="primary" data-i18n="sh.apply"></button>
+            <button type="button" id="shMerge" data-i18n="sh.merge" data-i18n-title="sh.mergeTitle"></button>
+          </div>
+        </div>
       </div>
     </form>
   </dialog>
@@ -524,6 +583,7 @@
       <details class="rna-how"><summary data-i18n="reg.howH"></summary><div data-i18n-html="reg.how"></div></details>
       <label class="rna-file"><span data-i18n="reg.file"></span> <input id="regFile" type="file" accept=".tsv,.tab,.txt,.csv,text/plain,text/csv,text/tab-separated-values"></label>
       <textarea id="regText" rows="6" spellcheck="false" data-i18n-ph="reg.paste"></textarea>
+      <div class="note warnbox reg-univ" id="regUnivNote"><span data-i18n="reg.univWarn"></span> <a class="link" data-docs="regulators" target="_blank" data-i18n="reg.univLink"></a></div>
       <div class="row"><div class="row" id="regFluxRow">
             <label for="regFluxMethod" data-i18n="reg.fluxMethod"></label>
             <select id="regFluxMethod"></select>

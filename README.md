@@ -29,7 +29,7 @@ because it uses ES modules, a Web Worker and WebAssembly). No internet connectio
   Greek (metabolite, reaction and pathway names come from the model and are not translated). English and Spanish live in
   `js/i18n.js`, the others in `js/i18n/<code>.js`; a missing string falls back to English. The Docs exist in all seven
   languages (English and Spanish in `docs.html`, the others in `docs/<code>.html`, loaded on demand).
-- **Global map** — "Group: cascade" (default) orders pathways top to bottom by reaction steps from the medium (below); "Group: cell" arranges organelles along the inner periphery (cytosol, mitochondrion, ER, Golgi, lysosome, peroxisome, nucleus, extracellular medium), orients membrane transport hubs towards the central cytosol, places cytosolic pathways near the compartments and neighbours they exchange with, and curves flow arcs around unrelated organelles; "Group: pathways" draws one bubble per pathway; "Group: cascade" orders pathways (and, inside a pathway map, metabolites) top to bottom by their number of reaction steps from the medium: medium on top, transport into the cell as step 0, then the intracellular steps. Lines are the carbon one group produces and another consumes. Double-click a group to open its pathway map (○ metabolite, ◆ reaction, cofactors hidden): pathways that span or occupy organelles (including the respiratory chain in oxidative phosphorylation and compartment-split families such as the carnitine shuttle) open in their **membrane view** by default, with a pill button below the top-left breadcrumb to switch between membrane and plain views at any time.
+- **Global map** — "Group: cell" (default) arranges organelles along the inner periphery (cytosol, mitochondrion, ER, Golgi, lysosome, peroxisome, nucleus, extracellular medium), orients membrane transport hubs towards the central cytosol, places cytosolic pathways near the compartments and neighbours they exchange with, and curves flow arcs around unrelated organelles; "Group: pathways" draws one bubble per pathway; "Group: cascade" orders pathways (and, inside a pathway map, metabolites) top to bottom by their number of reaction steps from the medium: medium on top, transport into the cell as step 0, then the intracellular steps. Lines are the carbon one group produces and another consumes. Double-click a group to open its pathway map (○ metabolite, ◆ reaction, cofactors hidden): pathways that span or occupy organelles (including the respiratory chain in oxidative phosphorylation and compartment-split families such as the carnitine shuttle) open in their **membrane view** by default, with a pill button below the top-left breadcrumb to switch between membrane and plain views at any time.
 - **Search** (`Ctrl+K`) and **Ad-hoc path search (`A→B`)** — search metabolites (name, formula, KEGG/HMDB/ChEBI), reactions (name, ID, EC),
   genes/enzymes and pathways. Click **`A→B`** next to the search bar (or *"Paths from here…"* on any metabolite card / right-click menu) to generate an ad-hoc left-to-right DAG connecting any two metabolites via Yen's *K*-shortest diverse paths using atom conservation (**Carbon**, **Nitrogen**, **any heavy atom**, or **stoichiometric**), restricted to **active fluxes** or across the **full model**; live controls let you **ignore transport reactions** (collapsing compartments to show chemistry-only steps), toggle **co-reactants**, adjust **K** (3/6/10 routes), hover individual routes, or exclude any intermediate metabolite/reaction (`⊘`) on the fly.
 - **Culture medium** — the selector at the top of "Medium and sources" switches between a standard
@@ -59,24 +59,37 @@ because it uses ES modules, a Web Worker and WebAssembly). No internet connectio
   conditional nutrient auxotrophy screen, and conditional gene essentiality / synthetic lethality screen), and
   *Interpret* (exometabolomics uptake/secretion fitter, intracellular metabolomics contrast, and transcription-factor
   regulatory inference).
-- **Exometabolomics importer (*Interpret*)** — paste or drop a spent-medium concentration time course (with cell
+- **Exometabolomics & Seahorse XF importer (*Interpret*)** — paste or drop a spent-medium concentration time course (with cell
   counts or OD600) to compute specific uptake/secretion rates (mmol/gDW/h), growth rate, respiratory quotient,
   and carbon/nitrogen closure, fit them to the GEM via L1 LP consistency check (`js/core/fitexchange.js`), and
-  apply the measured rates directly to the simulation. Docs › Measured values.
+  apply the measured rates directly to the simulation; or open **Seahorse XF…** (`js/core/seahorse.js`) to convert
+  Agilent Seahorse XF readings (`XFe96` / `XFe24` / `XFp`; basal OCR, optional Rot/AA, Oligomycin, FCCP, and ECAR /
+  Total PER / glycoPER; Mookerjee et al. 2015, 2017) into O₂ uptake, L-lactate secretion and bioenergetic metrics
+  (coupling %, proton leak %, spare capacity %, % glycolytic ATP), and apply or merge them with spent-medium rates.
+  Docs › Measured values.
 - **Intracellular metabolomics (*Interpret*)** — paste a wide metabolite abundance table (metabolites × samples,
-  with group labels or regex split) to compute Welch t-tests, BH FDR, diagnostic redox/energy ratios, reaction-level
-  substrate/product bottleneck signals with non-parametric sample-permutation null checks, reaction $\Delta(\Delta G')$
-  shifts, a live map overlay (metabolite log2FC fill, $q < 0.05$ halo, unobservable reactions and candidate bottlenecks),
-  and one-click "Test block in model" perturbations. Docs › Intracellular metabolomics.
-- **Regulators from differential RNA-seq (*Interpret*)** — paste a differential expression table (gene + log2FC or
-  signed statistic) to score transcription factor (TF) activities using sparse exact Univariate Linear Model (ULM,
-  equivalent to decoupleR; Badia-i-Mompel et al. 2022) against signed regulons bundled for **Human-GEM** (917 TFs,
-  CollecTRI via OmniPath, CC BY-SA 4.0), **Mouse-GEM** (838 TFs, CollecTRI orthology, CC BY-SA 4.0),
-  **Rat-GEM** (837 TFs, CollecTRI orthology, CC BY-SA 4.0; thinner coverage, 425 metabolic target genes) and
-  **E. coli iML1515** (239 TFs, RegulonDB v14.5.1, academic licence). When paired with intracellular metabolomics,
-  MetfluxLive separates **transcriptional** from **post-transcriptional / allosteric** metabolic bottlenecks, traces
-  3-step `TF → mRNA → metabolite` chains, highlights TF-regulated reactions on the map, and tests TF-driven enzyme
-  scaling directly in FBA. Docs › Regulatory hypotheses.
+  with group labels or regex split) to compute Welch t-tests, BH FDR, a **Physiological sensors (Δratio)** table
+  (energy charge, cytosolic/mitochondrial redox, GSH/GSSG oxidative stress, SAM/SAH methylation, TCA anaplerosis),
+  reaction-level substrate/product bottleneck signals with non-parametric sample-permutation null checks, reaction
+  $\Delta(\Delta G')$ shifts and **Thermodynamic vs. FBA coherence** (flagging reversal-risk / opposing mass action),
+  a live map overlay (metabolite log2FC fill, $q < 0.05$ halo, unobservable reactions and candidate bottlenecks),
+  one-click "Test block in model" perturbations, and **Design tracer…** launches directly from any bottleneck or
+  changed metabolite. Docs › Intracellular metabolomics.
+- **Regulators & testable metabolites from differential RNA-seq (*Interpret*)** — separated clearly into **Basal
+  expression (TPM → Cell type)** and **Differential expression (log2FC A vs B → Regulators)**. Scores transcription
+  factor (TF) activities using sparse exact Univariate Linear Model (ULM, equivalent to decoupleR; Badia-i-Mompel
+  et al. 2022) against signed regulons bundled for **Human-GEM** (917 TFs, CollecTRI via OmniPath, CC BY-SA 4.0),
+  **Mouse-GEM** (838 TFs, CollecTRI orthology, CC BY-SA 4.0), **Rat-GEM** (837 TFs, CollecTRI orthology, CC BY-SA 4.0;
+  thinner coverage, 425 metabolic target genes) and **E. coli iML1515** (239 TFs, RegulonDB v14.5.1, academic licence),
+  with automatic warnings for DEG-filtered lists and **catalogue cell-type conflicts** (one-click rescue of induced
+  genes or switch to penalty mode). Even from RNA-seq alone, MetfluxLive ranks **testable metabolites for targeted
+  LC-MS/MS** by production-vs-consumption transcriptional imbalance (predicted accumulation `↑` vs. depletion `↓`,
+  opposing-shift *Pinch* bottlenecks, extracellular *Medium* flags, top driving enzymes/TFs), recommends **1-step
+  product/substrate diagnostic ratios**, and exports the prioritised panel as CSV. When paired with intracellular
+  metabolomics, it automatically produces an **RNA-seq vs. Metabolomics scorecard** (*Confirmed* / *Contradicted* /
+  *Buffered* / *Not measured*), separates **transcriptional** from **post-transcriptional / allosteric** metabolic
+  bottlenecks, traces 3-step `TF → mRNA → metabolite` chains, highlights TF-regulated reactions on the map, and tests
+  TF-driven enzyme scaling directly in FBA. Docs › Regulatory hypotheses.
 - **Worked examples (*Examples*)** — seven reproducible guided experiments built directly from published data and
   aligned with each analysis workflow in the Docs, each with its own step-by-step walkthrough (where to enter data,
   required table format, and tour of the results): (1) `SDHB` knockout, A→B comparison and conditional screens
@@ -391,7 +404,7 @@ porque usa módulos ES, un Web Worker y WebAssembly). No necesita conexión.
   griego (los nombres de metabolitos, reacciones y rutas vienen del modelo y no se traducen). Inglés y español están en
   `js/i18n.js`, los demás en `js/i18n/<código>.js`; una cadena que falte se muestra en inglés. Los Docs existen en los siete
   idiomas (inglés y español en `docs.html`, los demás en `docs/<código>.html`, que se cargan al elegirlos).
-- **Mapa global** — «Agrupar: cascada» (por defecto) ordena las rutas de arriba abajo por pasos de reacción desde el medio (ver abajo); «Agrupar: célula» coloca los orgánulos en la periferia interna (citosol, mitocondria, retículo, Golgi, lisosoma, peroxisoma, núcleo, medio extracelular), orienta los nodos de transporte hacia el citosol central, sitúa las rutas citosólicas junto a los compartimentos y vecinos con los que intercambian metabolitos y curva los arcos de flujo para evitar cruzar orgánulos ajenos; «Agrupar: rutas» dibuja una burbuja por ruta; «Agrupar: cascada» ordena las rutas (y, dentro del mapa de una ruta, los metabolitos) de arriba abajo según sus pasos de reacción desde el medio: el medio arriba, el transporte hacia la célula como paso 0 y después los pasos intracelulares. Las líneas son el carbono que un grupo produce y otro consume. Doble clic en un grupo abre el mapa de su ruta (○ metabolito, ◆ reacción, cofactores ocultos): las rutas que atraviesan u ocupan orgánulos (incluyendo la cadena respiratoria en fosforilación oxidativa y familias divididas por compartimento como la lanzadera de carnitina) se abren por defecto en su **vista con membranas**, con un botón debajo de la barra superior izquierda para alternar en cualquier momento entre la vista con y sin membranas.
+- **Mapa global** — «Agrupar: célula» (por defecto) coloca los orgánulos en la periferia interna (citosol, mitocondria, retículo, Golgi, lisosoma, peroxisoma, núcleo, medio extracelular), orienta los nodos de transporte hacia el citosol central, sitúa las rutas citosólicas junto a los compartimentos y vecinos con los que intercambian metabolitos y curva los arcos de flujo para evitar cruzar orgánulos ajenos; «Agrupar: rutas» dibuja una burbuja por ruta; «Agrupar: cascada» ordena las rutas (y, dentro del mapa de una ruta, los metabolitos) de arriba abajo según sus pasos de reacción desde el medio: el medio arriba, el transporte hacia la célula como paso 0 y después los pasos intracelulares. Las líneas son el carbono que un grupo produce y otro consume. Doble clic en un grupo abre el mapa de su ruta (○ metabolito, ◆ reacción, cofactores ocultos): las rutas que atraviesan u ocupan orgánulos (incluyendo la cadena respiratoria en fosforilación oxidativa y familias divididas por compartimento como la lanzadera de carnitina) se abren por defecto en su **vista con membranas**, con un botón debajo de la barra superior izquierda para alternar en cualquier momento entre la vista con y sin membranas.
 - **Buscador** (`Ctrl+K`) y **búsqueda ad-hoc de rutas (`A→B`)** — busca metabolitos (nombre, fórmula, KEGG/HMDB/ChEBI), reacciones (nombre, ID, EC),
   genes/enzimas y rutas. El botón **`A→B`** junto al buscador (o *«Rutas desde aquí…»* en cualquier metabolito / menú de clic derecho) genera un mapa dirigido de izquierda a derecha entre dos metabolitos cualesquiera mediante las *K* rutas diversas más cortas (algoritmo de Yen) con conservación de átomos (**Carbono**, **Nitrógeno**, **cualquier átomo pesado** o **estequiométrico**), limitado a **flujos activos** o en **toda la red del modelo**; desde el propio panel de resultados puedes **omitir reacciones de transporte** (fusionando compartimentos para ver solo transformaciones químicas), mostrar **co-reactantes**, cambiar **K** (3/6/10 rutas), iluminar cada ruta al pasar el ratón o excluir cualquier intermediario (`⊘`) al vuelo.
 - **Medio de cultivo** — el selector al principio de «Medio y fuentes» cambia entre un medio estándar tipo
@@ -423,27 +436,36 @@ porque usa módulos ES, un Web Worker y WebAssembly). No necesita conexión.
   guardados, mapa de cambio A→B, cribado condicional de auxotrofías por nutrientes y cribado condicional de
   esencialidad / letalidad sintética), e *Interpretar* (ajuste de exometabolómica, contraste de metabolómica
   intracelular e inferencia regulatoria de factores de transcripción).
-- **Importador de exometabolómica (*Interpretar*)** — pega o arrastra una serie temporal de concentraciones en
+- **Importador de exometabolómica y Seahorse XF (*Interpretar*)** — pega o arrastra una serie temporal de concentraciones en
   medio gastado (con recuento celular u OD600) para calcular tasas específicas de captación/excreción
   (mmol/gDW/h), tasa de crecimiento, cociente respiratorio y cierre de carbono/nitrógeno, comprobar su
   consistencia con el modelo mediante un ajuste LP L1 (`js/core/fitexchange.js`) y aplicar las tasas medidas
-  directamente a la simulación. Docs › Valores medidos.
+  directamente a la simulación; o abre **Seahorse XF…** (`js/core/seahorse.js`) para convertir lecturas de
+  Agilent Seahorse XF (`XFe96` / `XFe24` / `XFp`; OCR basal, Rot/AA, Oligomicina, FCCP y ECAR / PER total /
+  glycoPER; Mookerjee et al. 2015, 2017) en captación de O₂, secreción de L-lactato y métricas bioenergéticas
+  (acoplamiento %, fuga de protones %, capacidad de reserva %, % ATP glucolítico), y aplicarlas o combinarlas con
+  tasas de medio gastado. Docs › Valores medidos.
 - **Metabolómica intracelular (*Interpretar*)** — pega una tabla ancha de abundancias (metabolitos × muestras,
-  con fila de grupo o patrón de división) para calcular pruebas t de Welch, FDR de Benjamini-Hochberg, cocientes
-  diagnósticos de redox/energía, señales de cuello de botella sustrato/producto con prueba nula no paramétrica por
-  permutación de muestras, cambios de $\Delta(\Delta G')$ por reacción, superposición en vivo sobre el mapa
-  (color por log2FC, halo en $q < 0{,}05$, reacciones no observables y cuellos de botella candidatos) y prueba
-  directa en el modelo con «Probar bloqueo en el modelo». Docs › Metabolómica intracelular.
-- **Reguladores a partir de RNA-seq diferencial (*Interpretar*)** — pega una tabla de expresión diferencial
-  (gen + log2FC o estadístico con signo) para puntuar la actividad de factores de transcripción (TF) mediante
-  modelo lineal univariante disperso exacto (ULM, equivalente a decoupleR; Badia-i-Mompel et al. 2022) frente a
-  regulones con signo incluidos para **Human-GEM** (917 TFs, CollecTRI vía OmniPath, CC BY-SA 4.0), **Mouse-GEM**
-  (838 TFs, ortología CollecTRI, CC BY-SA 4.0), **Rat-GEM** (837 TFs, ortología CollecTRI, CC BY-SA 4.0; cobertura
-  más fina, 425 genes metabólicos diana) y **E. coli iML1515** (239 TFs, RegulonDB v14.5.1, licencia
-  académica). Al combinarse con metabolómica intracelular, MetfluxLive distingue cuellos de botella
-  **transcripcionales** de **postranscripcionales / alostéricos**, traza cadenas de 3 pasos
-  `TF → ARNm → metabolito`, marca las reacciones reguladas en el mapa y prueba en FBA el escalado enzimático
-  impulsado por un TF. Docs › Hipótesis regulatorias.
+  con fila de grupo o patrón de división) para calcular pruebas t de Welch, FDR de Benjamini-Hochberg, una tabla de
+  **Sensores fisiológicos (Δcociente)** (carga energética, redox citosólico y mitocondrial, estrés oxidativo GSH/GSSG,
+  metilación SAM/SAH, anaplerosis TCA), señales de cuello de botella sustrato/producto con prueba nula por permutación,
+  cambios de $\Delta(\Delta G')$ y **Coherencia termodinámica vs. FBA** (riesgo de inversión en pasos reversibles),
+  superposición en vivo sobre el mapa, «Probar bloqueo en el modelo» y **Diseñar trazador…** directo desde cualquier
+  cuello de botella o metabolito cambiado. Docs › Metabolómica intracelular.
+- **Reguladores y metabolitos testables desde RNA-seq diferencial (*Interpretar*)** — separado en **Expresión basal
+  (TPM → Tipo celular)** y **Expresión diferencial (log2FC A vs B → Reguladores)**. Puntúa la actividad de factores de
+  transcripción (TF) mediante modelo lineal univariante disperso exacto (ULM, equivalente a decoupleR; Badia-i-Mompel
+  et al. 2022) frente a regulones con signo incluidos para **Human-GEM** (917 TFs, CollecTRI vía OmniPath, CC BY-SA 4.0),
+  **Mouse-GEM** (838 TFs, ortología CollecTRI, CC BY-SA 4.0), **Rat-GEM** (837 TFs, ortología CollecTRI, CC BY-SA 4.0;
+  cobertura más fina, 425 genes metabólicos diana) y **E. coli iML1515** (239 TFs, RegulonDB v14.5.1, licencia académica),
+  con avisos automáticos para tablas filtradas de DEGs y **conflictos con el tipo celular del catálogo** (rescate en un
+  clic o paso a modo penalización). Incluso solo con RNA-seq, MetfluxLive prioriza **metabolitos testables para LC-MS/MS
+  dirigida** según el desequilibrio transcripcional entre síntesis y consumo (`↑`/`↓`, cuellos tipo *Pinza*, etiqueta
+  *Medio*, enzimas y TFs impulsores), recomienda **cocientes diagnósticos de 1 paso** y exporta el panel en CSV. Al
+  combinarse con metabolómica intracelular, genera automáticamente una tabla de **Concordancia RNA-seq vs. Metabolómica**
+  (*Confirmado* / *Contradicho* / *Amortiguado* / *No medido*), distingue cuellos **transcripcionales** de
+  **postranscripcionales / alostéricos**, traza cadenas `TF → ARNm → metabolito`, marca regulones en el mapa y prueba
+  en FBA el escalado enzimático impulsado por un TF. Docs › Hipótesis regulatorias.
 - **Ejemplos guiados (*Ejemplos*)** — siete experimentos reproducibles construidos a partir de datos publicados y
   alineados con cada tipo de análisis de la documentación, cada uno con su propio recorrido paso a paso (dónde
   pegar los datos, formato exacto de tabla y tour por los resultados): (1) knockout de `SDHB`, comparación A→B y

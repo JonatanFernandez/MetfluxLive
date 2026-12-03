@@ -497,3 +497,114 @@ export function deltaDeltaG(model, rxnIdx, fcByBase, { T = 310.15, direction = 1
   return { ddg, measured, total, partial: measured < total };
 }
 
+/** Canonical physiological metabolite-ratio sensors (valid as Δlog2 even in relative LC-MS intensities). */
+export const PHYSIOLOGICAL_SENSORS = [
+  { id: "atp_amp", axis: "energy", label: "ATP / AMP", numRx: /^ATP$/i, denRx: /^AMP$/i, upKey: "sens.energyUp", downKey: "sens.energyDown", pathRx: /oxidative|glycolysis|purine/i },
+  { id: "atp_adp", axis: "energy", label: "ATP / ADP", numRx: /^ATP$/i, denRx: /^ADP$/i, upKey: "sens.energyUp", downKey: "sens.energyDown", pathRx: /oxidative|glycolysis/i },
+  { id: "gtp_gdp", axis: "energy", label: "GTP / GDP", numRx: /^GTP$/i, denRx: /^GDP$/i, upKey: "sens.energyUp", downKey: "sens.energyDown", pathRx: /purine|tricarboxylic|citric/i },
+  { id: "lac_pyr", axis: "redoxCyt", label: "Lactate / Pyruvate", numRx: /^(?:L-)?lactate$|^D-lactate$/i, denRx: /^pyruvate$/i, upKey: "sens.redoxRed", downKey: "sens.redoxOx", pathRx: /glycolysis/i },
+  { id: "g3p_dhap", axis: "redoxCyt", label: "Glycerol-3P / DHAP", numRx: /^(?:sn-)?glycerol 3-phosphate$/i, denRx: /^DHAP$|^dihydroxyacetone phosphate$/i, upKey: "sens.redoxRed", downKey: "sens.redoxOx", pathRx: /glycolysis|glycerolipid/i },
+  { id: "nadh_nad", axis: "redoxCyt", label: "NADH / NAD+", numRx: /^NADH$/i, denRx: /^NAD\+$/i, upKey: "sens.redoxRed", downKey: "sens.redoxOx", pathRx: /oxidative|glycolysis/i },
+  { id: "bhb_acac", axis: "redoxMito", label: "3-OH-butyrate / Acetoacetate", numRx: /^(?:[RD]-)?3-hydroxybutan(?:oate|yrate)$|^\(R\)-3-hydroxybutanoate$/i, denRx: /^acetoacetate$/i, upKey: "sens.redoxRed", downKey: "sens.redoxOx", pathRx: /ketone|butanoate/i },
+  { id: "glu_akg", axis: "redoxMito", label: "Glutamate / α-KG", numRx: /^(?:L-)?glutamate$/i, denRx: /^2-oxoglutarate$|^AKG$|^alpha-ketoglutarate$/i, upKey: "sens.redoxRed", downKey: "sens.redoxOx", pathRx: /tricarboxylic|citric|glutamate/i },
+  { id: "mal_asp", axis: "redoxMito", label: "Malate / Aspartate", numRx: /^(?:L-)?malate$/i, denRx: /^(?:L-)?aspartate$/i, upKey: "sens.shuttleUp", downKey: "sens.shuttleDown", pathRx: /tricarboxylic|citric|alanine/i },
+  { id: "gsh_gssg", axis: "oxidative", label: "GSH / GSSG", numRx: /^GSH$|^(?:reduced )?glutathione$/i, denRx: /^GSSG$|^oxidized glutathione$|^glutathione disulfide$/i, upKey: "sens.oxBetter", downKey: "sens.oxStress", pathRx: /glutathione/i },
+  { id: "nadph_nadp", axis: "oxidative", label: "NADPH / NADP+", numRx: /^NADPH$/i, denRx: /^NADP\+$/i, upKey: "sens.oxBetter", downKey: "sens.oxStress", pathRx: /pentose|glutathione/i },
+  { id: "sam_sah", axis: "methylation", label: "SAM / SAH", numRx: /^S-adenosyl(?:-L-)?methionine$|^SAM$/i, denRx: /^S-adenosyl(?:-L-)?homocysteine$|^SAH$/i, upKey: "sens.methUp", downKey: "sens.methDown", pathRx: /cysteine|methionine/i },
+  { id: "suc_fum", axis: "tca", label: "Succinate / Fumarate", numRx: /^succinate$/i, denRx: /^fumarate$/i, upKey: "sens.sdhBlock", downKey: "sens.sdhActive", pathRx: /tricarboxylic|citric/i },
+  { id: "cit_akg", axis: "tca", label: "Citrate / α-KG", numRx: /^citrate$/i, denRx: /^2-oxoglutarate$|^AKG$|^alpha-ketoglutarate$/i, upKey: "sens.idhBlock", downKey: "sens.idhActive", pathRx: /tricarboxylic|citric/i },
+  { id: "gln_glu", axis: "tca", label: "Glutamine / Glutamate", numRx: /^(?:L-)?glutamine$/i, denRx: /^(?:L-)?glutamate$/i, upKey: "sens.glsDown", downKey: "sens.glsUp", pathRx: /glutamate|arginine/i },
+];
+
+/**
+ * Evaluate canonical physiological sensor ratio shifts (Δlog2 = log2FC_num − log2FC_den) on measured bases.
+ * Instrument response factors cancel across conditions, so Δlog2 and fold change are valid on relative data.
+ */
+export function physiologicalSensors(model, fcByBase, qByBase = null) {
+  if (!model?.bases || !fcByBase?.size) return [];
+  const measuredBases = [...fcByBase.keys()].map((b) => ({ b, n: (model.bases[b]?.n || "").trim() }));
+  const findBase = (rx) => measuredBases.find((x) => rx.test(x.n))?.b ?? -1;
+  const findSs = (rx) => (model.subsystems || []).findIndex((s) => rx.test(s || ""));
+  const out = [];
+  for (const s of PHYSIOLOGICAL_SENSORS) {
+    const nb = findBase(s.numRx), db = findBase(s.denRx);
+    if (nb < 0 || db < 0 || nb === db) continue;
+    const numFc = fcByBase.get(nb), denFc = fcByBase.get(db);
+    if (!Number.isFinite(numFc) || !Number.isFinite(denFc)) continue;
+    const numQ = qByBase?.get(nb) ?? NaN, denQ = qByBase?.get(db) ?? NaN;
+    const dlog2 = numFc - denFc;
+    const ss = findSs(s.pathRx);
+    out.push({
+      id: s.id,
+      axis: s.axis,
+      label: s.label,
+      numBase: nb,
+      denBase: db,
+      numName: model.bases[nb].n,
+      denName: model.bases[db].n,
+      numFc,
+      denFc,
+      numQ,
+      denQ,
+      dlog2,
+      fold: 2 ** dlog2,
+      sig: (Number.isFinite(numQ) && numQ < 0.05) || (Number.isFinite(denQ) && denQ < 0.05),
+      interpKey: Math.abs(dlog2) < 0.2 ? "sens.stable" : dlog2 > 0 ? s.upKey : s.downKey,
+      ss,
+      ssName: ss >= 0 ? model.subsystems[ss] : "",
+    });
+  }
+  out.sort((a, b) => Math.abs(b.dlog2) - Math.abs(a.dlog2));
+  return out;
+}
+
+/**
+ * Thermodynamic directional coherence between measured Δ(ΔG') shifts and current FBA fluxes.
+ * Oriented along the active FBA flux direction (v[j]):
+ *   - ddg > 0: products rose relative to substrates along FBA flow -> thermodynamic back-pressure opposing
+ *     current FBA direction (if reversible or near equilibrium, signals possible flux reversal).
+ *   - ddg < 0: substrates rose relative to products along FBA flow -> stronger forward driving force
+ *     (consistent with either higher forward drive or a kinetic/enzymatic block at this step).
+ */
+export function thermoFluxCoherence(model, net, fcByBase, v, thermo = null, opts = {}) {
+  const { minFlux = 1e-6, minDdg = 1.0 } = opts;
+  if (!model?.rxns || !net?.reactions || !fcByBase?.size || !v) {
+    return { rows: [], nOpposes: 0, nSupports: 0, nReversalRisk: 0 };
+  }
+  const rows = [];
+  let nOpposes = 0, nSupports = 0, nReversalRisk = 0;
+  for (const r of net.reactions) {
+    const vj = v[r.rxn];
+    if (!Number.isFinite(vj) || Math.abs(vj) <= minFlux) continue;
+    const dir = vj > 0 ? 1 : -1;
+    const dd = deltaDeltaG(model, r.rxn, fcByBase, { direction: dir });
+    if (!dd || Math.abs(dd.ddg) < minDdg) continue;
+    const dg = thermo?.[r.id];
+    const nearEq = Array.isArray(dg) ? Math.abs(dg[0]) <= Math.max(5, dg[1] || 0) : null;
+    const opposes = dd.ddg > 0;
+    const reversalRisk = opposes && (nearEq === true || (nearEq === null && r.reversible));
+    if (opposes) { nOpposes++; if (reversalRisk) nReversalRisk++; }
+    else nSupports++;
+    rows.push({
+      rxn: r.rxn,
+      id: r.id,
+      name: r.name,
+      ss: r.ss,
+      flux: vj,
+      direction: dir,
+      ddg: dd.ddg,
+      measured: dd.measured,
+      total: dd.total,
+      partial: dd.partial,
+      reversible: r.reversible,
+      nearEq,
+      status: reversalRisk ? "reversalRisk" : opposes ? "opposes" : "supports",
+    });
+  }
+  rows.sort((a, b) => (Number(b.status === "reversalRisk") - Number(a.status === "reversalRisk"))
+    || (Number(b.status === "opposes") - Number(a.status === "opposes"))
+    || (Math.abs(b.ddg) - Math.abs(a.ddg)));
+  return { rows, nOpposes, nSupports, nReversalRisk };
+}
+
+

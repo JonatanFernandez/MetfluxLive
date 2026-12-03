@@ -1283,3 +1283,316 @@ export function evaluateCounterfactualEffect(model, baseV, pertV, baseObj, pertO
   return { baseVal, pertVal, relDelta: (pertVal - baseVal) / baseVal };
 }
 
+const UNMEASURABLE_MET_RX = /^\[protein|^apo[A-Z0-9]|\(protein\)|tRNA\(|\bprotein\b|\bpool\b|\bbiomass\b|^generic\b|^fake\b/i;
+
+/**
+ * Hypothesis generator for researchers who only have differential RNA-seq and want to design a
+ * targeted metabolomics (LC-MS/MS) validation panel.
+ *
+ * For every measurable metabolite base `b` (excluding currency/cofactors and macromolecules),
+ * compares the GPR-weighted log2FC of producing enzymes (`prodFc`) against consuming enzymes
+ * (`consFc`) along the active (or nominal) flux direction:
+ *   push = prodFc - consFc   (> 0 predicts accumulation ↑; < 0 predicts depletion ↓)
+ *
+ * Also proposes high-contrast 1-step product/substrate diagnostic ratios (which cancel biomass
+ * normalisation noise in targeted LC-MS/MS).
+ *
+ * @param model      GEM model
+ * @param index      ModelIndex (for `currency`, `metsOfBase`)
+ * @param rnaSummary output of `summarizeRnaOnModel`
+ * @param opts       { v?: Float64Array, regResult?: object, exchanges?: Map, limit?: number }
+ * @returns { metabolites: [...], ratios: [...] }
+ */
+export function predictTestableMetabolites(model, index, rnaSummary, opts = {}) {
+  if (!model || !index || !rnaSummary?.rxnInfo?.size) return { metabolites: [], ratios: [] };
+  const v = opts.v || null;
+  const regResult = opts.regResult || null;
+  const exchanges = opts.exchanges || null;
+  const limit = opts.limit || 15;
+  const cur = index.currency;
+
+  // Map exchanged base indices so we can flag metabolites measurable in spent medium too.
+  const exBases = new Set();
+  if (exchanges) {
+    for (const mi of exchanges.keys()) {
+      const m = model.mets[mi];
+      if (m && !m.removed) exBases.add(m.b);
+    }
+  } else if (model?.rxns) {
+    for (const r of model.rxns) {
+      if (!r || r.removed || r.m.length !== 1) continue;
+      const m = model.mets[r.m[0]];
+      if (m && !m.removed) exBases.add(m.b);
+    }
+  }
+
+  // Active TFs indexed by reaction so we can annotate which TF backs each metabolite prediction.
+  const activeTfsByRxn = new Map();
+  if (regResult?.tfs?.length) {
+    const sigTfs = regResult.tfs.filter((e) => e.qRna < 0.1 || Math.abs(e.zRna) >= 2).slice(0, 30);
+    for (const e of sigTfs) {
+      if (!e.metRxns) continue;
+      for (const j of e.metRxns) {
+        let arr = activeTfsByRxn.get(j);
+        if (!arr) activeTfsByRxn.set(j, (arr = []));
+        arr.push({ tf: e.tf, dir: e.metRxnDir?.get(j) ?? 0, z: e.zRna });
+      }
+    }
+  }
+
+  // Per base metabolite accumulators.
+  const acc = new Map(); // baseIdx -> { prodSum, prodW, consSum, consW, hasFlux, rxns: Map, bestMet, bestMetScore, prodDrv, consDrv }
+  const ratioCands = [];
+
+  for (const [j, info] of rnaSummary.rxnInfo) {
+    const r = model.rxns[j];
+    if (!r || r.removed || r.m.length < 2) continue;
+    const fc = info.fc;
+    if (!Number.isFinite(fc) || Math.abs(fc) < 0.25) continue;
+
+    // Skip pure transport reactions (same base on both sides, no chemical conversion).
+    const subBases = new Set(), prodBases = new Set();
+    const vj = v ? v[j] : 0;
+    const hasFlux = Math.abs(vj) > 1e-9;
+    const irrevFwd = r.ub > 1e-9 && r.lb >= -1e-9;
+    const irrevRev = r.lb < -1e-9 && r.ub <= 1e-9;
+    const dir = hasFlux ? (vj > 0 ? 1 : -1) : (irrevRev ? -1 : 1);
+    const isDirected = hasFlux || irrevFwd || irrevRev;
+
+    const subs = [], prods = [];
+    for (let q = 0; q < r.m.length; q++) {
+      const m = r.m[q], b = model.mets[m].b;
+      const c = r.c[q] * dir;
+      if (c < 0) { subBases.add(b); subs.push(m); }
+      else if (c > 0) { prodBases.add(b); prods.push(m); }
+    }
+    let allSame = subBases.size > 0 && subBases.size === prodBases.size;
+    if (allSame) for (const b of subBases) if (!prodBases.has(b)) { allSame = false; break; }
+    if (allSame) continue;
+
+    // Weight: active reactions carry highest confidence; irreversible zero-flux next; reversible zero-flux low.
+    const w = hasFlux ? (1 + Math.log10(1 + Math.abs(vj))) : isDirected ? 0.65 : 0.22;
+    const topGene = info.genes?.[0]?.gene || r.id;
+
+    const record = (m, isProd) => {
+      const b = model.mets[m].b, base = model.bases[b];
+      if (!base || cur[b] || UNMEASURABLE_MET_RX.test(base.n)) return;
+      if (subBases.has(b) && prodBases.has(b)) return; // unchanged across reaction
+      let o = acc.get(b);
+      if (!o) {
+        o = {
+          base: b, prodSum: 0, prodW: 0, consSum: 0, consW: 0,
+          hasFlux: false, rxnSet: new Set(), bestMet: m, bestMetScore: -1,
+          prodDrv: [], consDrv: [],
+        };
+        acc.set(b, o);
+      }
+      o.rxnSet.add(j);
+      if (hasFlux) o.hasFlux = true;
+      const metScore = (hasFlux ? Math.abs(vj) + 10 : 0) + (model.mets[m].c === "c" ? 1 : 0);
+      if (metScore > o.bestMetScore) { o.bestMetScore = metScore; o.bestMet = m; }
+      if (isProd) {
+        o.prodSum += w * fc; o.prodW += w;
+        o.prodDrv.push({ rxn: j, gene: topGene, fc, w, role: "prod" });
+      } else {
+        o.consSum += w * fc; o.consW += w;
+        o.consDrv.push({ rxn: j, gene: topGene, fc, w, role: "cons" });
+      }
+    };
+
+    for (const m of subs) record(m, false);
+    for (const m of prods) record(m, true);
+
+    // Collect candidate 1-step product/substrate diagnostic ratios for strong enzyme shifts.
+    if (Math.abs(fc) >= 0.6 && isDirected) {
+      const mSubs = subs.filter((m) => !cur[model.mets[m].b] && !UNMEASURABLE_MET_RX.test(model.bases[model.mets[m].b].n));
+      const mProds = prods.filter((m) => !cur[model.mets[m].b] && !UNMEASURABLE_MET_RX.test(model.bases[model.mets[m].b].n));
+      if (mSubs.length >= 1 && mSubs.length <= 2 && mProds.length >= 1 && mProds.length <= 2) {
+        const sm = mSubs[0], pm = mProds[0];
+        const sb = model.mets[sm].b, pb = model.mets[pm].b;
+        if (sb !== pb) {
+          ratioCands.push({
+            rxn: j,
+            rxnName: r.n || r.id,
+            gene: topGene,
+            fc,
+            hasFlux,
+            flux: Math.abs(vj),
+            numBase: pb,
+            denBase: sb,
+            numName: model.bases[pb].n,
+            denName: model.bases[sb].n,
+            numMet: pm,
+            denMet: sm,
+            direction: fc > 0 ? 1 : -1, // predicted change in Product/Substrate ratio
+            score: Math.abs(fc) * (hasFlux ? 1.5 + 0.25 * Math.log10(1 + Math.abs(vj)) : 0.8),
+          });
+        }
+      }
+    }
+  }
+
+  // Score and rank testable metabolites.
+  const metabolites = [];
+  for (const o of acc.values()) {
+    const prodFc = o.prodW > 0 ? o.prodSum / o.prodW : 0;
+    const consFc = o.consW > 0 ? o.consSum / o.consW : 0;
+    const push = prodFc - consFc;
+    if (Math.abs(push) < 0.45) continue;
+    const pinch = o.prodW > 0 && o.consW > 0
+      && ((prodFc >= 0.35 && consFc <= -0.35) || (prodFc <= -0.35 && consFc >= 0.35));
+    const nMeas = o.rxnSet.size;
+    const score = Math.abs(push)
+      * (1 + 0.2 * Math.min(4, nMeas - 1))
+      * (o.hasFlux ? 1.3 : 0.8)
+      * (pinch ? 1.35 : 1.0);
+
+    // Top 2 driving enzymes that push in the predicted direction.
+    const dir = push > 0 ? 1 : -1;
+    const drivers = [...o.prodDrv, ...o.consDrv]
+      .filter((d) => (d.role === "prod" ? Math.sign(d.fc) === dir : Math.sign(d.fc) === -dir))
+      .sort((a, b) => (Math.abs(b.fc) * b.w) - (Math.abs(a.fc) * a.w));
+    const seenG = new Set();
+    const topDrivers = [];
+    for (const d of drivers) {
+      if (seenG.has(d.gene)) continue;
+      seenG.add(d.gene);
+      topDrivers.push(d);
+      if (topDrivers.length >= 2) break;
+    }
+
+    // Concordant active TFs backing those driving reactions.
+    const tfCounts = new Map();
+    for (const d of topDrivers) {
+      for (const x of activeTfsByRxn.get(d.rxn) || []) {
+        if (!tfCounts.has(x.tf) || Math.abs(x.z) > Math.abs(tfCounts.get(x.tf).z)) tfCounts.set(x.tf, x);
+      }
+    }
+    const tfs = [...tfCounts.values()].sort((a, b) => Math.abs(b.z) - Math.abs(a.z)).slice(0, 2).map((x) => x.tf);
+
+    const bObj = model.bases[o.base];
+    metabolites.push({
+      base: o.base,
+      met: o.bestMet,
+      name: bObj.n,
+      formula: bObj.f || "",
+      hmdb: bObj.hmdb || "",
+      kegg: bObj.kegg || "",
+      direction: dir, // +1 accumulate, -1 deplete
+      push,
+      prodFc,
+      consFc,
+      hasProd: o.prodW > 0,
+      hasCons: o.consW > 0,
+      pinch,
+      hasFlux: o.hasFlux,
+      inMedium: exBases.has(o.base),
+      nRxns: nMeas,
+      score,
+      drivers: topDrivers,
+      tfs,
+    });
+  }
+  metabolites.sort((a, b) => b.score - a.score);
+
+  // Deduplicate diagnostic ratios by unordered base pair.
+  ratioCands.sort((a, b) => b.score - a.score);
+  const seenPairs = new Set();
+  const ratios = [];
+  for (const rc of ratioCands) {
+    const key = rc.numBase < rc.denBase ? `${rc.numBase}|${rc.denBase}` : `${rc.denBase}|${rc.numBase}`;
+    if (seenPairs.has(key)) continue;
+    seenPairs.add(key);
+    ratios.push(rc);
+    if (ratios.length >= 6) break;
+  }
+
+  return { metabolites: metabolites.slice(0, limit), ratios };
+}
+
+/**
+ * Detect conflicts where the active cell-type context switches off metabolic genes that are strongly induced
+ * in the user's differential RNA-seq table (e.g. basal HPA tissue vs. stimulated/stressed experimental state).
+ *
+ * @param model GEM model
+ * @param rnaMap Map<geneKey, { gene, log2fc, stat, q }>
+ * @param offGenesSet Set<string> (gene symbols switched off by the active cell type; case-insensitive)
+ * @param opts { fcMin = 1.0, qMax = 0.05 }
+ * @returns { genes: [{ sym, log2fc, q, rxns }], nRxns }
+ */
+export function detectContextRnaConflicts(model, rnaMap, offGenesSet, opts = {}) {
+  const { fcMin = 1.0, qMax = 0.05 } = opts;
+  if (!model?.rxns || !rnaMap?.size || !offGenesSet?.size) return { genes: [], nRxns: 0 };
+  const offLower = new Set();
+  for (const g of offGenesSet) offLower.add(String(g).toLowerCase());
+  const rxnsByGene = new Map();
+  model.rxns.forEach((r, j) => {
+    if (r.removed || !r.g) return;
+    const syms = r.g.match(/[^\s()]+/g) || [];
+    for (const tok of syms) {
+      if (/^(and|or)$/i.test(tok)) continue;
+      const k = tok.toLowerCase();
+      if (!offLower.has(k)) continue;
+      let s = rxnsByGene.get(k);
+      if (!s) rxnsByGene.set(k, (s = { sym: tok, rxns: new Set() }));
+      s.rxns.add(j);
+    }
+  });
+  const genes = [];
+  const allRxns = new Set();
+  for (const [k, info] of rnaMap) {
+    const entry = rxnsByGene.get(String(k).trim().toLowerCase());
+    if (!entry) continue;
+    const fc = typeof info === "number" ? info : info.log2fc;
+    const q = typeof info === "number" ? NaN : info.q;
+    if (!Number.isFinite(fc) || fc < fcMin) continue;
+    if (Number.isFinite(q) && q > qMax) continue;
+    for (const j of entry.rxns) allRxns.add(j);
+    genes.push({ sym: entry.sym, log2fc: fc, q, rxns: [...entry.rxns] });
+  }
+  genes.sort((a, b) => b.log2fc - a.log2fc);
+  return { genes, nRxns: allRxns.size };
+}
+
+/**
+ * Cross-check RNA-seq-predicted testable metabolites against observed intracellular metabolomics fold changes.
+ * Classifies each candidate as:
+ *   - "confirmed": observed log2FC moves in the predicted direction (|obsFc| >= obsMin)
+ *   - "contradicted": observed log2FC moves in the opposite direction (|obsFc| >= obsMin)
+ *   - "buffered": measured in metabolomics, but stayed flat (|obsFc| < obsMin) despite transcriptional push
+ *   - "unmeasured": absent from the uploaded metabolomics panel (actionable target for a follow-up assay)
+ */
+export function compareRnaMetabolitePredictions(pred, fcByBase, qByBase = null, opts = {}) {
+  const { obsMin = 0.25 } = opts;
+  const list = pred?.metabolites || [];
+  if (!list.length || !fcByBase?.size) {
+    return { rows: [], nConfirmed: 0, nContradicted: 0, nBuffered: 0, nUnmeasured: list.length, nMeasured: 0, concordancePct: null };
+  }
+  let nConfirmed = 0, nContradicted = 0, nBuffered = 0, nUnmeasured = 0;
+  const rows = list.map((m) => {
+    const obsFc = fcByBase.has(m.base) ? fcByBase.get(m.base) : NaN;
+    const obsQ = qByBase?.has(m.base) ? qByBase.get(m.base) : NaN;
+    let status = "unmeasured";
+    if (Number.isFinite(obsFc)) {
+      if (Math.abs(obsFc) < obsMin) { status = "buffered"; nBuffered++; }
+      else if (Math.sign(obsFc) === m.direction) { status = "confirmed"; nConfirmed++; }
+      else { status = "contradicted"; nContradicted++; }
+    } else {
+      nUnmeasured++;
+    }
+    return { ...m, obsFc, obsQ, status };
+  });
+  const decided = nConfirmed + nContradicted;
+  return {
+    rows,
+    nConfirmed,
+    nContradicted,
+    nBuffered,
+    nUnmeasured,
+    nMeasured: nConfirmed + nContradicted + nBuffered,
+    concordancePct: decided > 0 ? (100 * nConfirmed) / decided : null,
+  };
+}
+
+
+

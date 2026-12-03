@@ -3,14 +3,16 @@ import { Simulator } from "./sim.js";
 import { MEDIA, presetMedium, exportMedium, importMedium, uptakeCapacity, kineticsFor } from "./core/medium.js";
 import { MEASURED_SETS, DEFAULT_TOL, measuredPreset, measuredNgam, measuredSetsFor } from "./core/measured.js";
 import { parseExoTable, groupForRates, ratesFromReplicates, growthRate, toGdw, CELL_MASS_PG } from "./core/exodata.js";
+import { SEAHORSE_EXAMPLE, convertSeahorse } from "./core/seahorse.js";
 import { fitBounds, exchangeBalance } from "./core/fitexchange.js";
 import { buildMetIndex, resolveMetabolite, suggestMetabolites } from "./core/metnames.js";
 import { DEMOS, demoById, runDemo } from "./ui/demos.js";
 import { parseWideTable, splitByPattern, contrast, normaliseByMedian, metaboliteNetwork, observability,
-  bottlenecks, pathwayShifts, ratioChanges, permutationNull, deltaDeltaG } from "./core/metcontrast.js";
+  bottlenecks, pathwayShifts, ratioChanges, permutationNull, deltaDeltaG, physiologicalSensors, thermoFluxCoherence } from "./core/metcontrast.js";
 import { parseRnaDiffTable, inferRegulatorsMultiOmic, jointFluxTest, regulonRoutes, buildRegulonIndex, regulatorsOfReaction, regulonReactions, regulatorsOfGene, summarizeRnaOnModel, computeMultiOmicDiscrepancies,
   PROCESS_KEYS, rankRegulatorsByProcess, tfProcessProfile, metaboliteRegulators, pathwayRegulators, activeTfsForReaction,
-  buildTfCounterfactualPerturbation, evaluateCounterfactualEffect } from "./core/reginfer.js";
+  buildTfCounterfactualPerturbation, evaluateCounterfactualEffect, predictTestableMetabolites,
+  detectContextRnaConflicts, compareRnaMetabolitePredictions } from "./core/reginfer.js";
 import { gprActivity } from "./core/gpr.js";
 import { loadContexts, offGenes, blockedReactions, offGenesOf, ContextIndex, taskName, geneOffCounts } from "./core/contexts.js";
 import { ModelIndex, fmtFlux, fmtTime, escapeHtml as esc } from "./modelindex.js";
@@ -47,11 +49,11 @@ const SESSION_FORMAT = "metfluxlive-session";
 const $ = (id) => document.getElementById(id);
 const S = {
   slug: null, model: null, structures: null, layout: null, index: null, search: null, sim: null,
-  context: { id: null, mode: "complex" }, ctxData: null, ctxBlock: null, ctxIndex: null, // cell-type context (genes off)
+  context: { id: null, mode: "complex" }, ctxData: null, ctxBlock: null, ctxIndex: null, ctxRescuedRna: new Set(), // cell-type context (genes off)
   supplies: [], perturb: [], events: [], measured: { set: "nci60", tol: DEFAULT_TOL, items: [], ngam: 0, edited: false }, cfg: { objective: 0, maximize: true, parsimonious: true },
   mode: "steady", result: null, frameIdx: 0, stale: false,
   auto: { steady: true, dynamic: false }, // re-run automatically after a change, per mode
-  grouping: "cascade", filter: "all", cmpView: "b", quantity: "carbon", // what the lines between groups carry
+  grouping: "cell", filter: "all", cmpView: "b", quantity: "carbon", // what the lines between groups carry
   view: { kind: "global", ss: -1 }, sel: null, runSeq: 0, playing: null,
   scenes: {}, subScenes: new Map(), cell: undefined, statusFn: null,
   base: null, edits: [], edited: null, editMode: false, // model editor: published model + edit operations
@@ -85,8 +87,8 @@ async function boot() {
   window.addEventListener("resize", () => { clearTimeout(fitTimer); fitTimer = setTimeout(fitHeader, 120); });
   $("docsBtn").href = "docs.html?lang=" + docsLang();
   document.querySelectorAll("a[data-docs]").forEach((a) => { a.href = `docs.html?lang=${docsLang()}#${docsLang()}-${a.dataset.docs}`; });
-  // "metflux.view" replaces "metflux.grouping" (2026-11-14), so that the new default (cascade) is seen once
-  try { const g = localStorage.getItem("metflux.view"); if (g === "cell" || g === "pathway" || g === "cascade") S.grouping = g; } catch { /* storage unavailable */ }
+  // "metflux.view2" replaces "metflux.view" (v1.3), so first-time & updated visitors see the redesigned cell view by default
+  try { const g = localStorage.getItem("metflux.view2"); if (g === "cell" || g === "pathway" || g === "cascade") S.grouping = g; } catch { /* storage unavailable */ }
   try { const a = JSON.parse(localStorage.getItem("metflux.auto") || "null"); if (a) S.auto = { steady: a.steady !== false, dynamic: !!a.dynamic }; } catch { /* storage unavailable */ }
   setTheme(document.documentElement.dataset.theme === "light" ? "light" : "dark", false);
   try { const q = localStorage.getItem("metflux.quantity"); if (QUANTITIES.includes(q)) S.quantity = q; } catch { /* storage unavailable */ }
@@ -1530,6 +1532,8 @@ async function mtbRun() {
   const shifts = pathwayShifts(MTB.net, rows, { panelMedian: c.panelMedian });
   const byName = new Map(rows.map((r) => [S.model.bases[r.bases[0]].n, r.log2fc]));
   const ratios = ratioChanges(RATIO_PAIRS.map(([a, b, k]) => [a, b, t(k)]), byName);
+  const sensors = physiologicalSensors(S.model, fcByBase, qByBase);
+  const thermoCoh = thermoFluxCoherence(S.model, MTB.net, fcByBase, curFlux, thermo);
 
   // can noise do as well? Shuffling the sample labels keeps the correlation between metabolites.
   out.hidden = false;
@@ -1546,7 +1550,7 @@ async function mtbRun() {
     : null;
 
   MTB.result = {
-    c, rawMedian: raw.panelMedian, rows, steps, shifts, ratios, obs, perm, needed, norm, split,
+    c, rawMedian: raw.panelMedian, rows, steps, shifts, ratios, sensors, thermoCoh, obs, perm, needed, norm, split,
     fcByBase, qByBase,
     obsRxns: new Set(obs.bothSides.map((r) => r.rxn)),
     topSteps: new Set(steps.slice(0, 8).map((s) => s.rxn)),
@@ -1563,14 +1567,81 @@ async function mtbRun() {
   renderDetails();
 }
 
+function mtbDesignTracerForRxn(rxnIdx, extraBases = []) {
+  const b = MTB.result?.stepByRxn?.get(rxnIdx);
+  const r = S.model?.rxns?.[rxnIdx];
+  if (!r) return;
+  const bases = [
+    ...extraBases,
+    ...(b ? [...b.measured.sub, ...b.measured.prod] : r.m.map((m) => S.model.mets[m].b).filter((x) => !S.index.currency[x])),
+    ...(MTB.result?.rows || []).slice(0, 6).map((x) => x.bases[0]),
+  ].filter((x) => x !== undefined && x >= 0);
+  if ($("mtbDialog")?.open) $("mtbDialog").close();
+  const hasScen = S.scenarios.some((x) => x.ctx.slug === S.slug && x.opsKey === opsKey()) && !!S.compare;
+  design.openFor({ mode: hasScen ? "A" : "B", rxn: rxnIdx, bases: bases.slice(0, 12), autoRun: true });
+}
+
+function mtbDesignTracerForMet(metIdx) {
+  const { model, index } = S, f = frame();
+  const b = model.mets[metIdx].b;
+  // Pick the best reaction touching this metabolite (prefer bottleneck step, then highest active flux non-transport reaction)
+  const candStep = (MTB.result?.steps || []).find((s) => s.measured.sub.includes(b) || s.measured.prod.includes(b));
+  let rxnIdx = candStep ? candStep.rxn : -1;
+  if (rxnIdx < 0) {
+    let bestV = -1;
+    for (const m of index.metsOfBase[b]) {
+      for (let p = index.rxnStart[m]; p < index.rxnStart[m + 1]; p++) {
+        const j = index.rxnList[p], r = model.rxns[j];
+        if (!r || r.removed || r.m.length < 2) continue;
+        const ss = model.subsystems[r.ss] || "";
+        if (/transport|exchange|biomass/i.test(ss)) continue;
+        const av = Math.abs(f?.v?.[j] || 0);
+        if (av > bestV) { bestV = av; rxnIdx = j; }
+      }
+    }
+  }
+  if (rxnIdx < 0) return;
+  mtbDesignTracerForRxn(rxnIdx, [b]);
+}
+
 function mtbRender() {
-  const { c, rawMedian, rows, steps, shifts, ratios, obs, perm, needed, norm, split, fcByBase } = MTB.result;
+  const { c, rawMedian, rows, steps, shifts, ratios, sensors = [], thermoCoh, obs, perm, needed, norm, split, fcByBase } = MTB.result;
   const name = (b) => S.model.bases[b].n;
   const fmtq = (q) => (q < 1e-4 ? q.toExponential(0) : q.toFixed(3));
   const top = [...rows].sort((a, b) => Math.abs(b.log2fc) - Math.abs(a.log2fc)).slice(0, 18);
   const factors = norm.factors.length
     ? `${Math.min(...norm.factors.map((f) => f.factor)).toFixed(2)}–${Math.max(...norm.factors.map((f) => f.factor)).toFixed(2)}` : "";
   const sig = c.rows.filter((x) => x.q < 0.05).length;
+
+  const sensorsHtml = sensors.length
+    ? `<details class="scr-group" open><summary>${t("mtb.sensorsTitle")} (${sensors.length})</summary>`
+      + `<table class="mo-tbl"><thead><tr><th>${t("mtb.thSensor")}</th><th class="num">&Delta;log2</th><th class="num">${t("mtb.thFold")}</th><th>${t("mtb.thInterp")}</th></tr></thead><tbody>`
+      + sensors.map((s) => {
+          const cls = Math.abs(s.dlog2) < 0.2 ? "flat" : (s.interpKey === "sens.energyDown" || s.interpKey === "sens.oxStress" || s.interpKey === "sens.methDown" || s.interpKey === "sens.sdhBlock" || s.interpKey === "sens.idhBlock") ? "bad" : "ok";
+          const ssBtn = s.ss >= 0 ? `<br><span class="linkish" data-mtbss="${s.ss}" style="font-size:10px">${esc(s.ssName)}</span>` : "";
+          return `<tr><td><b>${esc(s.label)}</b><br><span class="meta" style="font-size:10px">${esc(t("sens.axis." + s.axis))}</span></td>`
+            + `<td class="num">${s.dlog2 > 0 ? "+" : ""}${s.dlog2.toFixed(2)}${s.sig ? "*" : ""}</td>`
+            + `<td class="num">×${s.fold.toFixed(2)}</td>`
+            + `<td><span class="mo-tag ${cls}">${esc(t(s.interpKey))}</span>${ssBtn}</td></tr>`;
+        }).join("")
+      + `</tbody></table><p class="hint">${t("mtb.ratioNote")}</p></details>`
+    : (ratios.length ? `<details class="scr-group" open><summary>${t("mtb.ratios")}</summary><div class="scr-list">`
+        + ratios.map((x) => `<div class="mtb-row"><span title="${esc(x.what)}">${esc(x.a)}/${esc(x.b)}</span>`
+          + `<span class="val">${x.dlog2 > 0 ? "+" : ""}${x.dlog2.toFixed(2)}</span><span class="q">×${x.fold.toFixed(2)}</span></div>`).join("")
+        + `</div><p class="hint">${t("mtb.ratioNote")}</p></details>` : "");
+
+  const thermoHtml = thermoCoh?.rows?.length
+    ? `<details class="scr-group"${thermoCoh.nOpposes > 0 ? " open" : ""}><summary>${t("mtb.thermoTitle")} (${thermoCoh.nOpposes} ${t("mtb.thermoOppShort")} / ${thermoCoh.rows.length})</summary>`
+      + `<p class="hint" style="margin:3px 0 5px">${t("mtb.thermoHint")}</p>`
+      + `<table class="mo-tbl"><thead><tr><th>${t("mtb.thRxn")}</th><th class="num">FBA</th><th class="num">&Delta;(&Delta;G&prime;)</th><th>${t("mtb.thStatus")}</th></tr></thead><tbody>`
+      + thermoCoh.rows.slice(0, 10).map((r) => {
+          const cls = r.status === "reversalRisk" ? "bad" : r.status === "opposes" ? "warn" : "ok";
+          return `<tr><td><span class="linkish" data-mtbrxn="${r.rxn}" title="${esc(r.ss)}">${esc(r.name.slice(0, 34))}</span></td>`
+            + `<td class="num">${fmtFlux(r.flux)}</td>`
+            + `<td class="num">${r.ddg > 0 ? "+" : ""}${r.ddg.toFixed(1)}${r.partial ? "*" : ""}</td>`
+            + `<td><span class="mo-tag ${cls}">${esc(t("mtb.thermo." + r.status))}</span></td></tr>`;
+        }).join("")
+      + `</tbody></table></details>` : "";
 
   $("mtbOut").innerHTML =
     `<div class="note">${t("mtb.summary", { a: split.nA, b: split.nB, n: rows.length, total: c.rows.length, sig })}</div>`
@@ -1582,10 +1653,7 @@ function mtbRender() {
       + top.map((r) => `<div class="mtb-row"><span class="linkish" data-mtbmet="${r.bases[0]}" title="${esc(name(r.bases[0]))}">${esc(r.label)}</span>`
           + `<span class="val">${r.log2fc > 0 ? "+" : ""}${r.log2fc.toFixed(2)}</span><span class="q">q ${fmtq(r.q)}</span></div>`).join("")
       + `</div></details>`
-    + (ratios.length ? `<details class="scr-group" open><summary>${t("mtb.ratios")}</summary><div class="scr-list">`
-        + ratios.map((x) => `<div class="mtb-row"><span title="${esc(x.what)}">${esc(x.a)}/${esc(x.b)}</span>`
-          + `<span class="val">${x.dlog2 > 0 ? "+" : ""}${x.dlog2.toFixed(2)}</span><span class="q">×${x.fold.toFixed(2)}</span></div>`).join("")
-        + `</div><p class="hint">${t("mtb.ratioNote")}</p></details>` : "")
+    + sensorsHtml
     + (steps.length ? `<details class="scr-group" open><summary>${t("mtb.steps")} (${steps.length})</summary><div class="scr-list">`
         + steps.slice(0, 8).map((b) => {
             const ddg = deltaDeltaG(S.model, b.rxn, fcByBase, { direction: b.direction });
@@ -1601,11 +1669,12 @@ function mtbRender() {
                   prod: esc(b.measured.prod.map(name).join(", ")), down: b.prodDown.toFixed(2) })}${ddgTxt}`
               + (b.couldBeReversal ? ` · <span class="warn">${t("mtb.couldReverse")}</span>` : "")
               + (b.carriesFlux === false ? ` · <span class="warn">${t("mtb.noFlux")}</span>` : "") + `</span>`
-              + `<div class="mtb-step-acts"><button type="button" class="link" data-mtbopen="${b.rxn}">${t("mtb.openPath")}</button><button type="button" class="link" data-mtbtest="${b.rxn}">${t("mtb.testBlock")}</button></div></div>`;
+              + `<div class="mtb-step-acts"><button type="button" class="link" data-mtbopen="${b.rxn}">${t("mtb.openPath")}</button><button type="button" class="link" data-mtbtest="${b.rxn}">${t("mtb.testBlock")}</button><button type="button" class="link" data-mtbtrace="${b.rxn}">${t("mtb.designTracer")}</button></div></div>`;
           }).join("")
         + `</div>` + (perm ? `<p class="hint${perm.p > 0.05 ? " warn" : ""}">${t("mtb.perm", { p: perm.p.toFixed(3), better: perm.better, rounds: perm.rounds })}</p>` : "")
         + (REG_MODELS.has(S.slug) ? `<p class="hint"><button type="button" class="link" id="mtbCrossRna">${t("mtb.crossRna")}</button></p>` : "")
         + `</details>` : `<p class="hint">${t("mtb.noSteps")}</p>`)
+    + thermoHtml
     + (shifts.length ? `<details class="scr-group"><summary>${t("mtb.classes")}</summary><div class="scr-list">`
         + shifts.slice(0, 6).map((p) => `<div class="mtb-row"><span title="${esc(p.ss)}">${esc(p.ss)}</span>`
           + `<span class="val">${p.median > 0 ? "+" : ""}${p.median.toFixed(2)}</span><span class="q">q ${fmtq(p.q)}</span></div>`).join("")
@@ -1618,6 +1687,15 @@ function mtbRender() {
   });
   $("mtbOut").querySelectorAll("[data-mtbrxn]").forEach((el) => {
     el.onclick = () => { resetTrail(); S.sel = { type: "rxn", rxn: +el.dataset.mtbrxn }; renderDetails(); $("mtbDialog").close(); };
+  });
+  $("mtbOut").querySelectorAll("[data-mtbss]").forEach((el) => {
+    el.onclick = () => {
+      const ss = +el.dataset.mtbss;
+      $("mtbDialog").close();
+      resetTrail();
+      openSubsystem(ss, true);
+      applyFrame(); renderDetails();
+    };
   });
   $("mtbOut").querySelectorAll("[data-mtbopen]").forEach((el) => {
     el.onclick = () => {
@@ -1637,6 +1715,9 @@ function mtbRender() {
   });
   $("mtbOut").querySelectorAll("[data-mtbtest]").forEach((el) => {
     el.onclick = () => mtbTestBlock(+el.dataset.mtbtest);
+  });
+  $("mtbOut").querySelectorAll("[data-mtbtrace]").forEach((el) => {
+    el.onclick = () => mtbDesignTracerForRxn(+el.dataset.mtbtrace);
   });
   const cross = $("mtbCrossRna");
   if (cross) cross.onclick = () => { $("mtbDialog").close(); openRegDialog(); };
@@ -1727,6 +1808,8 @@ function regClear(redraw = true) {
   REG.rnaMap = null; REG.result = null; REG.rnaSummary = null; REG.overlay = false;
   REG.markedTf = null; REG.markedRxns = null; REG.markedDir = null; REG.joint = null; REG.routes = null; REG.routeIdx = 0;
   REG.sortProc = "ulm"; REG.sortMet = -1; REG.fbaImpact = null; REG.fbaBusy = null;
+  REG.conflicts = null; REG.likelyDegList = false; REG.scorecard = null;
+  if (S.ctxRescuedRna?.size) { S.ctxRescuedRna = new Set(); computeContextBlock(); renderContext(); }
   map.markDir = null;
   if ($("regBar")) $("regBar").hidden = true;
   if ($("regShowMap")) $("regShowMap").checked = false;
@@ -1771,7 +1854,12 @@ async function regRun() {
   if (!data) { status.innerHTML = `<span class="err">${t("reg.noModel")}</span>`; return; }
   status.textContent = "";
   const ctx = currentContext();
-  const offSet = ctx && S.base?.model?.genes ? new Set([...offGenes(ctx, S.base.model.genes)].map((g) => g.toLowerCase())) : null;
+  const rawOff = ctx && S.base?.model?.genes ? offGenes(ctx, S.base.model.genes) : new Set();
+  const effOff = effectiveOffGenes(ctx);
+  const offSet = effOff.size ? new Set([...effOff].map((g) => g.toLowerCase())) : null;
+  REG.conflicts = rawOff.size ? detectContextRnaConflicts(S.model, parsed.map, rawOff) : { genes: [], nRxns: 0 };
+  const nChanged = [...parsed.map.values()].filter((v) => Math.abs(v.log2fc) >= 0.5).length;
+  REG.likelyDegList = parsed.map.size < 1500 && (parsed.map.size < 400 || (nChanged / Math.max(1, parsed.map.size)) > 0.6);
   const hasMtb = !!MTB.result;
   if (hasMtb) MTB.net ??= metaboliteNetwork(S.model, S.layout);
   // the flux axis, if the user chose a method for it
@@ -2040,6 +2128,39 @@ async function regFbaImpactRun() {
   }
 }
 
+function ctxConflictHtml() {
+  const ctx = currentContext(), cf = REG.conflicts;
+  if (!ctx || !cf?.genes?.length) return "";
+  const rescued = cf.genes.filter((g) => S.ctxRescuedRna?.has(g.sym.toLowerCase())).length;
+  const topTxt = cf.genes.slice(0, 5).map((g) => `<b>${esc(g.sym)}</b> (${g.log2fc > 0 ? "+" : ""}${g.log2fc.toFixed(1)})`).join(", ")
+    + (cf.genes.length > 5 ? ` +${cf.genes.length - 5}` : "");
+  const acts = [];
+  if (S.context.mode !== "penalty") acts.push(`<button type="button" class="link" data-rnaact="ctxPenalty">${esc(t("reg.ctxPenalty"))}</button>`);
+  if (rescued < cf.genes.length) acts.push(`<button type="button" class="link" data-rnaact="ctxRescue">${esc(t("reg.ctxRescue"))}</button>`);
+  else acts.push(`<button type="button" class="link" data-rnaact="ctxUnrescue">${esc(t("reg.ctxUnrescue"))}</button>`);
+  const body = rescued >= cf.genes.length
+    ? t("reg.ctxRescuedMsg", { n: cf.genes.length, ctx: esc(ctx.name), list: topTxt })
+    : t("reg.ctxConflictMsg", { n: cf.genes.length, r: cf.nRxns, ctx: esc(ctx.name), list: topTxt });
+  return `<div class="ctx-conflict">${body}<div class="ctx-c-acts">${acts.join("")}</div></div>`;
+}
+
+function handleRnaCtxAction(act) {
+  const ctx = currentContext(), cf = REG.conflicts;
+  if (!ctx) return;
+  if (act === "ctxPenalty") {
+    setContext(ctx.id, "penalty", true);
+    if (REG.rnaMap) regRun();
+  } else if (act === "ctxRescue" && cf?.genes?.length) {
+    S.ctxRescuedRna = new Set(cf.genes.map((g) => g.sym.toLowerCase()));
+    computeContextBlock(); renderContext(); changed();
+    if (REG.rnaMap) regRun();
+  } else if (act === "ctxUnrescue") {
+    S.ctxRescuedRna = new Set();
+    computeContextBlock(); renderContext(); changed();
+    if (REG.rnaMap) regRun();
+  }
+}
+
 function regRender() {
   const res = REG.result;
   if (!res) return;
@@ -2141,14 +2262,22 @@ function regRender() {
         }).join("") + `</div></details>`
     : "";
 
+  const degWarnHtml = REG.likelyDegList
+    ? `<div class="note warnbox">${t("reg.degWarn", { n: res.nRnaGenes })} <a class="link" href="docs.html?lang=${docsLang()}#${docsLang()}-regulators" target="_blank">${esc(t("reg.univLink"))}</a></div>`
+    : "";
+
   $("regOut").innerHTML =
     `<div class="note">${t("reg.summary", { g: res.nRnaGenes, n: res.tfs.length, sig })} `
     + `${res.hasMet ? t("reg.linkedMet", { rxns: res.nObservableRxns }) : t("reg.rnaOnlyNote")}</div>`
+    + degWarnHtml
+    + ctxConflictHtml()
     + procBarHtml
     + (tfHtml
       ? `<details class="scr-group" open><summary>${listHeading}</summary><div class="scr-list">${tfHtml}</div></details>`
       : `<p class="hint">${t(procEmpty ? "reg.procNone" : "reg.noTfs")}</p>`)
     + mechHtml;
+
+  $("regOut").querySelectorAll("[data-rnaact]").forEach((b) => { b.onclick = () => handleRnaCtxAction(b.dataset.rnaact); });
 
   const pSel = $("regProcSel");
   if (pSel) pSel.onchange = () => { REG.sortProc = pSel.value; regRender(); };
@@ -2269,13 +2398,133 @@ function renderFluxMethods() {
 
 const EXO = { groups: null, rates: null, unit: null, index: null, baseToMet: null, baseById: null, manual: null, fit: null, growth: null };
 
-function openExoDialog() {
+function setExoTab(tab = "table") {
+  const isSh = tab === "seahorse";
+  if ($("exoTablePane")) $("exoTablePane").hidden = isSh;
+  if ($("exoSeahorsePane")) $("exoSeahorsePane").hidden = !isSh;
+  if ($("exoTabTable")) $("exoTabTable").classList.toggle("on", !isSh);
+  if ($("exoTabSeahorse")) $("exoTabSeahorse").classList.toggle("on", isSh);
+}
+
+function openExoDialog(tab = "table") {
   EXO.groups = null; EXO.rates = null; EXO.index = null; EXO.baseToMet = null; EXO.baseById = null; EXO.manual = null; EXO.fit = null; EXO.growth = null;
   $("exoFile").value = ""; $("exoText").value = "";
   $("exoOut").hidden = true; $("exoStatus").textContent = ""; $("exoFit").textContent = "";
   $("exoGdw").value = CELL_MASS_PG;
   $("exoCond").textContent = "";
+  setExoTab(tab);
+  shSyncFields();
   $("exoDialog").showModal();
+}
+
+let SH_LAST = null;
+
+function shFindExchangeMet(kind) {
+  if (!S.sim?.exchanges || !S.model) return undefined;
+  const rx = kind === "O2" ? /^(o2|oxygen)$/i : /^(l-lactate|lactate|\(s\)-lactate)$/i;
+  for (const mi of S.sim.exchanges.keys()) {
+    const nm = S.model.bases[S.model.mets[mi].b]?.n || "";
+    if (rx.test(nm)) return mi;
+  }
+  return undefined;
+}
+
+function shSyncFields() {
+  const u = $("shNormUnit")?.value || "cells";
+  if ($("shNormValWrap")) $("shNormValWrap").hidden = u === "per10k";
+  if ($("shCellMassWrap")) $("shCellMassWrap").hidden = u === "ugProtein";
+  const am = $("shAcidMode")?.value || "ecar";
+  if ($("shBf")) $("shBf").disabled = am !== "ecar";
+  if ($("shCcf")) $("shCcf").disabled = am === "glycoper";
+}
+
+function shLoadExample() {
+  const ex = SEAHORSE_EXAMPLE;
+  $("shPlatform").value = ex.platform;
+  $("shNormUnit").value = ex.normUnit;
+  $("shNormVal").value = ex.normVal;
+  $("shCellMass").value = ex.cellMassPg;
+  $("shBasal").value = ex.basalOcr;
+  $("shOligo").value = ex.oligoOcr;
+  $("shFccp").value = ex.fccpOcr;
+  $("shRotAa").value = ex.rotAaOcr;
+  $("shAcidMode").value = ex.acidMode;
+  $("shAcidVal").value = ex.acidVal;
+  $("shBf").value = ex.bf;
+  $("shCcf").value = ex.ccf;
+  shSyncFields();
+  shCalc();
+}
+
+function shCalc() {
+  const res = convertSeahorse({
+    platform: $("shPlatform").value,
+    normUnit: $("shNormUnit").value,
+    normVal: $("shNormVal").value,
+    cellMassPg: $("shCellMass").value,
+    basalOcr: $("shBasal").value,
+    oligoOcr: $("shOligo").value,
+    fccpOcr: $("shFccp").value,
+    rotAaOcr: $("shRotAa").value,
+    acidMode: $("shAcidMode").value,
+    acidVal: $("shAcidVal").value,
+    bf: $("shBf").value,
+    ccf: $("shCcf").value,
+  });
+  SH_LAST = res;
+  const st = $("shStatus"), out = $("shOut");
+  if (!res.ok) {
+    st.textContent = res.errors.map((k) => t(k)).join(" · ");
+    out.hidden = true;
+    return;
+  }
+  st.textContent = res.warnings.map((k) => t(k)).join(" ");
+  const m = res.metrics;
+  const rowsHtml = res.rates.map((r) => {
+    const met = shFindExchangeMet(r.key);
+    const label = met !== undefined ? S.model.bases[S.model.mets[met].b].n : r.name;
+    return `<div class="exo-row${met === undefined ? " unmapped" : ""}">`
+      + `<span><b>${esc(label)}</b> <small class="meta">(${r.pmolMin.toFixed(1)} pmol/min)</small></span>`
+      + `<span class="val">${fmtFlux(r.rate)} mmol/gDW/h</span>`
+      + `<span class="val meta">${r.rate > 0 ? t("sh.uptake") : t("sh.secretion")}</span><span></span></div>`;
+  }).join("");
+  const cards = [];
+  if (Number.isFinite(m.couplingPct)) cards.push(`<div class="card"><div class="lbl">${esc(t("sh.coupling"))}</div><div class="big">${m.couplingPct.toFixed(0)}<small>%</small></div></div>`);
+  if (Number.isFinite(m.protonLeakPct)) cards.push(`<div class="card"><div class="lbl">${esc(t("sh.leak"))}</div><div class="big">${m.protonLeakPct.toFixed(0)}<small>%</small></div></div>`);
+  if (Number.isFinite(m.sparePct)) cards.push(`<div class="card"><div class="lbl">${esc(t("sh.spare"))}</div><div class="big">+${m.sparePct.toFixed(0)}<small>%</small></div></div>`);
+  if (Number.isFinite(m.glycAtpSharePct)) cards.push(`<div class="card"><div class="lbl">${esc(t("sh.glycAtp"))}</div><div class="big">${m.glycAtpSharePct.toFixed(0)}<small>%</small></div></div>`);
+  $("shSummary").innerHTML = rowsHtml + (cards.length ? `<div class="cards" style="margin-top:8px">${cards.join("")}</div>` : "");
+  const mappedCount = res.rates.filter((r) => shFindExchangeMet(r.key) !== undefined).length;
+  $("shApply").disabled = $("shMerge").disabled = !mappedCount;
+  out.hidden = false;
+}
+
+function shApply(merge = false) {
+  if (!SH_LAST?.ok || !SH_LAST.rates.length) return;
+  const newItems = SH_LAST.rates
+    .map((r) => ({ met: shFindExchangeMet(r.key), rate: +r.rate.toPrecision(4) }))
+    .filter((x) => x.met !== undefined);
+  if (!newItems.length) return;
+  let items;
+  if (merge && S.measured.items?.length) {
+    const byMet = new Map(S.measured.items.map((x) => [x.met, x]));
+    for (const it of newItems) byMet.set(it.met, it);
+    items = [...byMet.values()];
+  } else {
+    items = newItems;
+  }
+  S.measured = {
+    set: "user",
+    tol: S.measured.tol ?? DEFAULT_TOL,
+    ngam: S.measured.ngam,
+    trace: S.measured.trace,
+    items,
+    edited: merge,
+    userName: merge && S.measured.userName ? `${S.measured.userName} + Seahorse XF` : "Seahorse XF",
+  };
+  renderMeasured(); renderSupplies(); renderObjective(); renderSecondary(); renderContext();
+  $("exoDialog").close();
+  changed();
 }
 
 /**
@@ -3180,13 +3429,23 @@ function storedContext(slug) {
 }
 
 /** Reactions with no detected enzyme in the current context, on the current (possibly edited) model. */
+function effectiveOffGenes(ctx) {
+  if (!ctx || !S.base?.model?.genes) return new Set();
+  const off = new Set(offGenes(ctx, S.base.model.genes));
+  if (S.ctxRescuedRna?.size) {
+    for (const g of off) if (S.ctxRescuedRna.has(g.toLowerCase())) off.delete(g);
+  }
+  return off;
+}
+
 function computeContextBlock() {
   const ctx = currentContext();
-  S.ctxBlock = ctx && S.model ? blockedReactions(S.model, offGenes(ctx, S.base.model.genes), { complexes: S.context.mode === "complex" }) : null;
+  S.ctxBlock = ctx && S.model ? blockedReactions(S.model, effectiveOffGenes(ctx), { complexes: S.context.mode === "complex" }) : null;
   S.ctxBlockSet = null;
 }
 
 function setContext(id, mode = "complex", rerun = true) {
+  if (id !== S.context.id) S.ctxRescuedRna = new Set();
   S.context = { id: id && S.ctxData?.byId.has(id) ? id : null, mode: (["block", "complex", "penalty"].includes(mode) ? mode : "complex") };
   try { localStorage.setItem("metflux.context." + S.slug, JSON.stringify(S.context)); } catch { /* ignore */ }
   computeContextBlock();
@@ -4883,7 +5142,8 @@ function regulonSummaryHtml(f) {
 function rnaOverviewHtml(f) {
   const rs = REG.rnaSummary, { model } = S;
   if (!rs || !rs.nMeasuredRxns) return "";
-  let h = `<h4>${t("rna.ovTitle")}${small(t("rna.ovMeta", { n: rs.nMeasuredRxns, p: rs.pathways.length }))}</h4>`;
+  let h = `<h4>${t("rna.ovTitle")}${small(t("rna.ovMeta", { n: rs.nMeasuredRxns, p: rs.pathways.length }))}</h4>`
+    + ctxConflictHtml();
 
   // 1. Transcriptionally shifted pathways
   if (rs.pathways.length) {
@@ -4947,7 +5207,137 @@ function rnaOverviewHtml(f) {
     }
     h += `</details>`;
   }
+
+  // 4. Testable metabolites & product/substrate ratios — or RNA-seq vs. Metabolomics Scorecard when LC-MS is also loaded
+  const pred = predictTestableMetabolites(model, S.index, rs, { v: f?.v, regResult: REG.result, exchanges: S.sim?.exchanges, limit: 16 });
+  REG.lastTestable = pred;
+  const sc = MTB.result ? compareRnaMetabolitePredictions(pred, MTB.result.fcByBase, MTB.result.qByBase) : null;
+  REG.scorecard = sc;
+  if (sc && sc.rows.length) {
+    const pctTxt = sc.concordancePct !== null ? ` · ${Math.round(sc.concordancePct)}% ${t("rna.scConc")}` : "";
+    h += `<details class="rna-sec" open><summary>${t("rna.scTitle")} (${sc.nMeasured}/${sc.rows.length}${pctTxt})</summary>`
+      + `<p class="hint" style="margin:3px 0 5px">${t("rna.scHint")}</p>`
+      + `<div class="scorecard-bar">`
+        + `<span class="sc-pill ok">✓ ${sc.nConfirmed} ${esc(t("rna.sc.confirmed"))}</span>`
+        + `<span class="sc-pill bad">✕ ${sc.nContradicted} ${esc(t("rna.sc.contradicted"))}</span>`
+        + `<span class="sc-pill flat">≈ ${sc.nBuffered} ${esc(t("rna.sc.buffered"))}</span>`
+        + `<span class="sc-pill unm">? ${sc.nUnmeasured} ${esc(t("rna.sc.unmeasured"))}</span>`
+      + `</div>`
+      + `<table class="mo-tbl"><thead><tr><th>${t("rna.scThMet")}</th><th class="num">${t("rna.scThPred")}</th><th class="num">${t("rna.scThObs")}</th><th>${t("mtb.thStatus")}</th></tr></thead><tbody>`
+      + sc.rows.slice(0, 12).map((it) => {
+          const up = it.direction > 0;
+          const obsTxt = Number.isFinite(it.obsFc) ? `${it.obsFc > 0 ? "+" : ""}${it.obsFc.toFixed(2)}${Number.isFinite(it.obsQ) && it.obsQ < 0.05 ? "*" : ""}` : "—";
+          const tagCls = it.status === "confirmed" ? "ok" : it.status === "contradicted" ? "bad" : it.status === "buffered" ? "flat" : "unm";
+          const drv = it.drivers.map((d) => `${d.gene} ${fmtFc(d.fc)}`).join(", ");
+          return `<tr><td><span class="linkish" data-go="met:${it.met}" title="${esc(drv)}">${esc(it.name)}</span></td>`
+            + `<td class="num">${up ? "&uarr;" : "&darr;"} ${it.push > 0 ? "+" : ""}${it.push.toFixed(1)}</td>`
+            + `<td class="num">${obsTxt}</td>`
+            + `<td><span class="mo-tag ${tagCls}">${esc(t("rna.sc." + it.status))}</span></td></tr>`;
+        }).join("")
+      + `</tbody></table>`
+      + `<div class="actions" style="margin-top:6px"><button type="button" class="link" id="rnaExportTargets">⬇ ${esc(t("rna.testExport"))}</button></div>`
+      + `</details>`;
+  } else if (pred.metabolites.length || pred.ratios.length) {
+    h += `<details class="rna-sec" open><summary>${t("rna.testTitle")} (${pred.metabolites.length})</summary>`
+      + `<p class="hint" style="margin:3px 0 6px">${t("rna.testHint")}</p>`;
+    if (pred.metabolites.length) {
+      h += `<div class="reg-list">`
+        + pred.metabolites.slice(0, 10).map((it) => {
+          const up = it.direction > 0;
+          const badges = [
+            it.pinch ? `<span class="rna-badge pinch" title="${esc(t("rna.testPinchTip"))}">${esc(t("rna.testPinch"))}</span>` : "",
+            it.inMedium ? `<span class="rna-badge" title="${esc(t("rna.testMedTip"))}">${esc(t("rna.testMed"))}</span>` : "",
+          ].filter(Boolean).join("");
+          const drv = it.drivers.map((d) => `${esc(d.gene)} ${fmtFc(d.fc)}`).join(", ");
+          const tfTxt = it.tfs.length ? ` · TF: ${it.tfs.map(esc).join(", ")}` : "";
+          const tip = `${it.name}${it.formula ? ` (${it.formula})` : ""} · ${t(up ? "rna.testUp" : "rna.testDown")} · prod ${fmtFc(it.prodFc)} / cons ${fmtFc(it.consFc)}`;
+          return `<div class="reg-row ${up ? "reg-up" : "reg-down"}" data-go="met:${it.met}" title="${esc(tip)}">`
+            + `<span class="reg-arrow">${up ? "&uarr;" : "&darr;"}</span>`
+            + `<span class="nm"><b>${esc(it.name)}</b>${badges}</span>`
+            + `<span class="val">${esc(t(up ? "rna.testUpShort" : "rna.testDownShort"))}</span>`
+            + `<span class="reg-genes">${drv}${tfTxt}</span></div>`;
+        }).join("") + `</div>`;
+    }
+    if (pred.ratios.length) {
+      h += `<div class="hint" style="margin:7px 0 3px"><b>${t("rna.testRatios")}</b></div><div class="reg-list">`
+        + pred.ratios.slice(0, 5).map((rt) => {
+          const up = rt.direction > 0;
+          return `<div class="reg-row ${up ? "reg-up" : "reg-down"}" data-go="rxn:${rt.rxn}" title="${esc(rt.rxnName)}">`
+            + `<span class="reg-arrow">${up ? "&uarr;" : "&darr;"}</span>`
+            + `<span class="nm">${esc(rt.numName)} / ${esc(rt.denName)}</span>`
+            + `<span class="val">${esc(rt.gene)} ${fmtFc(rt.fc)}</span></div>`;
+        }).join("") + `</div>`;
+    }
+    h += `<div class="actions" style="margin-top:6px"><button type="button" class="link" id="rnaExportTargets">⬇ ${esc(t("rna.testExport"))}</button></div>`
+      + `</details>`;
+  }
   return h;
+}
+
+/** Compact intracellular metabolomics summary (physiological sensors + thermo-FBA coherence) in the right sidebar. */
+function mtbOverviewHtml(f) {
+  if (!MTB.result) return "";
+  const { sensors = [] } = MTB.result;
+  // Recompute thermo coherence against the latest FBA flux frame so A->B edits update live
+  const thermoCoh = f?.v ? thermoFluxCoherence(S.model, MTB.net, MTB.result.fcByBase, f.v, S.base?.thermo?.rxns) : MTB.result.thermoCoh;
+  MTB.result.thermoCoh = thermoCoh;
+  if (!sensors.length && !thermoCoh?.rows?.length) return "";
+  let h = `<h4>${t("mtb.ovTitle")}</h4>`;
+  if (sensors.length) {
+    h += `<details class="rna-sec" open><summary>${t("mtb.sensorsTitle")} (${sensors.length})</summary>`
+      + `<table class="mo-tbl"><thead><tr><th>${t("mtb.thSensor")}</th><th class="num">&Delta;log2</th><th>${t("mtb.thInterp")}</th></tr></thead><tbody>`
+      + sensors.slice(0, 8).map((s) => {
+          const cls = Math.abs(s.dlog2) < 0.2 ? "flat" : (s.interpKey === "sens.energyDown" || s.interpKey === "sens.oxStress" || s.interpKey === "sens.methDown" || s.interpKey === "sens.sdhBlock" || s.interpKey === "sens.idhBlock") ? "bad" : "ok";
+          const linkAttr = s.ss >= 0 ? ` class="linkish" data-go="sub:${s.ss}" title="${esc(s.ssName)}"` : "";
+          return `<tr><td><span${linkAttr}><b>${esc(s.label)}</b></span></td>`
+            + `<td class="num">${s.dlog2 > 0 ? "+" : ""}${s.dlog2.toFixed(2)}${s.sig ? "*" : ""}</td>`
+            + `<td><span class="mo-tag ${cls}">${esc(t(s.interpKey))}</span></td></tr>`;
+        }).join("")
+      + `</tbody></table></details>`;
+  }
+  if (thermoCoh?.rows?.length) {
+    h += `<details class="rna-sec"${thermoCoh.nOpposes > 0 ? " open" : ""}><summary>${t("mtb.thermoTitle")} (${thermoCoh.nOpposes} ${t("mtb.thermoOppShort")} / ${thermoCoh.rows.length})</summary>`
+      + `<p class="hint" style="margin:2px 0 4px">${t("mtb.thermoHint")}</p>`
+      + `<table class="mo-tbl"><thead><tr><th>${t("mtb.thRxn")}</th><th class="num">&Delta;(&Delta;G&prime;)</th><th>${t("mtb.thStatus")}</th></tr></thead><tbody>`
+      + thermoCoh.rows.slice(0, 6).map((r) => {
+          const cls = r.status === "reversalRisk" ? "bad" : r.status === "opposes" ? "warn" : "ok";
+          return `<tr><td><span class="linkish" data-go="rxn:${r.rxn}" title="${esc(r.ss)}">${esc(r.name.slice(0, 30))}</span></td>`
+            + `<td class="num">${r.ddg > 0 ? "+" : ""}${r.ddg.toFixed(1)}${r.partial ? "*" : ""}</td>`
+            + `<td><span class="mo-tag ${cls}">${esc(t("mtb.thermo." + r.status))}</span></td></tr>`;
+        }).join("")
+      + `</tbody></table></details>`;
+  }
+  return h;
+}
+
+function downloadTestableMetabolitesCsv() {
+  const pred = REG.lastTestable;
+  if (!pred?.metabolites?.length) return;
+  const scMap = new Map((REG.scorecard?.rows || []).map((r) => [r.base, r]));
+  const hasObs = scMap.size > 0;
+  const q = (s) => `"${String(s ?? "").replace(/"/g, '""')}"`;
+  const head = ["metabolite", "formula", "hmdb", "kegg", "predicted_direction", "score", "prod_log2fc", "cons_log2fc", "pinch_bottleneck", "measurable_in_medium", "active_flux", ...(hasObs ? ["observed_log2fc", "observed_q", "scorecard_status"] : []), "driving_enzymes", "driving_tfs"];
+  const lines = [
+    head.join(","),
+    ...pred.metabolites.map((it) => {
+      const sc = scMap.get(it.base);
+      return [
+        q(it.name), q(it.formula), q(it.hmdb), q(it.kegg),
+        it.direction > 0 ? "accumulate_up" : "deplete_down",
+        it.score.toFixed(2), it.prodFc.toFixed(2), it.consFc.toFixed(2),
+        it.pinch ? "yes" : "no", it.inMedium ? "yes" : "no", it.hasFlux ? "yes" : "no",
+        ...(hasObs ? [Number.isFinite(sc?.obsFc) ? sc.obsFc.toFixed(3) : "", Number.isFinite(sc?.obsQ) ? sc.obsQ.toPrecision(3) : "", sc?.status || "unmeasured"] : []),
+        q(it.drivers.map((d) => `${d.gene}(${d.role}:${fmtFc(d.fc)})`).join("; ")),
+        q(it.tfs.join("; ")),
+      ].join(",");
+    }),
+  ];
+  const blob = new Blob([lines.join("\n") + "\n"], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `metflux_targeted_metabolites_${S.slug || "model"}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1500);
 }
 
 function plainSummaryHtml(f) {
@@ -4980,6 +5370,7 @@ function runCfg() {
     context: S.ctxBlock ? { id: S.context.id, mode: S.context.mode, block: S.ctxBlock } : undefined };
 }
 const design = createDesign({ S, frame: () => frame(), opsKey: () => opsKey(), runCfg, fmtFlux, setProgress: (x) => setProgress(x),
+  applyLibraryTracer: (id) => applyLibraryTracer(id),
   applyDocsLinks: (root) => root.querySelectorAll("a[data-docs]").forEach((a) => { a.href = `docs.html?lang=${docsLang()}#${docsLang()}-${a.dataset.docs}`; }) });
 
 /** The tracer library (data/tracers.json) as a menu in the medium section: one click labels that nutrient. */
@@ -5077,6 +5468,7 @@ function summaryHtml() {
       + `${esc(t("reg.openMarked", { tf: REG.markedTf, n: REG.markedRxns?.size || 0 }))}</span></p>`;
   }
   if (REG.rnaSummary) h += rnaOverviewHtml(f);
+  if (MTB.result) h += mtbOverviewHtml(f);
   if (S.result.evList?.length) {
     h += `<h4>${t("sum.events")}</h4><div class="evlist">${S.result.evList.map((ev) => `<div class="${f.t > ev.t ? "done" : ""}">${esc(ev.type === "medium" ? t("sum.evMedium", { t: fmtTime(ev.t), name: mediumName(ev.mediumId) }) : t("sum.evAdd", { t: fmtTime(ev.t), c: ev.conc, name: eventName(ev) }))}</div>`).join("")}</div>`;
   }
@@ -5110,6 +5502,7 @@ function summaryHtml() {
   h += `<h4>${t("sum.uptake")}${small("mmol/gDW/h")}</h4>${top(up, "#5fd38d") || '<p class="meta">—</p>'}`;
   h += `<h4>${t("sum.secretion")}</h4>${top(out, "#4cc9f0") || '<p class="meta">—</p>'}`;
   if (S.result.frames.length > 1) h += `<h4>${t("sum.medium")}${small(t("sum.mediumUnit"))}</h4>${concChart()}`;
+  h += `<div class="sum-dl-hint"><span>${t("sum.downloadHint")}</span><button type="button" class="link" data-act="openExport">${esc(t("h.export"))}</button></div>`;
   return h + qsBot;
 }
 
@@ -5142,7 +5535,7 @@ function metHtml(m) {
   if (MTB.result?.fcByBase.has(met.b)) {
     const fc = MTB.result.fcByBase.get(met.b), q = MTB.result.qByBase.get(met.b) ?? 1;
     const qs = q < 1e-4 ? q.toExponential(0) : q.toFixed(3);
-    h += `<div class="note">${t("mtb.metLine", { fc: `${fc > 0 ? "+" : ""}${fc.toFixed(2)}`, fold: `×${Math.pow(2, fc).toFixed(2)}`, q: qs })}</div>`;
+    h += `<div class="note">${t("mtb.metLine", { fc: `${fc > 0 ? "+" : ""}${fc.toFixed(2)}`, fold: `×${Math.pow(2, fc).toFixed(2)}`, q: qs })} <button type="button" class="link" data-act="mtbTraceMet">${esc(t("mtb.designTracerMet"))}</button></div>`;
   }
   if (met.user || base.user) h += `<div class="note edtag">${t(base.user ? "ed.tagNewMet" : "ed.tagNewComp")}</div>`;
   if (st) {
@@ -5832,7 +6225,7 @@ function renderDetails() {
         if (cellLayout()) {
           S.grouping = "cell";
           $("groupSel").value = "cell";
-          try { localStorage.setItem("metflux.view", "cell"); } catch { /* ignore */ }
+          try { localStorage.setItem("metflux.view2", "cell"); } catch { /* ignore */ }
         }
         S.sel = null;
         openGlobal();
@@ -5878,6 +6271,8 @@ function renderDetails() {
   box.querySelectorAll("[data-regpath]").forEach((el) => {
     el.onclick = () => openRegulonPathway(+el.dataset.regpath);
   });
+  const expTargets = box.querySelector("#rnaExportTargets");
+  if (expTargets) expTargets.onclick = downloadTestableMetabolitesCsv;
   box.querySelectorAll("[data-rxntag]").forEach((el) => {
     el.onclick = () => {
       const tag = el.dataset.rxntag;
@@ -5923,6 +6318,8 @@ function renderDetails() {
     el.addEventListener("mouseleave", () => map.setExternalHover(null));
   });
   const on = (act, fn) => { const b = box.querySelector(`[data-act="${act}"]`); if (b) b.onclick = fn; };
+  on("openExport", () => openExport());
+  box.querySelectorAll("[data-rnaact]").forEach((b) => { b.onclick = () => handleRnaCtxAction(b.dataset.rnaact); });
   on("membrane", () => {
     const ss = S.sel?.type === "sub" ? S.sel.ss : S.sel?.type === "grp" ? cellLayout().groups[S.sel.g].ss : -1;
     if (ss >= 0) openMembraneView(ss);
@@ -5935,6 +6332,7 @@ function renderDetails() {
     on("label", () => addSupply(m, true));
     on("pathFrom", () => openPathPopover(S.model.mets[m].b, S.model.mets[m].c));
     on("phase", () => { const b = S.model.mets[m].b, mm = S.supplies.find((it) => S.model.mets[it.met].b === b && S.sim.exchanges.has(it.met))?.met; if (mm !== undefined) phasePlane(mm); });
+    on("mtbTraceMet", () => mtbDesignTracerForMet(m));
     on("newRxnMet", () => editor.openRxnDialog({ seedMet: m }));
     on("newComp", () => editor.openMetDialog({ base: S.model.mets[m].b }));
     on("removeMet", () => editor.removeMet(m));
@@ -6041,7 +6439,7 @@ function exportContext() {
       exo: EXO.rates?.length ? { condition: $("exoCond")?.value || "", rates: EXO.rates, fit: EXO.fit, growth: EXO.growth,
         gdwPerCell: +$("exoGdw")?.value || null, unmapped: EXO.rates.filter((r) => r.met === undefined).map((r) => r.name) } : null,
       mtb: MTB.result ? { ...MTB.result, unmapped: MTB.result.unresolved || [], manual: MTB.manual || null } : null,
-      reg: REG.result ? { ...REG.result, markedTf: REG.markedTf, joint: REG.joint || null, regulons: REG.data?.meta || null } : null,
+      reg: REG.result ? { ...REG.result, markedTf: REG.markedTf, joint: REG.joint || null, regulons: REG.data?.meta || null, scorecard: REG.scorecard || null } : null,
       metMap: { exo: EXO.manual ? [...EXO.manual] : [], mtb: MTB.manual ? [...MTB.manual] : [] } };
   }
   const steadyTracer = !!f.e && S.result.frames.length === 1;
@@ -6070,7 +6468,7 @@ function exportContext() {
     exo: EXO.rates?.length ? { condition: $("exoCond")?.value || "", rates: EXO.rates, fit: EXO.fit, growth: EXO.growth,
       gdwPerCell: +$("exoGdw")?.value || null, unmapped: EXO.rates.filter((r) => r.met === undefined).map((r) => r.name) } : null,
     mtb: MTB.result ? { ...MTB.result, unmapped: MTB.result.unresolved || [], manual: MTB.manual || null } : null,
-    reg: REG.result ? { ...REG.result, markedTf: REG.markedTf, joint: REG.joint || null, regulons: REG.data?.meta || null } : null,
+    reg: REG.result ? { ...REG.result, markedTf: REG.markedTf, joint: REG.joint || null, regulons: REG.data?.meta || null, scorecard: REG.scorecard || null } : null,
     metMap: { exo: EXO.manual ? [...EXO.manual] : [], mtb: MTB.manual ? [...MTB.manual] : [] },
     ...session, compare: compare.exportData(),
     caption: `${modelLabel} · ${mediumName(S.mediumId)} · ${S.result.frames.length > 1 ? "dynamic, t = " + fmtTime(f.t) : "steady state"}`,
@@ -6078,8 +6476,8 @@ function exportContext() {
 }
 
 const EXP_NEEDS = { modelEdits: "edits", editLog: "edits", cmpExchanges: "compare", cmpPathways: "compare", cmpLabel: "compare", cmpMids: "compareLabel", changes: "ref", chartChanges: "ref", enrichment: "tracer", chartFate: "tracer", isotopologues: "tracer", chartMid: "tracer", midTimecourse: "metdyn", timecourse: "dynamic", timecourseLabel: "dynamic", chartTime: "dynamic",
-  exoRates: "exo", exoFit: "exoFit", mtbContrast: "mtb", mtbSteps: "mtb", mtbRatios: "mtb",
-  tfTable: "reg", tfTargets: "reg", tfRegulon: "regMark", metMap: "metMap" };
+  exoRates: "exo", exoFit: "exoFit", mtbContrast: "mtb", mtbSteps: "mtb", mtbRatios: "mtb", mtbSensors: "mtb", mtbThermo: "mtb",
+  tfTable: "reg", tfTargets: "reg", tfRegulon: "regMark", rnaScorecard: "reg", metMap: "metMap" };
 
 function openExport() {
   const list = $("expList"), go = $("expGo"), f = frame();
@@ -6363,7 +6761,16 @@ function bindUi() {
   $("regClear").onclick = () => regClear(true);
   $("regFile").onchange = (ev) => { const f = ev.target.files[0]; if (f) f.text().then((x) => { $("regText").value = x; regRun(); }); };
   $("regRun").onclick = regRun;
-  $("exoOpen").onclick = openExoDialog;
+  $("exoOpen").onclick = () => openExoDialog("table");
+  if ($("shOpen")) $("shOpen").onclick = () => openExoDialog("seahorse");
+  if ($("exoTabTable")) $("exoTabTable").onclick = () => setExoTab("table");
+  if ($("exoTabSeahorse")) $("exoTabSeahorse").onclick = () => setExoTab("seahorse");
+  if ($("shNormUnit")) $("shNormUnit").onchange = shSyncFields;
+  if ($("shAcidMode")) $("shAcidMode").onchange = shSyncFields;
+  if ($("shCalc")) $("shCalc").onclick = shCalc;
+  if ($("shExample")) $("shExample").onclick = shLoadExample;
+  if ($("shApply")) $("shApply").onclick = () => shApply(false);
+  if ($("shMerge")) $("shMerge").onclick = () => shApply(true);
   $("exoFile").onchange = (ev) => { const f = ev.target.files[0]; if (f) f.text().then((x) => { $("exoText").value = x; exoParse(); }); };
   $("exoParse").onclick = exoParse;
   $("exoCond").onchange = () => { $("exoMu").value = ""; $("exoMuSd").value = ""; $("exoFit").textContent = ""; exoRender(); };
@@ -6444,7 +6851,7 @@ function bindUi() {
   for (const id of ["dynHours", "dynBiomass", "dynPool"]) $(id).onchange = changed;
   $("groupSel").onchange = (ev) => {
     S.grouping = ev.target.value;
-    try { localStorage.setItem("metflux.view", S.grouping); } catch { /* ignore */ }
+    try { localStorage.setItem("metflux.view2", S.grouping); } catch { /* ignore */ }
     if (S.view.kind === "sub") openSubsystem(S.view.ss, true, null, !!S.view.part);
     // Membrane and regulon scenes are built around one centre and do not depend on the grouping, so the
     // view stays as it is; only the root crumb is repainted, because it now leads back to a different map.

@@ -400,6 +400,21 @@ export const DATASETS = [
       c.mtb.ratios.map((x) => [x.a, x.b, x.what || "", x.dlog2, x.fold])),
   },
   {
+    id: "mtbSensors", kind: "table", file: "physiological_sensors.csv", anytime: true, when: (c) => !!c.mtb?.sensors?.length,
+    build: (c) => csv(["axis", "sensor", "numerator", "num_log2FC", "denominator", "den_log2FC", "delta_log2", "fold_change", "significant", "pathway"],
+      c.mtb.sensors.map((s) => [s.axis, s.label, s.numName, s.numFc, s.denName, s.denFc, s.dlog2, s.fold, s.sig ? "yes" : "no", s.ssName || ""])),
+  },
+  {
+    id: "mtbThermo", kind: "table", file: "thermo_fba_coherence.csv", anytime: true, when: (c) => !!c.mtb?.thermoCoh?.rows?.length,
+    build: (c) => csv(["reaction_id", "reaction_name", "pathway", "fba_flux", "ddG_kJ_mol", "measured_reactants", "total_reactants", "partial", "reversible", "coherence_status"],
+      c.mtb.thermoCoh.rows.map((r) => [r.id, r.name, r.ss, r.flux, r.ddg, r.measured, r.total, r.partial ? "yes" : "no", r.reversible ? "yes" : "no", r.status])),
+  },
+  {
+    id: "rnaScorecard", kind: "table", file: "rna_vs_metabolomics_scorecard.csv", anytime: true, when: (c) => !!c.reg?.scorecard?.rows?.length,
+    build: (c) => csv(["metabolite", "formula", "hmdb", "kegg", "rna_predicted", "rna_push", "pinch", "in_medium", "observed_log2FC", "observed_q", "status", "driving_enzymes", "active_tfs"],
+      c.reg.scorecard.rows.map((m) => [m.name, m.formula, m.hmdb, m.kegg, m.direction > 0 ? "accumulate" : "deplete", m.push, m.pinch ? "yes" : "no", m.inMedium ? "yes" : "no", Number.isFinite(m.obsFc) ? m.obsFc : "", Number.isFinite(m.obsQ) ? m.obsQ : "", m.status, m.drivers.map((d) => `${d.gene}(${d.fc > 0 ? "+" : ""}${d.fc.toFixed(2)})`).join(";"), m.tfs.join(";")])),
+  },
+  {
     id: "tfTable", kind: "table", file: "tf_activities.csv", anytime: true, when: (c) => !!c.reg?.tfs?.length,
     build: (c) => {
       const r = c.reg, joint = r.joint || new Map(), fx = r.flux;
@@ -482,6 +497,9 @@ const README = {
   "metabolomics_contrast.csv": "Each measured metabolite between the two conditions, with the model metabolite it resolved to and how. Labels nothing resolved are listed at the end with an empty metabolite_id.",
   "metabolomics_candidate_steps.csv": "Reactions whose measured substrates rose while their products fell, best first, with the permutation calibration after a blank line. These order hypotheses for an experiment to settle; they do not identify a cause.",
   "metabolomics_ratios.csv": "The diagnostic energy and redox ratios, reported only as changes between the conditions because ionisation response factors cancel in relative data.",
+  "physiological_sensors.csv": "Canonical physiological ratio shifts (energy, cytosolic/mitochondrial redox, oxidative stress, methylation, TCA anaplerosis) reported as Δlog2 and fold change.",
+  "thermo_fba_coherence.csv": "Comparison of reaction free-energy shifts Δ(ΔG') oriented along active FBA fluxes: distinguishes reactions where mass action opposes current FBA direction (possible reversal) from steps with strengthened forward drive.",
+  "rna_vs_metabolomics_scorecard.csv": "Cross-check of RNA-seq-predicted testable metabolites against observed intracellular metabolomics fold changes (confirmed, contradicted, buffered, or unmeasured).",
   "tf_activities.csv": "Transcription factors ranked by ULM activity, with their targets, the three-step chains and, when a flux change was supplied, how many of their enzymes move the way they predict. `joint_p` is filled only when the flux came from measured exchange rates; otherwise `joint_declined_because` says why no p-value is honest.",
   "tf_targets.csv": "One row per regulator and metabolic target gene: the sign of the edge, the direction that predicts for the enzyme, the measured mRNA change and, when available, whether the reaction flux agreed.",
   "tf_marked_regulon.csv": "Every reaction of the regulon highlighted on the map, which way its regulator pushes it, and the target genes responsible with their sign.",
