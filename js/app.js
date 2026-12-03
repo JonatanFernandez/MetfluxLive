@@ -647,6 +647,16 @@ function renderCrumbs() {
       mb.onclick = null;
     }
   }
+  const ad = $("optAdaptive");
+  if (ad) {
+    const fixed = S.view.kind === "focus" && S.view.center?.type === "membrane";
+    ad.disabled = fixed;
+    const lab = ad.closest("label");
+    if (lab) {
+      lab.classList.toggle("off", fixed);
+      lab.title = t(fixed ? "h.adaptiveFixed" : "h.adaptiveTitle");
+    }
+  }
 }
 
 function renderListView(mask) {
@@ -824,9 +834,11 @@ function membraneHtml(base, soloSs = -1) {
     S.model.rxns.forEach((r, j) => { if (!r.removed && r.ss === soloSs) own.push(j); });
     return head + `<p class="hint">${t("memb.cardSolo", { comps: compsUsedBy(soloSs).all.map(compName).join(", ") })}</p>`
       + scopeCards(own, frame())
+      + pathwayInsightsHtml(own, soloSs)
       + `<h4>${t("memb.other")}</h4><div class="reg-list">`
       + `<div class="reg-row flat" data-go="part:${soloSs}"><span class="nm">${t("memb.plain")}</span>`
       + `<span class="val">${own.length}</span></div></div>`
+      + flexHtml(soloSs, own)
       + neighborsHtml(soloSs, false);
   }
   const rxns = [];
@@ -834,6 +846,7 @@ function membraneHtml(base, soloSs = -1) {
   return `<div class="kind">${t("memb.kind")}</div><h3>${esc(base)}</h3>`
     + `<p class="hint">${t("memb.card", { n: fam.length, comps: fam.map((p) => compName(p.comp)).join(", ") })}</p>`
     + scopeCards(rxns, frame())
+    + pathwayInsightsHtml(rxns, -1)
     + `<h4>${t("memb.focusHead")}</h4><div class="reg-list">`
     + fam.map((p) => `<div class="reg-row flat" data-go="part:${p.ss}"><span class="nm">${esc(S.model.subsystems[p.ss])}</span>`
         + `<span class="val">${rxns.filter((j) => S.model.rxns[j].ss === p.ss).length}</span></div>`).join("")
@@ -2217,11 +2230,9 @@ function onSearchPick(it) {
 function onMapSelect(node) {
   if (node?.ghost) { goToPathwayOf(node.ref); return; } // a reaction of another pathway: go there
   // adaptive view: a click on a metabolite or reaction re-arranges the map around it
-  // Adaptive re-layout rebuilds the map around the clicked node, which would throw away a picture that was
-  // built to show something the node alone cannot: the membranes a pathway works across, or the stretch a
-  // regulator controls. In those two views a click selects without re-arranging; the fan-out of a
-  // metabolite's other reactions (applyGhosts) still gives a way onward.
-  const keepsLayout = S.view.kind === "focus" && (S.view.center?.type === "membrane" || S.view.center?.type === "regulon");
+  // Adaptive re-layout rebuilds the map around the clicked node, which would throw away the biological
+  // compartments of a membrane view; in membrane views a click selects without re-arranging.
+  const keepsLayout = S.view.kind === "focus" && S.view.center?.type === "membrane";
   if (S.adaptive && !keepsLayout && node && node.type < 2 && !(S.view.kind === "focus" && S.view.center.type === (node.type ? "rxn" : "met") && S.view.center.ref === node.ref)) { openFocus({ type: node.type ? "rxn" : "met", ref: node.ref }); return; }
   // Clicking empty space deselects to whatever the map is showing: the pathway in a pathway view, the
   // regulon in a regulon view. Dropping all the way to the model summary while a regulon is on screen
@@ -3440,8 +3451,8 @@ function deleteObjective() {
 
 // ---------------------------------------------------------------- details ----
 function bars(rows, color, wide = false) {
-  // rows: [label, value, onclick-key, share 0..1]
-  return rows.map(([label, val, key, share]) => `<div class="bar-row${wide ? " wide" : ""}" data-go="${key}"><span class="nm" title="${esc(label)}">${esc(label)}</span><span class="val">${val}</span><div class="bar"><i style="width:${Math.max(1.5, 100 * share)}%;background:${color}"></i></div></div>`).join("");
+  // rows: [label, value, onclick-key, share 0..1, optional tooltip]
+  return rows.map(([label, val, key, share, tip]) => `<div class="bar-row${wide ? " wide" : ""}" data-go="${key}"><span class="nm" title="${esc(tip || label)}">${esc(label)}</span><span class="val">${val}</span><div class="bar"><i style="width:${Math.max(1.5, 100 * share)}%;background:${color}"></i></div></div>`).join("");
 }
 
 // --------------------------------------------------------- sidebar breadcrumb ----
@@ -4045,13 +4056,30 @@ function metValueHtml(f) {
     const b = model.bases[m.b];
     if (!/^([A-Z][a-z]?\d*)+$/.test(b.f || "")) return; // no formula: pools, macromolecules
     const key = v.toPrecision(4), cur = groups.get(key), size = nAtoms(b.f);
-    if (!cur || size < cur.size || (size === cur.size && m.c === "c")) groups.set(key, { i, v, size, n: (cur?.n || 0) + 1 });
-    else cur.n++;
+    if (!cur) groups.set(key, { i, v, size, all: [i] });
+    else {
+      cur.all.push(i);
+      if (size < cur.size || (size === cur.size && m.c === "c")) { cur.i = i; cur.size = size; }
+    }
   });
   const top = [...groups.values()].sort((a, b) => b.v - a.v).slice(0, 5);
   if (!top.length) return "";
-  const mx = top[0].v;
-  return `<h4>${t("sum.metValue")}${small(t("sum.metValueUnit"))}</h4>` + bars(top.map((g) => [S.index.metName(g.i) + (g.n > 1 ? " · " + t("sum.metValueMore", { n: g.n - 1 }) : ""), "+" + fmtFlux(g.v), `met:${g.i}`, g.v / mx]), "linear-gradient(90deg,#5fd38d,#ffbe3c)") + `<p class="meta">${t("sum.metValueNote")}</p>`;
+  const mx = top[0].v, mn = top[top.length - 1].v;
+  // Shadow prices can span 2+ orders of magnitude when a trace biomass precursor (tiny stoichiometric
+  // coefficient, e.g. 0.001) is limiting: use a log bar scale so #2..#5 stay readable alongside #1.
+  const useLog = mx / Math.max(mn, 1e-9) > 15;
+  const shareOf = (v) => (useLog ? Math.log1p(v) / Math.log1p(mx) : v / mx);
+  return `<h4>${t("sum.metValue")}${small(t("sum.metValueUnit") + (useLog ? " · log" : ""))}</h4>`
+    + bars(top.map((g) => {
+      const main = S.index.metName(g.i);
+      const others = g.all.filter((k) => k !== g.i).map((k) => S.index.metName(k));
+      const label = others.length ? `${main} · ${t("sum.metValueMore", { n: others.length })}` : main;
+      const tip = others.length
+        ? t("sum.metValueEqTip", { main, val: "+" + fmtFlux(g.v), list: others.slice(0, 6).join(", ") + (others.length > 6 ? "…" : "") })
+        : `${main}: +${fmtFlux(g.v)} ${t("sum.metValueUnit")}`;
+      return [label, "+" + fmtFlux(g.v), `met:${g.i}`, shareOf(g.v), tip];
+    }), "linear-gradient(90deg,#5fd38d,#ffbe3c)")
+    + `<p class="meta">${t("sum.metValueNote")}</p>`;
 }
 
 /**
@@ -4862,6 +4890,30 @@ function rxnHtml(j) {
   }
   const tfKv = tfChipsHtml ? `<dt>${t("rna.rxnTfs")}</dt><dd>${tfChipsHtml}</dd>` : "";
   const tag = r.user ? t("ed.tagNewRxn") : r.edited ? t("ed.tagEditedRxn") : "";
+  // When clicking a borrowed bridging transporter on a membrane map that represents multiple equivalent
+  // transport reactions (e.g. antiporters/symporters moving the same metabolite across that membrane),
+  // list all of them ordered by active flux so the user can inspect or knock out any variant in one click.
+  const altNode = map.scene?.membrane
+    ? map.scene.nodes.find((n) => n.type === 1 && n.altTrans?.length > 1 && n.altTrans.includes(j))
+    : null;
+  let altHtml = "";
+  if (altNode) {
+    const sorted = [...altNode.altTrans].sort((a, b) => Math.abs(f?.v?.[b] ?? 0) - Math.abs(f?.v?.[a] ?? 0) || model.rxns[a].m.length - model.rxns[b].m.length);
+    const bName = altNode.bridgeBase != null ? model.bases[altNode.bridgeBase]?.n || "" : "";
+    altHtml = `<h4>${t("rxn.altTrans", { n: sorted.length })}${bName ? small(bName) : ""}</h4>`
+      + `<p class="hint">${t("rxn.altTransHint")}</p><div class="reg-list">`
+      + sorted.map((k) => {
+        const vk = f ? f.v[k] : 0;
+        const eqK = S.index.equation(k, vk || 1);
+        const cur = k === j;
+        const dirCls = Math.abs(vk) > 1e-9 ? "reg-up" : "reg-mixed";
+        return `<div class="reg-row ${dirCls}" data-selrxn="${k}" title="${esc(model.rxns[k].id + " — " + eqK)}">`
+          + `<span class="reg-arrow">${cur ? "●" : Math.abs(vk) > 1e-9 ? "→" : "·"}</span>`
+          + `<span class="nm">${cur ? `<b>${esc(model.rxns[k].id)}</b>` : esc(model.rxns[k].id)}${model.rxns[k].g ? ` <span class="reg-sign">${esc(model.rxns[k].g.slice(0, 26))}</span>` : ""}</span>`
+          + `<span class="val">${fmtFlux(Math.abs(vk))}</span>`
+          + `<span class="reg-genes">${esc(eqK)}</span></div>`;
+      }).join("") + `</div>`;
+  }
   return `<div class="kind">${t("rxn.kind")}</div><h3>${esc(r.n)}</h3>${tag ? `<div class="note edtag">${tag}</div>` : ""}
     <div class="meta">${r.id} · <span class="linkish" data-go="sub:${r.ss}">${esc(model.subsystems[r.ss])}</span></div>
     <div class="cards"><div class="card"><div class="lbl">${t("rxn.flux")}</div><div class="big">${fmtFlux(v)}<small>mmol/gDW/h</small></div>${f?.ref ? `<div class="delta">${f.ref.scen ? esc(f.ref.scen.name) : t("rxn.ref")}: ${fmtFlux(f.ref.v[j])}</div>` : ""}</div>
@@ -4879,6 +4931,7 @@ function rxnHtml(j) {
       ${tfKv}
     </dl>
     <div class="actions"><button data-act="perturb">${t("pert.button")}</button><button data-act="objective">${t("rxn.useObjective")}</button><button data-act="fva" title="${t("rxn.fvaTitle")}">${t("rxn.fva")}</button></div><div id="fvaOut"></div>
+    ${altHtml}
     ${S.editMode ? `<div class="actions edit"><button data-act="editRxn">${t(r.user ? "ed.act.editAdded" : "ed.act.editRxn")}</button><button data-act="copyRxn">${t("ed.act.copyRxn")}</button><button data-act="removeRxn" class="danger">${t(r.user ? "ed.act.dropRxn" : "ed.act.removeRxn")}</button></div>` : ""}`;
 }
 
@@ -4889,12 +4942,10 @@ function neighborsHtml(targets, useCell) {
   const cell = useCell ? cellLayout() : null;
   const G = cell ? (cell.G || (cell.G = { key: "cell", n: cell.groups.length, groupOf: cell.groupOf, skip: null, perMet: true })) : S.index.pathwayGroups;
   const qKind = S.quantity === "dg" ? "carbon" : S.quantity;
-  const Q = quantitySpec(f, qKind);
-  const rows = S.index.groupNeighbors(f.v, G, targets, Q);
-  if (!rows.length) return `<h4>${t("sub.neighbors")}${small(t("qty." + qKind))}</h4><p class="meta">${t("sub.neighborsNone")}</p>`;
   const curLoc = cell && typeof targets === "number" ? cell.groups[targets]?.loc : null;
-  return `<h4>${t("sub.neighbors")}${small(t("qty." + qKind))}</h4><div class="reg-list">`
-    + rows.slice(0, 10).map((nb) => {
+  const renderList = (kind, rows, limit = 10) =>
+    `<h4>${t("sub.neighbors")}${small(t("qty." + kind))}</h4><div class="reg-list">`
+    + rows.slice(0, limit).map((nb) => {
       const both = nb.out > 0 && nb.in > 0 && Math.min(nb.out, nb.in) > nb.total * 0.05;
       const cls = both ? "reg-mixed" : nb.out >= nb.in ? "reg-up" : "reg-down";
       const arrow = both ? "&harr;" : nb.out >= nb.in ? "&rarr;" : "&larr;";
@@ -4914,10 +4965,32 @@ function neighborsHtml(targets, useCell) {
         + (subParts.length ? `<span class="reg-genes">${esc(subParts.join(" · "))}</span>` : "")
         + `</div>`;
     }).join("") + `</div>`;
+
+  let rows = S.index.groupNeighbors(f.v, G, targets, quantitySpec(f, qKind));
+  if (!rows.length && !G.perMet) {
+    // Pure cross-compartment shuttles can cancel out when compartments are merged: retry per-compartment
+    rows = S.index.groupNeighbors(f.v, { ...G, perMet: true }, targets, quantitySpec(f, qKind));
+  }
+  if (rows.length) return renderList(qKind, rows);
+
+  // Pathways like Oxidative phosphorylation exchange redox carriers and ATP rather than carbon:
+  // fall back to whichever carried quantity actually flows through this pathway.
+  const fallbacks = ["redox", "atp", "nitrogen", "carbon"].filter((k) => k !== qKind);
+  const found = [];
+  for (const k of fallbacks) {
+    const r = S.index.groupNeighbors(f.v, G, targets, quantitySpec(f, k));
+    if (r.length) found.push([k, r]);
+  }
+  if (!found.length) return `<h4>${t("sub.neighbors")}${small(t("qty." + qKind))}</h4><p class="meta">${t("sub.neighborsNone")}</p>`;
+  if (qKind === "carbon") {
+    const rx = found.find(([k]) => k === "redox"), ax = found.find(([k]) => k === "atp");
+    if (rx && ax) return renderList(rx[0], rx[1], 6) + renderList(ax[0], ax[1], 6);
+  }
+  return renderList(found[0][0], found[0][1]);
 }
 
-/** Shared body of the pathway and cell-group panels. */
-function rxnListHtml(kind, title, rxns, ss, canOpen, grpIdx = null) {
+/** Shared analytical sections for pathway, cell-group, and membrane-family cards: TFs, RNA-seq, and top-flux reactions. */
+function pathwayInsightsHtml(rxns, ss = -1) {
   const { model } = S, f = frame();
   const rows = rxns.map((j) => [model.rxns[j].n, f ? Math.abs(f.v[j]) : 0, `rxn:${j}`]).sort((a, b) => b[1] - a[1]);
   const act = rows.filter((r) => r[1] > 0);
@@ -4971,6 +5044,13 @@ function rxnListHtml(kind, title, rxns, ss, canOpen, grpIdx = null) {
       }).join("") + `</div>`;
     }
   }
+  return `${tfSub}${rnaSub}<h4>${t("sub.top")}</h4>${bars(act.slice(0, 14).map(([n, v, k]) => [n, fmtFlux(v), k, v / mx]), "#4cc9f0") || `<p class="meta">${t("sub.none")}</p>`}`;
+}
+
+/** Shared body of the pathway and cell-group panels. */
+function rxnListHtml(kind, title, rxns, ss, canOpen, grpIdx = null) {
+  const f = frame();
+  const actCount = f ? rxns.filter((j) => Math.abs(f.v[j]) > 0).length : 0;
   const fam = ss >= 0 ? familyOf(ss) : null;
   const openBtns = canOpen
     ? `<div class="actions"><button data-act="open">${t("sub.open")}</button>${fam ? `<button data-act="openPlain">${t("memb.toPlainShort")}</button>` : ""}</div>`
@@ -4978,11 +5058,9 @@ function rxnListHtml(kind, title, rxns, ss, canOpen, grpIdx = null) {
   const nbTarget = grpIdx !== null ? grpIdx : ss;
   return `<div class="kind">${esc(kind)}</div><h3>${esc(title)}</h3>
     ${scopeCards(rxns, f)}
-    <div class="meta">${t("sub.meta", { n: rows.length, a: act.length })}${drawable(ss) ? "" : t("sub.listOnly")}</div>
+    <div class="meta">${t("sub.meta", { n: rxns.length, a: actCount })}${drawable(ss) ? "" : t("sub.listOnly")}</div>
     ${openBtns}
-    ${tfSub}
-    ${rnaSub}
-    <h4>${t("sub.top")}</h4>${bars(act.slice(0, 14).map(([n, v, k]) => [n, fmtFlux(v), k, v / mx]), "#4cc9f0") || `<p class="meta">${t("sub.none")}</p>`}
+    ${pathwayInsightsHtml(rxns, ss)}
     ${ss >= 0 ? flexHtml(ss, rxns) : ""}
     ${nbTarget >= 0 ? neighborsHtml(nbTarget, grpIdx !== null) : ""}`;
 }
@@ -5200,6 +5278,9 @@ function renderDetails() {
   });
   const openReg = box.querySelector("[data-openreg]");
   if (openReg) openReg.onclick = () => selectDown({ type: "regulon", tf: REG.markedTf });
+  box.querySelectorAll("[data-selrxn]").forEach((el) => {
+    el.onclick = () => { S.sel = { type: "rxn", rxn: +el.dataset.selrxn }; renderDetails(); };
+  });
   box.querySelectorAll("[data-regrxn]").forEach((el) => {
     el.onclick = () => { map.setExternalHover(null); map.selected = map.findNode(1, +el.dataset.regrxn); selectDown({ type: "rxn", rxn: +el.dataset.regrxn }); };
     el.addEventListener("mouseenter", () => map.setExternalHover({ type: 1, ref: +el.dataset.regrxn }));
@@ -5219,7 +5300,7 @@ function renderDetails() {
     el.onclick = () => { map.setExternalHover(null); regMarkTf(el.dataset.marktf); };
     el.addEventListener("mouseenter", () => {
       if (!REG.index || map.scene.kind !== "sub") return;
-      const rxSet = regulonReactions(REG.index, S.model, el.dataset.marktf);
+      const rxSet = regulonReactions(REG.index, el.dataset.marktf).rxns;
       const idxs = new Set();
       map.scene.nodes.forEach((n, i) => { if (n.type === 1 && rxSet.has(n.ref)) idxs.add(i); });
       if (idxs.size) map.setExternalHover({ nodes: idxs });

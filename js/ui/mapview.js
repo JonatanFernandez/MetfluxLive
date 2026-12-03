@@ -21,7 +21,7 @@ const THEMES = {
     inactiveEdge: "rgba(125,145,190,0.13)", structEdge: "rgba(125,145,190,0.10)", guide: "rgba(125,145,190,0.25)", guideText: "rgba(147,162,198,0.9)",
     metOn: "#1d3350", metOff: "#141c30", rxnOn: "#e8eefc", rxnTransport: "#9fb4d8", rxnOff: "#2a3552",
     labelOn: "#eef3ff", labelOff: "rgba(170,185,215,0.6)", rxnLabelOn: "#b8c6e6", rxnLabelOff: "rgba(140,155,190,0.5)", groupLabelOff: "rgba(165,180,212,0.62)",
-    hover: "rgba(255,255,255,0.55)", selected: "#ffffff", pulse: [255, 255, 255], gene: "#b48cff", regUp: "#3ddc97", regDown: "#ffa03c", ko: "#ff5d6c", blocked: "#6b768f", flexFix: "#5fd38d", flexOpt: "#ffbe3c", rev: "#e15bd8",
+    hover: "rgba(255,255,255,0.55)", extHi: "#ffbe3c", extHiGlow: "rgba(255,190,60,0.44)", selected: "#ffffff", pulse: [255, 255, 255], gene: "#b48cff", regUp: "#3ddc97", regDown: "#ffa03c", ko: "#ff5d6c", blocked: "#6b768f", flexFix: "#5fd38d", flexOpt: "#ffbe3c", rev: "#e15bd8",
     groupOff: "#151d33", groupRing: "rgba(235,242,255,0.9)", groupRingOff: "rgba(130,148,190,0.45)", groupListOnly: "rgba(160,175,210,0.45)",
     groupFill: (s) => `rgb(${28 + 30 * s},${60 + 90 * s},${92 + 110 * s})`, unknown: [70, 80, 108],
   },
@@ -30,7 +30,7 @@ const THEMES = {
     inactiveEdge: "rgba(90,105,140,0.18)", structEdge: "rgba(90,105,140,0.13)", guide: "rgba(90,105,140,0.3)", guideText: "rgba(95,108,135,0.95)",
     metOn: "#d3e3f0", metOff: "#eef1f6", rxnOn: "#3a4560", rxnTransport: "#7f8fb2", rxnOff: "#c9d0dd",
     labelOn: "#263046", labelOff: "rgba(90,102,128,0.65)", rxnLabelOn: "#4a5672", rxnLabelOff: "rgba(110,122,148,0.55)", groupLabelOff: "rgba(95,108,135,0.7)",
-    hover: "rgba(40,50,70,0.45)", selected: "#283044", pulse: [40, 60, 90], gene: "#8d68d6", regUp: "#0e8f63", regDown: "#b55309", ko: "#d04452", blocked: "#9aa3b4", flexFix: "#2f8a52", flexOpt: "#b26f0e", rev: "#b0309f",
+    hover: "rgba(40,50,70,0.45)", extHi: "#d97706", extHiGlow: "rgba(217,119,6,0.34)", selected: "#283044", pulse: [40, 60, 90], gene: "#8d68d6", regUp: "#0e8f63", regDown: "#b55309", ko: "#d04452", blocked: "#9aa3b4", flexFix: "#2f8a52", flexOpt: "#b26f0e", rev: "#b0309f",
     groupOff: "#e6eaf1", groupRing: "rgba(45,62,92,0.75)", groupRingOff: "rgba(120,134,165,0.45)", groupListOnly: "rgba(120,134,165,0.45)",
     groupFill: (s) => `rgb(${222 - 150 * s},${234 - 100 * s},${244 - 60 * s})`, unknown: [196, 202, 214],
   },
@@ -385,6 +385,11 @@ export class MapView {
   /** A node is drawn when it passes the filter and is active, feasible-idle (if shown), or KO/blocked (if shown). */
   _vis(n) {
     if (n.hidden) return false;
+    if (this.scene.kind === "global") {
+      return this.options.inactive || n.s > 0 || this.masked
+        || (this.mtbOn && Number.isFinite(n.mtbFc))
+        || (this.rnaOn && Number.isFinite(n.rnaFc));
+    }
     if (this.scene.kind !== "sub" || this.masked || n.s > 0) return true;
     if (n.type === 1) return this._rxnVis(n);
     if (n.sup) return true; // nutrients present in the medium / injected sources stay visible even if unconsumed
@@ -857,7 +862,21 @@ export class MapView {
     };
     ring(this.hover, TH.hover, 4);
     if (this.extHover?.nodes) {
-      for (const i of this.extHover.nodes) if (i !== this.selected) ring(i, TH.hover, 5.5);
+      for (const i of this.extHover.nodes) {
+        if (i < 0 || !ns[i]) continue;
+        const r = this._radius(ns[i]), glowR = Math.max(22, r * 2.3 + 14);
+        const g = ctx.createRadialGradient(sx[i], sy[i], Math.max(2, r * 0.4), sx[i], sy[i], glowR);
+        g.addColorStop(0, TH.extHiGlow);
+        g.addColorStop(1, "rgba(255,190,60,0)");
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(sx[i], sy[i], glowR, 0, 6.283); ctx.fill();
+        ctx.beginPath(); ctx.arc(sx[i], sy[i], r + 6.5, 0, 6.283);
+        ctx.strokeStyle = TH.extHi; ctx.lineWidth = 3; ctx.stroke();
+        if (i !== this.selected) {
+          ctx.beginPath(); ctx.arc(sx[i], sy[i], r + 2.5, 0, 6.283);
+          ctx.strokeStyle = TH.selected; ctx.lineWidth = 1.6; ctx.stroke();
+        }
+      }
     }
     ring(this.selected, TH.selected, 5);
     if (this.pulse) {
@@ -1040,30 +1059,45 @@ export class MapView {
     if (sc.regions) this._drawRegions(ctx);
     // structural edges
     ctx.beginPath();
-    for (const e of sc.edges) { if (ns[e.a].hidden || ns[e.b].hidden) continue; ctx.moveTo(sx[e.a], sy[e.a]); ctx.lineTo(sx[e.b], sy[e.b]); }
+    for (const e of sc.edges) { if (!this._vis(ns[e.a]) || !this._vis(ns[e.b])) continue; ctx.moveTo(sx[e.a], sy[e.a]); ctx.lineTo(sx[e.b], sy[e.b]); }
     ctx.strokeStyle = TH.structEdge; ctx.lineWidth = 1; ctx.stroke();
     // carbon flows
     const parts = [], near = new Set();
     if (sel >= 0) near.add(sel);
     if (extNodes) for (const i of extNodes) near.add(i);
     const flows = sc.flows || [];
+    let drewExtEdge = false;
     for (let k = flows.length - 1; k >= 0; k--) {
       const f = flows[k];
       const isExtEdge = extEdge && ((f.a === extEdge[0] && f.b === extEdge[1]) || (f.a === extEdge[1] && f.b === extEdge[0]));
+      if (isExtEdge) drewExtEdge = true;
       const touch = extEdge ? isExtEdge : (sel < 0 || f.a === sel || f.b === sel);
       if (sel >= 0 && !extEdge && touch) { near.add(f.a); near.add(f.b); }
       const d = touch ? 1 : 0.12;
       const [cx, cy] = this._globalCurve(sc, f, sx, sy);
+      const baseW = 0.7 + 6 * f.s * f.s;
+      if (isExtEdge) {
+        ctx.beginPath(); ctx.moveTo(sx[f.a], sy[f.a]); ctx.quadraticCurveTo(cx, cy, sx[f.b], sy[f.b]);
+        ctx.strokeStyle = TH.extHiGlow; ctx.lineWidth = baseW + 9; ctx.lineCap = "round"; ctx.stroke();
+      }
       ctx.beginPath(); ctx.moveTo(sx[f.a], sy[f.a]); ctx.quadraticCurveTo(cx, cy, sx[f.b], sy[f.b]);
-      ctx.strokeStyle = isExtEdge ? TH.hover : this._edgeColor(f, (0.16 + 0.6 * f.s) * d);
-      ctx.lineWidth = (0.7 + 6 * f.s * f.s) + (isExtEdge ? 2.2 : 0); ctx.lineCap = "round"; ctx.stroke();
-      if (this.options.particles && d === 1 && (f.s > 0.25 || isExtEdge)) parts.push([sx[f.a], sy[f.a], cx, cy, sx[f.b], sy[f.b], f.s, f.phase, this.mode === "delta" ? this._dc(f.d, 0.9) : this.tracerOn ? enrichColor(Math.max(f.e, 0.02), 0.9) : TH.particle]);
+      ctx.strokeStyle = isExtEdge ? TH.extHi : this._edgeColor(f, (0.16 + 0.6 * f.s) * d);
+      ctx.lineWidth = baseW + (isExtEdge ? 2.4 : 0); ctx.lineCap = "round"; ctx.stroke();
+      if (this.options.particles && d === 1 && (f.s > 0.25 || isExtEdge)) parts.push([sx[f.a], sy[f.a], cx, cy, sx[f.b], sy[f.b], f.s, f.phase, isExtEdge ? TH.extHi : this.mode === "delta" ? this._dc(f.d, 0.9) : this.tracerOn ? enrichColor(Math.max(f.e, 0.02), 0.9) : TH.particle]);
+    }
+    if (extEdge && !drewExtEdge && ns[extEdge[0]] && ns[extEdge[1]]) {
+      const stub = { a: extEdge[0], b: extEdge[1] };
+      const [cx, cy] = this._globalCurve(sc, stub, sx, sy);
+      ctx.beginPath(); ctx.moveTo(sx[stub.a], sy[stub.a]); ctx.quadraticCurveTo(cx, cy, sx[stub.b], sy[stub.b]);
+      ctx.strokeStyle = TH.extHiGlow; ctx.lineWidth = 9; ctx.lineCap = "round"; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(sx[stub.a], sy[stub.a]); ctx.quadraticCurveTo(cx, cy, sx[stub.b], sy[stub.b]);
+      ctx.strokeStyle = TH.extHi; ctx.lineWidth = 2.6; ctx.setLineDash([6, 4]); ctx.stroke(); ctx.setLineDash([]);
     }
     this._drawParticles(ctx, parts);
     const hasFocus = sel >= 0 || !!extNodes;
     for (let i = 0; i < ns.length; i++) {
       const n = ns[i], r = this._radius(n), a = hasFocus && !near.has(i) ? 0.3 : 1;
-      if (n.hidden) continue;
+      if (!this._vis(n) && !(hasFocus && near.has(i))) continue;
       const delta = this.mode === "delta";
       ctx.globalAlpha = a;
       if (this.mtbOn) {
@@ -1132,14 +1166,16 @@ export class MapView {
     order.sort((p, q) => (ns[q].flux - ns[p].flux) || (ns[q].size - ns[p].size));
     const rel = z / (this.homeZoom || 1);
     const draw = (i) => {
-      const n = ns[i], r = this._radius(n), hl = near.has(i) && hasFocus;
-      this._label(ctx, n.label, sx[i], sy[i] + r + 9, hl ? 12.5 : 11, n.s > 0 || hl ? TH.labelOn : TH.groupLabelOff, boxes);
+      const n = ns[i], r = this._radius(n), hl = near.has(i) && hasFocus, isExt = !!(extNodes && extNodes.has(i));
+      const col = isExt ? TH.extHi : (n.s > 0 || hl ? TH.labelOn : TH.groupLabelOff);
+      this._label(ctx, n.label, sx[i], sy[i] + r + 9, isExt ? 13 : hl ? 12.5 : 11, col, boxes);
     };
-    if (hasFocus) for (const i of near) if (!ns[i].hidden) draw(i);
+    if (extNodes) for (const i of extNodes) if (ns[i] && !ns[i].hidden) draw(i);
+    if (hasFocus) for (const i of near) if (!(extNodes && extNodes.has(i)) && !ns[i].hidden) draw(i);
     let k = 0;
     for (const i of order) {
       const n = ns[i];
-      if (n.hidden || (near.has(i) && hasFocus)) continue;
+      if (!this._vis(n) || (near.has(i) && hasFocus)) continue;
       if (rel < 1.6 && !(n.s > 0) && !(this.masked) && (sc.regions || k > 30)) continue;
       draw(i); k++;
     }

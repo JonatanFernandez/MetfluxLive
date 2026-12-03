@@ -216,6 +216,89 @@ export function buildMembraneScene({ model, index, frame: f, compColor, locName 
       transMeta.set(j, { org: o, side: touchesCyt ? "cyt" : "org", peer: orgsInJ[1] || null });
     }
   }
+
+  // Borrow bridging transport reactions from "Transport reactions" for metabolites the family uses on
+  // both sides of an organelle membrane (e.g. pyruvate in Glycolysis, citrate/malate/AKG in TCA).
+  // Kept purely visual (`transport: true`) with all equivalent variants stored in `altTrans` so global
+  // pathway accounting stays single-category with zero double counting.
+  let trByBase = index._trByBase;
+  if (!trByBase) {
+    trByBase = new Map();
+    model.rxns.forEach((r, j) => {
+      if (r.removed || !index.isTransportSub[r.ss]) return;
+      const byB = new Map();
+      for (const m of r.m) {
+        const b = model.mets[m].b;
+        if (cur[b]) continue;
+        if (!byB.has(b)) byB.set(b, new Set());
+        byB.get(b).add(model.mets[m].c);
+      }
+      for (const [b, cs] of byB) {
+        if (cs.size < 2) continue;
+        if (!trByBase.has(b)) trByBase.set(b, []);
+        trByBase.get(b).push({ j, comps: cs });
+      }
+    });
+    index._trByBase = trByBase;
+  }
+  const baseComps = new Map();
+  for (const j of inFamily) {
+    for (const m of model.rxns[j].m) {
+      const b = model.mets[m].b;
+      if (cur[b]) continue;
+      let info = baseComps.get(b);
+      if (!info) baseComps.set(b, (info = { comps: new Set(), count: 0 }));
+      info.comps.add(mapComp(model.mets[m].c));
+      info.count++;
+    }
+  }
+  const bridgeCands = [];
+  for (const [b, info] of baseComps) {
+    if (info.comps.size < 2) continue;
+    const pool = trByBase.get(b);
+    if (!pool?.length) continue;
+    const cs = [...info.comps];
+    for (let a = 0; a < cs.length; a++) {
+      for (let k = a + 1; k < cs.length; k++) {
+        const c1 = cs[a], c2 = cs[k];
+        const o1 = orgSet.has(c1), o2 = orgSet.has(c2);
+        if (!o1 && !o2) continue;
+        if ((!o1 && c1 !== "c") || (!o2 && c2 !== "c")) continue;
+        const org = o1 ? c1 : c2;
+        const other = o1 ? c2 : c1;
+        const hits = [];
+        for (const t of pool) {
+          if (inFamily.has(t.j)) continue;
+          let hasOrg = false, hasOther = false;
+          for (const rc of t.comps) {
+            const mc = mapComp(rc);
+            if (mc === org) hasOrg = true;
+            if (mc === other) hasOther = true;
+          }
+          if (hasOrg && hasOther) hits.push(t.j);
+        }
+        if (!hits.length) continue;
+        hits.sort((x, y) => {
+          const fx = Math.abs(f?.v?.[x] ?? 0), fy = Math.abs(f?.v?.[y] ?? 0);
+          if (Math.abs(fy - fx) > 1e-9) return fy - fx;
+          return model.rxns[x].m.length - model.rxns[y].m.length;
+        });
+        bridgeCands.push({ b, org, other, side: other === "c" ? "cyt" : "org", peer: other === "c" ? null : other, alts: hits, flux: Math.abs(f?.v?.[hits[0]] ?? 0), freq: info.count });
+      }
+    }
+  }
+  bridgeCands.sort((a, b) => ((b.flux > 1e-9 ? 1 : 0) - (a.flux > 1e-9 ? 1 : 0)) || (b.flux - a.flux) || (b.freq - a.freq));
+  const borrowed = new Map();
+  for (const br of bridgeCands) {
+    if (borrowed.size >= 18) break;
+    const pick = br.alts.find((j) => !borrowed.has(j));
+    if (pick === undefined) continue;
+    borrowed.set(pick, br);
+    if (!groups.membrane.has(br.org)) groups.membrane.set(br.org, []);
+    groups.membrane.get(br.org).push(pick);
+    transMeta.set(pick, { org: br.org, side: br.side, peer: br.peer });
+    if (br.side === "cyt") anyCytMet = true;
+  }
   const hasCytosol = groups.cytosol.length > 0 || anyCytMet;
   const erAtNucleus = orgSet.has("n") && orgSet.has("r");
 
@@ -324,9 +407,16 @@ export function buildMembraneScene({ model, index, frame: f, compColor, locName 
 
   const nodes = [], edges = [], at = new Map();
   const addRxn = (j, x, y) => {
-    const r = model.rxns[j];
+    const r = model.rxns[j], br = borrowed.get(j);
     at.set("r" + j, nodes.length);
-    nodes.push({ type: 1, ref: j, x, y, label: r.n && r.n.length <= 26 ? r.n : r.id });
+    if (br) {
+      const bn = model.bases[br.b].n;
+      const shortNm = bn.length <= 20 ? bn : bn.slice(0, 19) + "…";
+      const label = br.alts.length > 1 ? `${shortNm} (+${br.alts.length - 1})` : shortNm;
+      nodes.push({ type: 1, ref: j, x, y, label, transport: true, altTrans: br.alts, bridgeBase: br.b });
+    } else {
+      nodes.push({ type: 1, ref: j, x, y, label: r.n && r.n.length <= 26 ? r.n : r.id });
+    }
   };
 
   for (const o of slots) {
@@ -603,6 +693,12 @@ export function buildMembraneScene({ model, index, frame: f, compColor, locName 
   }
 
   for (const j of inFamily) {
+    const ri = at.get("r" + j);
+    if (ri === undefined) continue;
+    const r = model.rxns[j];
+    r.m.forEach((m, q) => { const mi = at.get("m" + m); if (mi !== undefined) edges.push({ r: ri, m: mi, coef: r.c[q] }); });
+  }
+  for (const j of borrowed.keys()) {
     const ri = at.get("r" + j);
     if (ri === undefined) continue;
     const r = model.rxns[j];
