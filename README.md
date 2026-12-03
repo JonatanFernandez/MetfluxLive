@@ -30,8 +30,8 @@ because it uses ES modules, a Web Worker and WebAssembly). No internet connectio
   `js/i18n.js`, the others in `js/i18n/<code>.js`; a missing string falls back to English. The Docs exist in all seven
   languages (English and Spanish in `docs.html`, the others in `docs/<code>.html`, loaded on demand).
 - **Global map** — "Group: cascade" (default) orders pathways top to bottom by reaction steps from the medium (below); "Group: cell" arranges organelles along the inner periphery (cytosol, mitochondrion, ER, Golgi, lysosome, peroxisome, nucleus, extracellular medium), orients membrane transport hubs towards the central cytosol, places cytosolic pathways near the compartments and neighbours they exchange with, and curves flow arcs around unrelated organelles; "Group: pathways" draws one bubble per pathway; "Group: cascade" orders pathways (and, inside a pathway map, metabolites) top to bottom by their number of reaction steps from the medium: medium on top, transport into the cell as step 0, then the intracellular steps. Lines are the carbon one group produces and another consumes. Double-click a group to open its pathway map (○ metabolite, ◆ reaction, cofactors hidden): pathways that span or occupy organelles (including the respiratory chain in oxidative phosphorylation and compartment-split families such as the carnitine shuttle) open in their **membrane view** by default, with a pill button below the top-left breadcrumb to switch between membrane and plain views at any time.
-- **Search** (`Ctrl+K`) — metabolites (name, formula, KEGG/HMDB/ChEBI), reactions (name, ID, EC),
-  genes/enzymes and pathways.
+- **Search** (`Ctrl+K`) and **Ad-hoc path search (`A→B`)** — search metabolites (name, formula, KEGG/HMDB/ChEBI), reactions (name, ID, EC),
+  genes/enzymes and pathways. Click **`A→B`** next to the search bar (or *"Paths from here…"* on any metabolite card / right-click menu) to generate an ad-hoc left-to-right DAG connecting any two metabolites via Yen's *K*-shortest diverse paths using atom conservation (**Carbon**, **Nitrogen**, **any heavy atom**, or **stoichiometric**), restricted to **active fluxes** or across the **full model**; live controls let you **ignore transport reactions** (collapsing compartments to show chemistry-only steps), toggle **co-reactants**, adjust **K** (3/6/10 routes), hover individual routes, or exclude any intermediate metabolite/reaction (`⊘`) on the fly.
 - **Culture medium** — the selector at the top of "Medium and sources" switches between a standard
   DMEM/F-12-like medium, **Plasmax** and **HPLM** (physiological media; concentrations from Table S1 of
   [Vande Voorde et al. 2019](https://pubmed.ncbi.nlm.nih.gov/30613774/)), and **Williams E** as used for
@@ -86,8 +86,8 @@ because it uses ES modules, a Web Worker and WebAssembly). No internet connectio
   from HCT116 RNA-seq TPM (DepMap 26Q3), (6) *E. coli* `ΔarcA` vs. WT differential RNA-seq TF inference
   (Pal et al. 2020, GSE153906), and (7) paired whole-transcriptome RNA-seq and intracellular metabolomics of
   anaerobic *E. coli* regulator knockouts (GSE195954 + ST002076).
-- **Moving around and appearance** — back/forward (‹ ›, Alt+←/→), reactions of other pathways around a selected
-  metabolite, a map centred on any metabolite or reaction (right-click menu, or "adaptive" on click), and an
+- **Moving around and appearance** — back/forward (‹ ›, Alt+←/→), right-panel `←` back button and full breadcrumb trail (restoring both map view and cached FVA / phase-plane results), one-click jumps from any regulon subroute into the full containing pathway with regulated steps highlighted, reactions of other pathways around a selected
+  metabolite, a map centred on any metabolite or reaction (right-click menu, or "adaptive" on click; disabled with an explanation in fixed membrane layouts), and an
   Appearance dialog (backgrounds, accent, flux colour, colour scales, colour-blind safe compartments).
   Docs › The interface; units are explained in Docs › Glossary › Units.
 - **Phones** — on a narrow screen the map fills the screen and a bottom bar opens Setup, Results and More
@@ -392,8 +392,8 @@ porque usa módulos ES, un Web Worker y WebAssembly). No necesita conexión.
   `js/i18n.js`, los demás en `js/i18n/<código>.js`; una cadena que falte se muestra en inglés. Los Docs existen en los siete
   idiomas (inglés y español en `docs.html`, los demás en `docs/<código>.html`, que se cargan al elegirlos).
 - **Mapa global** — «Agrupar: cascada» (por defecto) ordena las rutas de arriba abajo por pasos de reacción desde el medio (ver abajo); «Agrupar: célula» coloca los orgánulos en la periferia interna (citosol, mitocondria, retículo, Golgi, lisosoma, peroxisoma, núcleo, medio extracelular), orienta los nodos de transporte hacia el citosol central, sitúa las rutas citosólicas junto a los compartimentos y vecinos con los que intercambian metabolitos y curva los arcos de flujo para evitar cruzar orgánulos ajenos; «Agrupar: rutas» dibuja una burbuja por ruta; «Agrupar: cascada» ordena las rutas (y, dentro del mapa de una ruta, los metabolitos) de arriba abajo según sus pasos de reacción desde el medio: el medio arriba, el transporte hacia la célula como paso 0 y después los pasos intracelulares. Las líneas son el carbono que un grupo produce y otro consume. Doble clic en un grupo abre el mapa de su ruta (○ metabolito, ◆ reacción, cofactores ocultos): las rutas que atraviesan u ocupan orgánulos (incluyendo la cadena respiratoria en fosforilación oxidativa y familias divididas por compartimento como la lanzadera de carnitina) se abren por defecto en su **vista con membranas**, con un botón debajo de la barra superior izquierda para alternar en cualquier momento entre la vista con y sin membranas.
-- **Buscador** (`Ctrl+K`) — metabolitos (nombre, fórmula, KEGG/HMDB/ChEBI), reacciones (nombre, ID, EC),
-  genes/enzimas y rutas.
+- **Buscador** (`Ctrl+K`) y **búsqueda ad-hoc de rutas (`A→B`)** — busca metabolitos (nombre, fórmula, KEGG/HMDB/ChEBI), reacciones (nombre, ID, EC),
+  genes/enzimas y rutas. El botón **`A→B`** junto al buscador (o *«Rutas desde aquí…»* en cualquier metabolito / menú de clic derecho) genera un mapa dirigido de izquierda a derecha entre dos metabolitos cualesquiera mediante las *K* rutas diversas más cortas (algoritmo de Yen) con conservación de átomos (**Carbono**, **Nitrógeno**, **cualquier átomo pesado** o **estequiométrico**), limitado a **flujos activos** o en **toda la red del modelo**; desde el propio panel de resultados puedes **omitir reacciones de transporte** (fusionando compartimentos para ver solo transformaciones químicas), mostrar **co-reactantes**, cambiar **K** (3/6/10 rutas), iluminar cada ruta al pasar el ratón o excluir cualquier intermediario (`⊘`) al vuelo.
 - **Medio de cultivo** — el selector al principio de «Medio y fuentes» cambia entre un medio estándar tipo
   DMEM/F-12, **Plasmax** y **HPLM** (medios fisiológicos; concentraciones de la Tabla S1 de
   [Vande Voorde et al. 2019](https://pubmed.ncbi.nlm.nih.gov/30613774/)) y **Williams E**, el usado para
@@ -454,9 +454,9 @@ porque usa módulos ES, un Web Worker y WebAssembly). No necesita conexión.
   reguladores a partir de RNA-seq diferencial en *E. coli* `ΔarcA` frente a WT (Pal et al. 2020, GSE153906), y
   (7) RNA-seq de transcriptoma completo y metabolómica intracelular pareados en knockouts de reguladores de
   *E. coli* anaerobia (GSE195954 + ST002076).
-- **Navegación y apariencia** — atrás/adelante (‹ ›, Alt+←/→), reacciones de otras rutas alrededor de un
+- **Navegación y apariencia** — atrás/adelante (‹ ›, Alt+←/→), botón `←` y rastro completo en el panel derecho (restaurando la vista del mapa y conservando en caché los resultados de FVA y plano de fase), salto en un clic desde cualquier subruta de un regulón al pathway general con sus reacciones resaltadas, reacciones de otras rutas alrededor de un
   metabolito seleccionado, mapa centrado en cualquier metabolito o reacción (menú del clic derecho, o
-  «adaptable» al hacer clic) y un diálogo de Apariencia (fondos, acento, color del flujo, escalas de color,
+  «adaptable» al hacer clic; desactivado con explicación en vistas fijas con membranas) y un diálogo de Apariencia (fondos, acento, color del flujo, escalas de color,
   compartimentos aptos para daltonismo). Docs › La interfaz; las unidades en Docs › Glosario › Unidades.
 - **Móviles** — en una pantalla estrecha el mapa ocupa toda la pantalla y una barra inferior abre Ajustes,
   Resultados y Más como paneles deslizantes; pellizco para zoom, doble toque para abrir una ruta, pulsación

@@ -5,9 +5,19 @@ import { t } from "../i18n.js";
 const norm = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 
 export class SearchIndex {
-  constructor(model, index) {
+  constructor(model, index, rxnTags = null) {
     const items = [];
     model.subsystems.forEach((s, i) => items.push({ type: "sub", ref: i, title: s, sub: t("search.nRxns", { n: index.rxnsOfSub[i].length }), hay: norm(s), w: 3 }));
+    if (rxnTags?.rxnsByTag) {
+      for (const [id, list] of rxnTags.rxnsByTag) {
+        if (!list.length) continue;
+        const label = t("rtag." + id);
+        items.push({
+          type: "rxntag", ref: id, title: label, sub: t("search.nRxns", { n: list.length }),
+          hay: norm([label, id, t("rtag.desc." + id)].join(" | ")), name: norm(label), badgeClass: "rtag", w: 2.5,
+        });
+      }
+    }
     model.bases.forEach((b, i) => {
       const live = index.metsOfBase[i].filter((m) => !model.mets[m].removed);
       if (!live.length) return; // every compartment removed by a model edit

@@ -25,6 +25,55 @@
         <input id="search" type="search" data-i18n-ph="h.search" autocomplete="off" spellcheck="false">
         <div id="searchResults" class="dropdown" hidden></div>
       </div>
+      <div class="pq-wrap" id="pqWrap">
+        <button id="pqBtn" class="pq-btn" type="button" data-i18n-title="pq.btnTitle" data-i18n-aria="pq.btnTitle">A→B</button>
+        <div id="pqPop" class="pq-pop" hidden>
+          <div class="pq-head"><b data-i18n="pq.title"></b><button type="button" id="pqClose" class="icon" aria-label="×">×</button></div>
+          <div class="pq-field">
+            <label for="pqFrom" data-i18n="pq.from"></label>
+            <div class="pq-inp-row">
+              <div class="pq-search"><input id="pqFrom" type="search" data-i18n-ph="pq.phFrom" autocomplete="off" spellcheck="false"><div id="pqFromRes" class="dropdown" hidden></div></div>
+              <select id="pqFromComp" class="pq-comp" data-i18n-title="pq.compTitle"></select>
+            </div>
+          </div>
+          <div class="pq-swap-row"><button type="button" id="pqSwap" class="link" data-i18n-title="pq.swap">⇅</button></div>
+          <div class="pq-field">
+            <label for="pqTo" data-i18n="pq.to"></label>
+            <div class="pq-inp-row">
+              <div class="pq-search"><input id="pqTo" type="search" data-i18n-ph="pq.phTo" autocomplete="off" spellcheck="false"><div id="pqToRes" class="dropdown" hidden></div></div>
+              <select id="pqToComp" class="pq-comp" data-i18n-title="pq.compTitle"></select>
+            </div>
+          </div>
+          <div class="pq-opts">
+            <select id="pqMode" data-i18n-title="pq.modeTitle">
+              <option value="all" data-i18n="pq.modeAll"></option>
+              <option value="active" data-i18n="pq.modeActive"></option>
+            </select>
+            <select id="pqEl" data-i18n-title="pq.elTitle">
+              <option value="any" data-i18n="pq.elAny"></option>
+              <option value="C" data-i18n="pq.elC"></option>
+              <option value="N" data-i18n="pq.elN"></option>
+              <option value="P" data-i18n="pq.elP"></option>
+              <option value="S" data-i18n="pq.elS"></option>
+              <option value="stoich" data-i18n="pq.elStoich"></option>
+            </select>
+          </div>
+          <label class="pq-chk"><input type="checkbox" id="pqNoTrans"> <span data-i18n="pq.noTransport"></span></label>
+          <details class="pq-adv">
+            <summary data-i18n="pq.advTitle"></summary>
+            <div class="pq-adv-body">
+              <label class="pq-chk"><input type="checkbox" id="pqAllowCur"> <span data-i18n="pq.allowCur"></span></label>
+              <label class="pq-chk"><input type="checkbox" id="pqAllowDeoxy"> <span data-i18n="pq.allowDeoxy"></span></label>
+              <label class="pq-chk"><input type="checkbox" id="pqAllowMacro"> <span data-i18n="pq.allowMacro"></span></label>
+              <p class="hint" data-i18n="pq.advWarn"></p>
+            </div>
+          </details>
+          <div class="pq-foot">
+            <span class="hint" id="pqErr"></span>
+            <button type="button" id="pqGo" class="primary" data-i18n="pq.go"></button>
+          </div>
+        </div>
+      </div>
     </div>
     <div class="tb-center">
       <div class="segmented" id="modeToggle" role="tablist" data-i18n-aria="h.modeAria">

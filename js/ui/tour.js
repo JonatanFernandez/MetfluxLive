@@ -10,6 +10,7 @@ export const TOUR_STEPS = [
   { id: "welcome" },
   { id: "model", sel: "#modelSelect" },
   { id: "search", sel: "#topbar .search, #search" },
+  { id: "pathquery", sel: "#pqBtn" },
   { id: "mode", sel: "#modeToggle" },
   { id: "run", sel: "#runBtn" },
   // 3 main analysis tabs overview
@@ -52,6 +53,7 @@ export const TOUR_STEPS_MOBILE = [
   { id: "tabs", sel: "#mTabs", sheet: "" },
   { id: "model", sel: "#modelSelect", sheet: "" },
   { id: "search", sel: "#topbar .search", sheet: "" },
+  { id: "pathquery", sel: "#pqBtn", sheet: "" },
   { id: "run", sel: "#runBtn", sheet: "" },
   { id: "taskTabs", sel: "#taskTabs", sheet: "left", task: "sim" },
   { id: "context", sel: "#secContext", sheet: "left", task: "sim" },

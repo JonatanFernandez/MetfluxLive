@@ -376,7 +376,8 @@ export class MapView {
   /** Whether a reaction node is visible under the active/idle/KO-blocked toggles. */
   _rxnVis(n) {
     if (n.hidden) return false;
-    if (n.s > 0 || this.masked || this.scene.kind !== "sub") return true;
+    if (n.s > 0 || this.masked || this.scene.kind !== "sub" || this.scene.pathQuery) return true;
+    if (this.marks && this.marks.has(n.ref)) return true;
     if (this.mtbOn && (n.mtbObs || n.mtbTop)) return true;
     if (this.rnaOn && Number.isFinite(n.rnaFc) && Math.abs(n.rnaFc) >= 0.35) return true;
     return n.impossible ? this.options.blocked : this.options.inactive;
@@ -748,6 +749,11 @@ export class MapView {
           if (n.unc) ctx.setLineDash([3, 2.5]);
           ctx.globalAlpha = a * (n.s ? 1 : 0.5); ctx.stroke(); ctx.setLineDash([]);
         }
+        if (n.endpoint) {
+          ctx.beginPath(); ctx.arc(sx[i], sy[i], r + 4.5, 0, 6.283);
+          ctx.strokeStyle = n.endpoint === "from" ? TH.regUp : TH.extHi;
+          ctx.lineWidth = 2.4; ctx.globalAlpha = a; ctx.stroke();
+        }
       } else {
         ctx.save(); ctx.translate(sx[i], sy[i]); ctx.rotate(Math.PI / 4);
         const hasRna = this.rnaOn && Number.isFinite(n.rnaFc);
@@ -809,13 +815,20 @@ export class MapView {
           // way the regulator pushes the step, which is the whole point of marking a regulon: a double ring
           // in green for up, amber for down, and the plain violet ring when the targets disagree.
           const d = this.markDir ? this.markDir.get(n.ref) : undefined;
-          ctx.strokeStyle = d > 0 ? TH.regUp : d < 0 ? TH.regDown : TH.gene;
+          const col = d > 0 ? TH.regUp : d < 0 ? TH.regDown : TH.gene;
+          const prevA = ctx.globalAlpha;
+          ctx.globalAlpha = 0.16;
+          ctx.fillStyle = col;
+          ctx.beginPath(); ctx.arc(sx[i], sy[i], r * 1.5 + 9.5, 0, 6.283); ctx.fill();
+          ctx.globalAlpha = 1;
+          ctx.strokeStyle = col;
           ctx.beginPath(); ctx.arc(sx[i], sy[i], r * 1.5 + 6, 0, 6.283);
           ctx.lineWidth = d === undefined ? 2 : 2.6; ctx.stroke();
           if (d > 0 || d < 0) { // second, tighter ring: visible at a glance among the other rings
             ctx.beginPath(); ctx.arc(sx[i], sy[i], r * 1.5 + 2.6, 0, 6.283);
             ctx.lineWidth = 1.4; ctx.stroke();
           }
+          ctx.globalAlpha = prevA;
         }
         if (n.pert !== undefined) { // knocked out / knocked down
           ctx.beginPath(); ctx.arc(sx[i], sy[i], r * 1.5 + 3, 0, 6.283);
@@ -848,8 +861,18 @@ export class MapView {
       const col = n.type === 0 ? (active || hl ? TH.labelOn : TH.labelOff) : (active || hl ? TH.rxnLabelOn : TH.rxnLabelOff);
       if (this._label(ctx, n.label, sx[i], sy[i] + r + size * 0.75, size, col, boxes)) drawn++;
     };
+    // When only a subset of reactions on the map is marked (e.g. a regulon highlighted inside a full pathway),
+    // prioritize their labels so the regulated steps stand out immediately in context.
+    let rxnCount = 0, markedInScene = 0;
+    if (this.marks?.size) {
+      for (const n of ns) if (n.type === 1) { rxnCount++; if (this.marks.has(n.ref)) markedInScene++; }
+    }
+    const partialMarks = markedInScene > 0 && markedInScene < rxnCount;
     for (const i of near) if (this._vis(ns[i])) drawLabel(i);
-    ns.forEach((n, i) => { if ((n.ghost || (this.mtbOn && n.mtbTop)) && !near.has(i) && this._vis(n) && onScreen(i)) drawLabel(i); });
+    ns.forEach((n, i) => {
+      const prio = n.ghost || n.endpoint || (this.mtbOn && n.mtbTop) || (partialMarks && n.type === 1 && this.marks.has(n.ref));
+      if (prio && !near.has(i) && this._vis(n) && onScreen(i)) drawLabel(i);
+    });
     for (const i of order) { if (drawn >= maxLabels) break; if (!near.has(i) && want(i)) drawLabel(i); }
   }
 

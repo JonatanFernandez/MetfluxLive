@@ -38,6 +38,9 @@ import { loadTracers, tracerLabel } from "./core/tracerlib.js";
 import { QUANTITIES, ATOM_Q, COFACTOR_Q, REDOX_PAIRS, carrierBases, excludedPools, carrierShare, transferableAtoms, cofactorWeights, groupEnergy, dgRunning } from "./core/flows.js";
 import { buildMembraneFamilies, compsUsedBySubsystem, subsystemFamily, buildEtcScene, buildMembraneScene } from "./scenes/membrane.js";
 import { buildRegulonScene, buildFocusScene } from "./scenes/regulon.js";
+import { findMetabolicPaths, suggestElementForBase } from "./core/pathfind.js";
+import { buildPathQueryScene } from "./scenes/pathquery.js";
+import { RXN_TAGS, classifyReaction, buildReactionTagIndex } from "./core/rxntags.js";
 
 const SESSION_FORMAT = "metfluxlive-session";
 
@@ -54,6 +57,17 @@ const S = {
   base: null, edits: [], edited: null, editMode: false, // model editor: published model + edit operations
   scenarios: [], compare: null, // comparison mode: saved scenarios, id of the one compared with
 };
+const PQ = {
+  fromBase: -1, fromComp: null, toBase: -1, toComp: null,
+  mode: "all", element: "any", noTransport: false,
+  allowCurrency: false, allowDeoxy: false, allowMacro: false,
+  maxPaths: 6, maxSteps: 14, showCo: false,
+  avoidBases: [], avoidRxns: [],
+  result: null, pathNodeSets: [], expanded: new Set([0]),
+};
+const rxnTagIndex = () => (S.model ? (S.rxnTags || (S.rxnTags = buildReactionTagIndex(S.model))) : null);
+const RTAG_GROUP = new Map(RXN_TAGS.map((x) => [x.id, x.group]));
+const RTAG_UI = { activeOnly: false, filter: "" };
 let map, editor, compare;
 const small = (s) => ` <small style="color:var(--muted);font-weight:400">${s}</small>`;
 // dG'm (kJ/mol, low end of the estimate) above which a direction is impossible in any cell
@@ -153,6 +167,7 @@ async function loadModel(slug, opts = {}) {
     $("loadingText").textContent = t("load.solver");
     mtbClear(false);
     regClear(false);
+    pqReset();
     REG.data = null; REG.index = null; REG.slug = null;   // the cached file belongs to the previous model
     updateRegButton();
     rebuildModel();
@@ -214,7 +229,8 @@ function rebuildModel() {
     dGsd: Float64Array.from(S.model.rxns, (r) => (!r.user && th[r.id] ? th[r.id][1] : NaN)),
     hasDG: !!B.thermo,
   };
-  S.search = new SearchIndex(S.model, S.index);
+  S.rxnTags = null;
+  S.search = new SearchIndex(S.model, S.index, rxnTagIndex());
   S.sim?.dispose();
   S.sim = new Simulator(S.model, S.structures, S.atommaps);
   computeContextBlock();
@@ -536,16 +552,17 @@ function openGlobal() {
 }
 
 /** Open a pathway map; `grp` restricts a list view to one cell-view group. */
-function openSubsystem(ss, keepSel = false, grp = null, asPart = false) {
+function openSubsystem(ss, keepSel = false, grp = null, asPart = false, preserveTrail = false) {
   // Any drawable pathway that spans or occupies an organelle opens with its membranes by default, from every
   // entry point (cell view, pathway view, cascade, search). The plain pathway view stays one click away via
   // `asPart = true` (the top-left switcher button or the sidebar card).
   if (!asPart && !NAV.restoring) {
     const fam = familyOf(ss);
-    if (fam && openMembraneView(ss, false, keepSel)) return;
+    if (fam && openMembraneView(ss, false, keepSel, preserveTrail)) return;
   }
   const sc = subScene(ss);
   if (S.view?.kind !== (sc ? "sub" : "list") || S.view.ss !== ss || (S.view.grp ?? null) !== grp) navPush();
+  if (!keepSel && !preserveTrail && !NAV.restoring) SEL_TRAIL = [];
   S.view = { kind: sc ? "sub" : "list", ss, grp: sc ? null : grp, part: asPart || undefined };
   if (!keepSel) S.sel = grp !== null && !sc ? { type: "grp", g: grp } : { type: "sub", ss };
   if (sc) { $("listView").hidden = true; map.setScene(sc); }
@@ -554,7 +571,7 @@ function openSubsystem(ss, keepSel = false, grp = null, asPart = false) {
   if (sc) map.fit(false, true);
 }
 
-const openGroup = (g) => openSubsystem(cellLayout().groups[g].ss, false, g);
+const openGroup = (g, preserveTrail = false) => openSubsystem(cellLayout().groups[g].ss, false, g, false, preserveTrail);
 
 function closeMembMenu() { const m = $("membMenu"); if (m) m.hidden = true; }
 if (typeof document !== "undefined") {
@@ -578,6 +595,8 @@ function renderCrumbs() {
       ? t("crumb.membrane", { name: cn.ref })
       : cn.type === "regulon"
       ? t("crumb.regulon", { tf: cn.ref })
+      : cn.type === "pathquery"
+      ? `${S.model.bases[PQ.fromBase]?.n || "?"} → ${S.model.bases[PQ.toBase]?.n || "?"}`
       : t("crumb.focus", { n: cn.type === "met" ? S.index.metName(cn.ref) : S.model.rxns[cn.ref].n });
     c.append(sep, cur);
   } else if (S.view.kind !== "global") {
@@ -642,6 +661,49 @@ function renderCrumbs() {
         mw.hidden = true;
         mb.onclick = null;
       }
+    } else if (S.view.kind === "focus" && S.view.center?.type === "regulon") {
+      const tf = S.view.center.ref;
+      const pws = routePathways(activeRegulonRouteRxns());
+      if (pws.length === 1) {
+        mw.hidden = false;
+        mb.className = "memb-pill";
+        mb.textContent = "↗ " + t("reg.viewInPath", { name: pws[0].name });
+        mb.title = t("reg.viewInPathTip", { tf, name: pws[0].name });
+        mb.onclick = () => openRegulonPathway(pws[0].ss);
+      } else if (pws.length > 1) {
+        mw.hidden = false;
+        mb.className = "memb-pill has-menu";
+        mb.textContent = "↗ " + t("reg.viewInPaths", { n: pws.length });
+        mb.title = t("reg.choosePathTip", { tf });
+        const head = document.createElement("div");
+        head.className = "mm-head";
+        head.textContent = t("reg.choosePath", { tf });
+        mm.appendChild(head);
+        for (const p of pws.slice(0, 10)) {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.role = "menuitem";
+          const nm = document.createElement("span");
+          nm.className = "mm-nm";
+          nm.textContent = p.name;
+          const cnt = document.createElement("span");
+          cnt.className = "mm-n";
+          cnt.textContent = String(p.count);
+          b.append(nm, cnt);
+          b.onclick = () => { mm.hidden = true; openRegulonPathway(p.ss); };
+          mm.appendChild(b);
+        }
+        mb.onclick = (e) => { e.stopPropagation(); mm.hidden = !mm.hidden; };
+      } else {
+        mw.hidden = true;
+        mb.onclick = null;
+      }
+    } else if (S.view.kind === "focus" && S.view.center?.type === "pathquery") {
+      mw.hidden = false;
+      mb.className = PQ.noTransport ? "memb-pill plain" : "memb-pill";
+      mb.textContent = PQ.noTransport ? t("pq.showTransPill") : t("pq.hideTransPill");
+      mb.title = t("pq.noTransportTip");
+      mb.onclick = () => { PQ.noTransport = !PQ.noTransport; runPathQuery(true); };
     } else {
       mw.hidden = true;
       mb.onclick = null;
@@ -671,7 +733,15 @@ function renderListView(mask) {
     const v = f ? f.v[j] : 0;
     return `<tr data-rxn="${j}"><td>${S.model.rxns[j].id}</td><td>${esc(S.model.rxns[j].n)}</td><td>${esc(S.index.equation(j, v || (ref ? ref.v[j] : 0)))}</td>${ref ? `<td class="num">${fmtFlux(ref.v[j])}</td>` : ""}<td class="num">${fmtFlux(v)}</td></tr>`;
   }).join("")}</tbody></table>`;
-  box.querySelectorAll("tr[data-rxn]").forEach((tr) => { tr.onclick = () => { S.sel = { type: "rxn", rxn: +tr.dataset.rxn }; renderDetails(); }; });
+  box.querySelectorAll("tr[data-rxn]").forEach((tr) => {
+    tr.onclick = () => {
+      navPush();
+      const parent = viewCardSel();
+      SEL_TRAIL = parent ? [trailEntry(parent)] : [];
+      S.sel = { type: "rxn", rxn: +tr.dataset.rxn };
+      renderDetails();
+    };
+  });
 }
 
 // ------------------------------------------------------------- navigation ----
@@ -684,10 +754,29 @@ let SEL_TRAIL = [];   // the sidebar breadcrumb; declared here because navState(
 // walks the hierarchy. Back and forward answer "where was I a moment ago?" and walk time -- which is the
 // only way to undo a sideways move, such as leaving a pathway for a regulon, or to return to the previous
 // reaction after zooming into another one. The history carries the breadcrumb so the two never disagree.
-const navState = () => ({ view: { ...S.view }, sel: S.sel ? { ...S.sel } : null, cam: { ...map.cam }, trail: SEL_TRAIL.slice() });
-const sameNavState = (a, b) => a && b && a.view?.kind === b.view?.kind && a.view?.ss === b.view?.ss
-  && a.view?.center?.ref === b.view?.center?.ref
-  && JSON.stringify(a.sel || null) === JSON.stringify(b.sel || null);
+const cloneView = (v) => (v ? { ...v, center: v.center ? { ...v.center } : undefined } : null);
+const sameSel = (a, b) => JSON.stringify(a || null) === JSON.stringify(b || null);
+function sameView(a, b) {
+  if (!a || !b || a.kind !== b.kind || a.ss !== b.ss || (a.grp ?? null) !== (b.grp ?? null)) return false;
+  if (!!a.part !== !!b.part) return false;
+  const ca = a.center, cb = b.center;
+  if (!ca && !cb) return true;
+  if (!ca || !cb) return false;
+  return ca.type === cb.type && ca.ref === cb.ref && (ca.ss ?? -1) === (cb.ss ?? -1) && (ca.routeIdx ?? 0) === (cb.routeIdx ?? 0);
+}
+/** The card that represents the current map view itself (pathway, membrane family, or regulon), or null for global/focus. */
+function viewCardSel() {
+  if (!S.view) return null;
+  if (S.view.kind === "sub") return { type: "sub", ss: S.view.ss };
+  if (S.view.kind === "list") return S.view.grp != null ? { type: "grp", g: S.view.grp } : { type: "sub", ss: S.view.ss };
+  if (S.view.kind === "focus" && S.view.center?.type === "membrane") return { type: "membrane", base: S.view.center.ref, ss: S.view.center.ss ?? -1 };
+  if (S.view.kind === "focus" && S.view.center?.type === "regulon") return { type: "regulon", tf: S.view.center.ref };
+  if (S.view.kind === "focus" && S.view.center?.type === "pathquery") return { type: "pathquery" };
+  return null;
+}
+const trailEntry = (sel = S.sel) => ({ sel: sel ? { ...sel } : null, view: cloneView(S.view), cam: { ...map.cam } });
+const navState = () => ({ view: cloneView(S.view), sel: S.sel ? { ...S.sel } : null, cam: { ...map.cam }, trail: SEL_TRAIL.map((e) => ({ sel: e.sel ? { ...e.sel } : null, view: cloneView(e.view), cam: e.cam ? { ...e.cam } : null })) });
+const sameNavState = (a, b) => a && b && sameView(a.view, b.view) && sameSel(a.sel, b.sel);
 function navPush() {
   if (NAV.restoring || !S.model || !S.view) return;
   const st = navState();
@@ -697,6 +786,34 @@ function navPush() {
   NAV.fwd = [];
   renderNavBtns();
 }
+function restoreView(v, cam) {
+  if (!v) return;
+  if (sameView(v, S.view)) {
+    if (cam) { map.cam = { ...cam }; map.camTarget = null; }
+    return;
+  }
+  const prev = NAV.restoring;
+  NAV.restoring = true;
+  try {
+    if (v.kind === "global") openGlobal();
+    else if (v.kind === "focus") {
+      if (v.center?.type === "membrane") {
+        const fam = membraneFamilies().get(v.center.ref);
+        const ss = v.center.originSs >= 0 ? v.center.originSs : (fam ? fam[0].ss : (v.center.ss ?? -1));
+        if (ss < 0 || !openMembraneView(ss, false, true, true)) openGlobal();
+      } else if (v.center?.type === "regulon") {
+        const rxns = REG.result?.tfs.find((x) => x.tf === v.center.ref)?.metRxns
+          || (REG.markedTf === v.center.ref ? REG.markedRxns : null)
+          || (REG.index ? regulonReactions(REG.index, v.center.ref).rxns : null);
+        if (!rxns?.size || !openRegulonView(rxns, true, v.center.ref, v.center.routeIdx ?? 0)) openGlobal();
+      } else if (v.center?.type === "pathquery") {
+        if (PQ.fromBase >= 0 && PQ.toBase >= 0) runPathQuery(true);
+        else openGlobal();
+      } else openFocus(v.center);
+    } else openSubsystem(v.ss, true, v.grp ?? null, !!v.part, true);
+    if (cam) { map.cam = { ...cam }; map.camTarget = null; }
+  } finally { NAV.restoring = prev; }
+}
 function navGo(dir) {
   const from = dir < 0 ? NAV.back : NAV.fwd, to = dir < 0 ? NAV.fwd : NAV.back;
   if (!from.length) return;
@@ -704,23 +821,16 @@ function navGo(dir) {
   const st = from.pop();
   NAV.restoring = true;
   try {
-    const v = st.view;
-    if (v.kind === "global") openGlobal();
-    else if (v.kind === "focus") {
-      if (v.center?.type === "membrane") {
-        const fam = membraneFamilies().get(v.center.ref);
-        const ss = v.center.originSs >= 0 ? v.center.originSs : (fam ? fam[0].ss : (v.center.ss ?? -1));
-        if (ss < 0 || !openMembraneView(ss)) openGlobal();
-      } else if (v.center?.type === "regulon") {
-        const rxns = REG.result?.tfs.find((x) => x.tf === v.center.ref)?.metRxns || REG.markedRxns;
-        if (!rxns?.size || !openRegulonView(rxns, true, v.center.ref, v.center.routeIdx ?? 0)) openGlobal();
-      } else openFocus(v.center);
-    } else openSubsystem(v.ss, true, v.grp ?? null, !!v.part);
+    restoreView(st.view, st.cam);
+    if (st.sel?.type === "regulon" && REG.markedTf !== st.sel.tf) regSyncMark(st.sel.tf);
     S.sel = st.sel;
     SEL_TRAIL = st.trail ? st.trail.slice() : [];
-    map.cam = { ...st.cam }; map.camTarget = null;
     applyGhosts();
     if (st.sel?.type === "met" || st.sel?.type === "rxn") map.selected = map.findNode(st.sel.type === "met" ? 0 : 1, st.sel.type === "met" ? st.sel.met : st.sel.rxn);
+    else if (st.sel?.type === "grp" && map.scene.cell) map.selected = map.findNode(2, st.sel.g);
+    else if (st.sel?.type === "sub" && map.scene.kind === "global" && !map.scene.cell) map.selected = map.findNode(2, st.sel.ss);
+    else map.selected = -1;
+    applyFrame();
     renderDetails();
   } finally { NAV.restoring = false; }
   renderNavBtns();
@@ -730,6 +840,7 @@ function renderNavBtns() { if (!$("navBack")) return; $("navBack").disabled = !N
 
 /** Open the pathway of a reaction (a reaction of another pathway clicked on the map) and select it there. */
 function goToPathwayOf(j) {
+  descend({ type: "rxn", rxn: j });
   S.sel = { type: "rxn", rxn: j };
   openSubsystem(S.model.rxns[j].ss, true);
   const i = map.findNode(1, j);
@@ -744,12 +855,12 @@ function goToPathwayOf(j) {
 function applyGhosts(force = false) {
   const cur = map.scene, base = cur.ghostBase || cur, f = frame();
   let m = null;
-  // Which views may fan out a metabolite's other reactions. A pathway may, and so may a regulon, where a
-  // metabolite at the edge of the stretch would otherwise look like a dead end -- the reactions that feed or
-  // drain it are exactly what you want to click on next. A metabolite-centred focus scene may not: it has
-  // already fanned them out by construction, and doing it twice would draw each one on top of itself.
+  // Which views may fan out a metabolite's other reactions. A pathway may, and so may a regulon,
+  // membrane view, or A->B path query, where a metabolite at the edge of the stretch would otherwise
+  // look like a dead end -- the reactions that feed or drain it are exactly what you want to click on
+  // next. A metabolite-centred focus scene may not: it has already fanned them out by construction.
   const hosts = S.view.kind === "sub"
-    || (S.view.kind === "focus" && (S.view.center?.type === "regulon" || S.view.center?.type === "membrane"));
+    || (S.view.kind === "focus" && (S.view.center?.type === "regulon" || S.view.center?.type === "membrane" || S.view.center?.type === "pathquery"));
   if (hosts && S.sel?.type === "met" && f && base.nodes.some((n) => n.type === 0 && n.ref === S.sel.met)) m = S.sel.met;
   if (m === null) { if (cur.ghostBase) { map.setScene(base, true); map.selected = -1; applyFrame(); } return; }
   if (!force && cur.ghostBase && cur.ghostOf === m && cur.ghostResult === S.result && cur.ghostFrame === S.frameIdx) return;
@@ -855,7 +966,7 @@ function membraneHtml(base, soloSs = -1) {
 }
 
 /** Open the membrane view of the family a subsystem belongs to. */
-function openMembraneView(ss, quiet = false, keepSel = false) {
+function openMembraneView(ss, quiet = false, keepSel = false, preserveTrail = false) {
   const fam = familyOf(ss);
   if (!fam) return false;
   const sc = etcScene(ss) || membraneScene(fam.base, fam.parts);
@@ -864,13 +975,260 @@ function openMembraneView(ss, quiet = false, keepSel = false) {
   S.view = { kind: "focus", ss: -1, center: { type: "membrane", ref: fam.base, ss: fam.solo ? ss : -1, originSs: ss } };
   $("listView").hidden = true;
   map.setScene(sc);
-  resetTrail();
+  if (!keepSel && !preserveTrail && !NAV.restoring) SEL_TRAIL = [];
   if (!keepSel) S.sel = { type: "membrane", base: fam.base, ss: fam.solo ? ss : -1 };
   renderCrumbs(); applyFrame(); renderDetails();
   return true;
 }
 
 const focusScene = (center) => buildFocusScene({ model: S.model, index: S.index, frame: frame() }, center);
+
+// ------------------------------------------------ ad-hoc path search (From X to Z) ----
+function pqReset() {
+  PQ.fromBase = -1; PQ.fromComp = null; PQ.toBase = -1; PQ.toComp = null;
+  PQ.avoidBases = []; PQ.avoidRxns = []; PQ.result = null; PQ.pathNodeSets = []; PQ.expanded = new Set([0]);
+  if ($("pqFrom")) $("pqFrom").value = "";
+  if ($("pqTo")) $("pqTo").value = "";
+  if ($("pqFromComp")) $("pqFromComp").textContent = "";
+  if ($("pqToComp")) $("pqToComp").textContent = "";
+  if ($("pqErr")) $("pqErr").textContent = "";
+  closePathPopover();
+}
+
+function pqPopulateComp(selEl, baseIdx, selectedComp = null) {
+  if (!selEl) return;
+  selEl.textContent = "";
+  selEl.add(new Option(t("pq.anyComp"), ""));
+  if (baseIdx >= 0 && S.index?.metsOfBase?.[baseIdx]) {
+    const comps = [...new Set(S.index.metsOfBase[baseIdx].filter((m) => !S.model.mets[m].removed).map((m) => S.model.mets[m].c))];
+    for (const c of comps) selEl.add(new Option(compName(c), c));
+    selEl.disabled = comps.length <= 1;
+    if (selectedComp && comps.includes(selectedComp)) selEl.value = selectedComp;
+    else selEl.value = "";
+  } else {
+    selEl.disabled = true;
+  }
+}
+
+function closePathPopover() {
+  const pop = $("pqPop");
+  if (pop) pop.hidden = true;
+  if ($("pqFromRes")) $("pqFromRes").hidden = true;
+  if ($("pqToRes")) $("pqToRes").hidden = true;
+}
+
+function openPathPopover(seedFromBase = -1, seedFromComp = null) {
+  const pop = $("pqPop");
+  if (!pop || !S.model) return;
+  if (seedFromBase >= 0) {
+    PQ.fromBase = seedFromBase;
+    PQ.fromComp = seedFromComp || null;
+    PQ.element = suggestElementForBase(S.model, seedFromBase);
+    PQ.avoidBases = []; PQ.avoidRxns = [];
+  }
+  $("pqFrom").value = PQ.fromBase >= 0 ? (S.model.bases[PQ.fromBase]?.n || "") : "";
+  $("pqTo").value = PQ.toBase >= 0 ? (S.model.bases[PQ.toBase]?.n || "") : "";
+  pqPopulateComp($("pqFromComp"), PQ.fromBase, PQ.fromComp);
+  pqPopulateComp($("pqToComp"), PQ.toBase, PQ.toComp);
+  $("pqMode").value = PQ.mode;
+  $("pqEl").value = PQ.element;
+  $("pqNoTrans").checked = PQ.noTransport;
+  if ($("pqAllowCur")) $("pqAllowCur").checked = PQ.allowCurrency;
+  if ($("pqAllowDeoxy")) $("pqAllowDeoxy").checked = PQ.allowDeoxy;
+  if ($("pqAllowMacro")) $("pqAllowMacro").checked = PQ.allowMacro;
+  $("pqErr").textContent = "";
+  pop.hidden = false;
+  if (PQ.fromBase >= 0 && PQ.toBase < 0) { $("pqTo").focus(); $("pqTo").select(); }
+  else { $("pqFrom").focus(); $("pqFrom").select(); }
+}
+
+/** Run the current "From X to Z" query and open (or refresh) the ad-hoc subgraph view. */
+function runPathQuery(refresh = false) {
+  if (!S.model || PQ.fromBase < 0 || PQ.toBase < 0) return;
+  const f = frame();
+  PQ.result = findMetabolicPaths(
+    { model: S.model, index: S.index, structures: S.structures, atommaps: S.atommaps, frame: f, ctxBlock: S.ctxBlock },
+    {
+      fromBase: PQ.fromBase, fromComp: PQ.fromComp,
+      toBase: PQ.toBase, toComp: PQ.toComp,
+      mode: PQ.mode, element: PQ.element, noTransport: PQ.noTransport,
+      allowCurrency: PQ.allowCurrency, allowDeoxy: PQ.allowDeoxy, allowMacro: PQ.allowMacro,
+      maxPaths: PQ.maxPaths, maxSteps: PQ.maxSteps,
+      avoidBases: PQ.avoidBases, avoidRxns: PQ.avoidRxns,
+    },
+  );
+  const { scene, pathNodeSets } = buildPathQueryScene({ model: S.model, index: S.index, frame: f, showCo: PQ.showCo }, PQ.result);
+  PQ.pathNodeSets = pathNodeSets;
+  if (!refresh) {
+    PQ.expanded = new Set([0]);
+    if (!NAV.restoring) {
+      if (S.sel && S.sel.type !== "pathquery") descend({ type: "pathquery" });
+      else navPush();
+    }
+  }
+  S.view = { kind: "focus", ss: -1, center: { type: "pathquery", ref: `${PQ.fromBase}->${PQ.toBase}`, fromBase: PQ.fromBase, toBase: PQ.toBase } };
+  $("listView").hidden = true;
+  if (scene) {
+    map.setScene(scene, refresh);
+    if (!refresh) map.fit(false, true);
+  } else {
+    map.setScene({ kind: "empty", nodes: [], edges: [] }, true);
+  }
+  S.sel = { type: "pathquery" };
+  renderCrumbs();
+  applyFrame();
+  renderDetails();
+}
+
+function pathQueryHtml() {
+  const { model } = S, r = PQ.result, f = frame();
+  const fromName = model.bases[PQ.fromBase]?.n || "?";
+  const toName = model.bases[PQ.toBase]?.n || "?";
+  const fromTag = !PQ.noTransport && PQ.fromComp ? ` [${PQ.fromComp}]` : "";
+  const toTag = !PQ.noTransport && PQ.toComp ? ` [${PQ.toComp}]` : "";
+  let h = `<div class="kind">${t("pq.kind")}</div><h3>${esc(fromName + fromTag)} → ${esc(toName + toTag)}</h3>`;
+
+  // Live controls: change mode, element, K, transport collapse, co-reactants, or advanced filters right from the panel
+  const advOpen = PQ.allowCurrency || PQ.allowDeoxy || PQ.allowMacro ? " open" : "";
+  h += `<div class="pq-live">`
+    + `<div class="pq-live-row">`
+    + `<select id="pqLiveMode" title="${esc(t("pq.modeTitle"))}"><option value="all"${PQ.mode === "all" ? " selected" : ""}>${esc(t("pq.modeAll"))}</option><option value="active"${PQ.mode === "active" ? " selected" : ""}>${esc(t("pq.modeActive"))}</option></select>`
+    + `<select id="pqLiveEl" title="${esc(t("pq.elTitle"))}"><option value="any"${PQ.element === "any" ? " selected" : ""}>${esc(t("pq.elAny"))}</option><option value="C"${PQ.element === "C" ? " selected" : ""}>${esc(t("pq.elC"))}</option><option value="N"${PQ.element === "N" ? " selected" : ""}>${esc(t("pq.elN"))}</option><option value="P"${PQ.element === "P" ? " selected" : ""}>${esc(t("pq.elP"))}</option><option value="S"${PQ.element === "S" ? " selected" : ""}>${esc(t("pq.elS"))}</option><option value="stoich"${PQ.element === "stoich" ? " selected" : ""}>${esc(t("pq.elStoich"))}</option></select>`
+    + `<select id="pqLiveK" title="${esc(t("pq.kTitle"))}">${[3, 6, 10].map((k) => `<option value="${k}"${PQ.maxPaths === k ? " selected" : ""}>${t("pq.kOpt", { k })}</option>`).join("")}</select>`
+    + `</div>`
+    + `<div class="pq-live-chks">`
+    + `<label title="${esc(t("pq.noTransportTip"))}"><input type="checkbox" id="pqLiveNoTrans"${PQ.noTransport ? " checked" : ""}> ${esc(t("pq.noTransport"))}</label>`
+    + `<label title="${esc(t("pq.showCoTip"))}"><input type="checkbox" id="pqLiveCo"${PQ.showCo ? " checked" : ""}> ${esc(t("pq.showCo"))}</label>`
+    + `</div>`
+    + `<details class="pq-adv"${advOpen}><summary>${esc(t("pq.advTitle"))}</summary><div class="pq-adv-body">`
+    + `<label class="pq-chk"><input type="checkbox" id="pqLiveAllowCur"${PQ.allowCurrency ? " checked" : ""}> <span>${esc(t("pq.allowCur"))}</span></label>`
+    + `<label class="pq-chk"><input type="checkbox" id="pqLiveAllowDeoxy"${PQ.allowDeoxy ? " checked" : ""}> <span>${esc(t("pq.allowDeoxy"))}</span></label>`
+    + `<label class="pq-chk"><input type="checkbox" id="pqLiveAllowMacro"${PQ.allowMacro ? " checked" : ""}> <span>${esc(t("pq.allowMacro"))}</span></label>`
+    + `<p class="hint">${esc(t("pq.advWarn"))}</p></div></details>`
+    + `<div class="actions"><button type="button" id="pqLiveFlip">⇄ ${esc(t("pq.swap"))}</button><button type="button" id="pqLiveEdit">${esc(t("pq.edit"))}</button></div>`
+    + `</div>`;
+
+  // Active exclusions ("Avoiding: Pyruvate ×")
+  if (PQ.avoidBases.length || PQ.avoidRxns.length) {
+    const chips = [
+      ...PQ.avoidBases.map((b) => `<span class="pq-avoid-chip">${esc(model.bases[b]?.n || String(b))} <button type="button" data-pq-unavoid-b="${b}" aria-label="×">×</button></span>`),
+      ...PQ.avoidRxns.map((j) => `<span class="pq-avoid-chip">${esc(model.rxns[j]?.n || model.rxns[j]?.id || String(j))} <button type="button" data-pq-unavoid-r="${j}" aria-label="×">×</button></span>`),
+    ];
+    h += `<div class="pq-avoid-bar"><span class="meta">${esc(t("pq.avoiding"))}</span><div class="pq-avoid-chips">${chips.join("")}</div><button type="button" class="link" id="pqClearAvoid">${esc(t("pq.clearAvoid"))}</button></div>`;
+  }
+
+  if (!r || !r.paths.length) {
+    const reason = r?.stats?.reason || "noPath";
+    h += `<div class="note">${esc(t("pq.empty." + reason, { from: fromName, to: toName }))}</div>`;
+    const fixes = [];
+    if (PQ.mode === "active") fixes.push(`<button type="button" id="pqTryAll">${esc(t("pq.tryAll"))}</button>`);
+    if (PQ.element !== "stoich") fixes.push(`<button type="button" id="pqTryStoich">${esc(t("pq.tryStoich"))}</button>`);
+    if (!PQ.noTransport && (PQ.fromComp || PQ.toComp)) fixes.push(`<button type="button" id="pqTryAnyComp">${esc(t("pq.tryAnyComp"))}</button>`);
+    if (fixes.length) h += `<div class="actions">${fixes.join("")}</div>`;
+    return h;
+  }
+
+  h += `<div class="meta">${t("pq.summary", { n: r.paths.length, r: r.subRxns.size, ms: Math.max(1, Math.round(r.stats.searchedMs)) })}</div>`;
+
+  // List each discovered route with hover highlight + step-by-step sequence + one-click "avoid"
+  const allPws = new Map();
+  h += r.paths.map((p, pi) => {
+    for (const ss of p.pathways) allPws.set(ss, (allPws.get(ss) || 0) + 1);
+    const open = PQ.expanded.has(pi) ? " open" : "";
+    const pwNames = p.pathways.slice(0, 2).map((ss) => model.subsystems[ss]).filter(Boolean);
+    const fluxTxt = PQ.mode === "active" && p.minFlux > 1e-9 ? ` · min ${fmtFlux(p.minFlux)}` : "";
+    const stepsHtml = p.edges.map((e, si) => {
+      const rx = model.rxns[e.rxn];
+      const v = f?.v ? f.v[e.rxn] : 0;
+      const srcBase = model.mets[e.sm].b, dstBase = model.mets[e.pm].b;
+      const srcRow = si === 0
+        ? `<div class="pq-step-met ep"><span class="linkish" data-go="met:${e.sm}">${esc(PQ.noTransport ? model.bases[srcBase].n : S.index.metName(e.sm))}</span></div>`
+        : "";
+      const isLast = si === p.edges.length - 1;
+      const dstAvoid = !isLast
+        ? `<button type="button" class="pq-av" data-pq-avoid-b="${dstBase}" title="${esc(t("pq.avoidMetTip", { name: model.bases[dstBase].n }))}">⊘</button>`
+        : "";
+      const rxnAvoid = `<button type="button" class="pq-av" data-pq-avoid-r="${e.rxn}" title="${esc(t("pq.avoidRxnTip", { name: rx.n || rx.id }))}">⊘</button>`;
+      const alts = r.altByRxn.get(e.rxn);
+      const altTag = alts?.length > 1 ? ` <span class="rna-badge">+${alts.length - 1}</span>` : "";
+      const rxnRow = `<div class="pq-step-rxn${e.transport ? " trans" : ""}">`
+        + `<span class="pq-arrow">↓</span>`
+        + `<span class="nm linkish" data-go="rxn:${e.rxn}" title="${esc(rx.id + " · " + (model.subsystems[rx.ss] || ""))}">${esc(rx.n || rx.id)}${altTag}</span>`
+        + `<span class="val">${Math.abs(v) > 1e-9 ? fmtFlux(Math.abs(v)) : "—"}</span>${rxnAvoid}</div>`;
+      const dstRow = `<div class="pq-step-met${isLast ? " ep" : ""}">`
+        + `<span class="nm linkish" data-go="met:${e.pm}">${esc(PQ.noTransport ? model.bases[dstBase].n : S.index.metName(e.pm))}</span>`
+        + `${dstAvoid}</div>`;
+      return srcRow + rxnRow + dstRow;
+    }).join("");
+    return `<details class="pq-route" data-pqroute="${pi}"${open}><summary>`
+      + `<span class="pq-rnum">#${pi + 1}</span>`
+      + `<span class="pq-rmeta"><b>${t("pq.steps", { n: p.steps })}</b>${esc(fluxTxt)}`
+      + (pwNames.length ? `<small> · ${esc(pwNames.join(", "))}${p.pathways.length > 2 ? ` +${p.pathways.length - 2}` : ""}</small>` : "")
+      + `</span></summary><div class="pq-steps">${stepsHtml}</div></details>`;
+  }).join("");
+
+  // General pathways touched by the subgraph (clickable to jump into context, with ← back!)
+  const pwSorted = [...allPws.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
+  if (pwSorted.length) {
+    h += `<h4>${t("pq.pathways")}</h4><div class="rna-chips">`
+      + pwSorted.map(([ss]) => `<span class="rna-chip known" data-go="sub:${ss}">${esc(model.subsystems[ss])}</span>`).join("")
+      + `</div>`;
+  }
+  return h;
+}
+
+/** Browse all reactions in the model sharing an enzymatic / moiety tag (e.g. Carboxylation). */
+function rxnTagHtml(tagId) {
+  const { model } = S, f = frame();
+  const idx = rxnTagIndex();
+  const all = idx?.rxnsByTag?.get(tagId) || [];
+  const activeCount = f?.v ? all.filter((j) => Math.abs(f.v[j]) > 1e-9).length : 0;
+  const q = RTAG_UI.filter.trim().toLowerCase();
+  let list = all;
+  if (RTAG_UI.activeOnly && f?.v) list = list.filter((j) => Math.abs(f.v[j]) > 1e-9);
+  if (q) {
+    list = list.filter((j) => {
+      const r = model.rxns[j];
+      return (r.n || "").toLowerCase().includes(q)
+        || (r.id || "").toLowerCase().includes(q)
+        || (model.subsystems[r.ss] || "").toLowerCase().includes(q);
+    });
+  }
+  const sorted = list.slice().sort((a, b) => (f?.v ? Math.abs(f.v[b]) - Math.abs(f.v[a]) : 0) || (model.rxns[a].n || "").localeCompare(model.rxns[b].n || ""));
+  const shown = sorted.slice(0, 100);
+
+  let h = `<div class="kind">${esc(t("rtag.kind"))}</div><h3>${esc(t("rtag." + tagId))}</h3>`
+    + `<p class="hint">${esc(t("rtag.desc." + tagId))}</p>`
+    + `<div class="meta">${t("rtag.meta", { total: all.length, active: activeCount })}</div>`
+    + `<div class="rtag-bar">`
+    + `<input type="search" id="rtagFilter" value="${esc(RTAG_UI.filter)}" placeholder="${esc(t("rtag.filterPh"))}" autocomplete="off">`
+    + `<label class="pq-chk"><input type="checkbox" id="rtagActiveOnly"${RTAG_UI.activeOnly ? " checked" : ""}> <span>${esc(t("rtag.activeOnly"))}</span></label>`
+    + `</div>`;
+
+  if (!shown.length) {
+    h += `<p class="meta">${esc(t("rtag.none"))}</p>`;
+  } else {
+    h += `<div class="reg-list">`
+      + shown.map((j) => {
+        const r = model.rxns[j], v = f?.v ? f.v[j] : 0, act = Math.abs(v) > 1e-9;
+        const ssName = model.subsystems[r.ss] || "";
+        return `<div class="reg-row ${act ? "reg-up" : "flat"}" data-go="rxn:${j}" title="${esc(r.id + " · " + ssName)}">`
+          + `<span class="reg-arrow">${act ? "→" : "·"}</span>`
+          + `<span class="nm">${esc(r.n || r.id)}</span>`
+          + `<span class="val">${act ? fmtFlux(Math.abs(v)) : "0"}</span>`
+          + `<span class="reg-genes">${esc(r.id)}${ssName ? ` · ${esc(ssName)}` : ""}</span></div>`;
+      }).join("") + `</div>`;
+    if (sorted.length > shown.length) h += `<p class="hint">${t("rtag.more", { n: sorted.length - shown.length })}</p>`;
+  }
+
+  const others = RXN_TAGS.filter((x) => x.id !== tagId && (idx?.rxnsByTag?.get(x.id)?.length || 0) > 0);
+  if (others.length) {
+    h += `<h4>${esc(t("rtag.otherTypes"))}</h4><div class="rxn-tags">`
+      + others.map((x) => `<button type="button" class="rtag-chip g-${x.group}" data-rxntag="${x.id}">${esc(t("rtag." + x.id))} <span class="rt-n">${idx.rxnsByTag.get(x.id).length}</span></button>`).join("")
+      + `</div>`;
+  }
+  return h;
+}
 
 // ---------------------------------------------------------------- worked examples ----
 // The demo library (js/ui/demos.js). A demo is replayed through the application's own functions, so it
@@ -1256,10 +1614,10 @@ function mtbRender() {
   $("mtbOut").querySelectorAll("[data-mtbmet]").forEach((el) => {
     el.onclick = () => { const b = +el.dataset.mtbmet;
       const m = S.model.mets.findIndex((x) => x.b === b);
-      if (m >= 0) { S.sel = { type: "met", met: m }; renderDetails(); $("mtbDialog").close(); } };
+      if (m >= 0) { resetTrail(); S.sel = { type: "met", met: m }; renderDetails(); $("mtbDialog").close(); } };
   });
   $("mtbOut").querySelectorAll("[data-mtbrxn]").forEach((el) => {
-    el.onclick = () => { S.sel = { type: "rxn", rxn: +el.dataset.mtbrxn }; renderDetails(); $("mtbDialog").close(); };
+    el.onclick = () => { resetTrail(); S.sel = { type: "rxn", rxn: +el.dataset.mtbrxn }; renderDetails(); $("mtbDialog").close(); };
   });
   $("mtbOut").querySelectorAll("[data-mtbopen]").forEach((el) => {
     el.onclick = () => {
@@ -1267,7 +1625,10 @@ function mtbRender() {
       $("mtbDialog").close();
       MTB.overlay = true;
       if ($("mtbOverlay")) $("mtbOverlay").checked = true;
+      resetTrail();
       openSubsystem(S.model.rxns[j].ss, true);
+      const p = viewCardSel();
+      if (p) SEL_TRAIL = [trailEntry(p)];
       S.sel = { type: "rxn", rxn: j };
       const ni = map.findNode(1, j);
       if (ni >= 0) map.focusNode(ni);
@@ -1364,7 +1725,7 @@ async function loadRegulons() {
 function regClear(redraw = true) {
   if (REG.fbaBusy) REG.fbaBusy.stop = true;
   REG.rnaMap = null; REG.result = null; REG.rnaSummary = null; REG.overlay = false;
-  REG.markedTf = null; REG.markedRxns = null; REG.joint = null; REG.routes = null; REG.routeIdx = 0;
+  REG.markedTf = null; REG.markedRxns = null; REG.markedDir = null; REG.joint = null; REG.routes = null; REG.routeIdx = 0;
   REG.sortProc = "ulm"; REG.sortMet = -1; REG.fbaImpact = null; REG.fbaBusy = null;
   map.markDir = null;
   if ($("regBar")) $("regBar").hidden = true;
@@ -1464,24 +1825,35 @@ async function regRun() {
  * the factor activates or represses those genes -- real knowledge, but a different claim. `REG.markedStatic`
  * records which of the two is on screen so the legend and the sidebar say the right thing.
  */
-function regMarkTf(tfName) {
+function regSyncMark(tfName) {
   let entry = REG.result?.tfs.find((x) => x.tf === tfName);
   REG.markedStatic = false;
   if (!entry || !entry.metRxns?.size) {
+    if (!REG.index) return null;
     const rr = regulonReactions(REG.index, tfName);
-    if (!rr.rxns.size) return;
+    if (!rr.rxns.size) return null;
     entry = { tf: tfName, metRxns: rr.rxns, metRxnDir: rr.sign, rxnDrivers: rr.drivers, metGenes: [], nMetTargets: rr.rxns.size };
     REG.markedStatic = true;
   }
   REG.markedTf = entry.tf;
   REG.markedRxns = entry.metRxns;
-  $("regMarkTxt").textContent = t("reg.marked", { tf: entry.tf, n: entry.metRxns.size });
-  $("regBar").hidden = false;
+  REG.markedDir = entry.metRxnDir || null;
+  if ($("regMarkTxt")) $("regMarkTxt").textContent = t("reg.marked", { tf: entry.tf, n: entry.metRxns.size });
+  if ($("regBar")) $("regBar").hidden = false;
+  map.marks = REG.markedRxns;
+  map.markDir = REG.markedDir;
+  return entry;
+}
+
+function regMarkTf(tfName, fromTrail = false) {
+  const entry = regSyncMark(tfName);
+  if (!entry) return;
+  if (!fromTrail) resetTrail();
   $("regDialog").close();
   // Centre the map on the regulon itself rather than on whichever single pathway holds most of it: a
   // regulon crosses pathways, and that is usually the interesting part. Falling back to the busiest
   // pathway keeps the old behaviour when the regulon has nothing to draw.
-  if (!openRegulonView(entry.metRxns) && S.view.kind === "global") {
+  if (!openRegulonView(entry.metRxns, fromTrail) && S.view.kind === "global") {
     const counts = new Map();
     for (const j of entry.metRxns) {
       const ss = S.model.rxns[j]?.ss;
@@ -1536,10 +1908,11 @@ async function regTestTf(tfName) {
   if (baseId) compare.setCompare(baseId);
   REG.markedTf = entry.tf;
   REG.markedRxns = entry.metRxns;
+  REG.markedDir = entry.metRxnDir || null;
   $("regMarkTxt").textContent = t("reg.marked", { tf: entry.tf, n: entry.metRxns.size });
   $("regBar").hidden = false;
   map.marks = REG.markedRxns;
-  map.markDir = entry.metRxnDir || null;
+  map.markDir = REG.markedDir;
   setTask("cmp");
   applyFrame();
   renderDetails();
@@ -1792,7 +2165,10 @@ function regRender() {
     el.onclick = () => {
       const j = +el.dataset.regrxn;
       $("regDialog").close();
+      resetTrail();
       openSubsystem(S.model.rxns[j].ss, true);
+      const p = viewCardSel();
+      if (p) SEL_TRAIL = [trailEntry(p)];
       S.sel = { type: "rxn", rxn: j };
       const ni = map.findNode(1, j);
       if (ni >= 0) map.focusNode(ni);
@@ -2098,11 +2474,14 @@ async function exoCheck() {
 }
 
 function openFocus(center) {
-  if (!(S.view?.kind === "focus" && S.view.center.type === center.type && S.view.center.ref === center.ref)) navPush();
+  const nextSel = center.type === "met" ? { type: "met", met: center.ref } : { type: "rxn", rxn: center.ref };
+  if (!(S.view?.kind === "focus" && S.view.center.type === center.type && S.view.center.ref === center.ref)) {
+    if (!NAV.restoring) descend(nextSel);
+  }
   S.view = { kind: "focus", ss: -1, center: { ...center } };
   $("listView").hidden = true;
   map.setScene(focusScene(center));
-  S.sel = center.type === "met" ? { type: "met", met: center.ref } : { type: "rxn", rxn: center.ref };
+  S.sel = nextSel;
   renderCrumbs(); applyFrame();
   map.selected = map.findNode(center.type === "met" ? 0 : 1, center.ref);
   renderDetails();
@@ -2111,23 +2490,30 @@ function openFocus(center) {
 /** Right-click menu on a map node. */
 function openCtxMenu(node, x, y) {
   const menu = $("ctxMenu"), { model } = S, items = [];
+  const selectNodeCard = (sel) => {
+    navPush();
+    const parent = viewCardSel();
+    SEL_TRAIL = parent ? [trailEntry(parent)] : [];
+    S.sel = sel;
+  };
   let head = "";
   if (node.type === 0) {
     const m = node.ref, ppMet = S.supplies.find((it) => model.mets[it.met].b === model.mets[m].b && S.sim.exchanges.has(it.met))?.met;
     head = S.index.metName(m);
     items.push(["cm.focus", () => openFocus({ type: "met", ref: m })]);
-    if (node.ghost !== true && S.view.kind !== "sub") items.push(["cm.openMet", () => gotoMet(m)]);
-    items.push(["cm.details", () => { S.sel = { type: "met", met: m }; applyGhosts(); renderDetails(); }]);
+    items.push(["cm.pathFrom", () => openPathPopover(model.mets[m].b, model.mets[m].c)]);
+    if (node.ghost !== true && S.view.kind !== "sub") items.push(["cm.openMet", () => openPathwayOfMet(m)]);
+    items.push(["cm.details", () => { selectNodeCard({ type: "met", met: m }); applyGhosts(); renderDetails(); }]);
     items.push(["cm.label", () => addSupply(m, true)]);
-    if (ppMet !== undefined) items.push(["cm.phase", () => { S.sel = { type: "met", met: m }; renderDetails(); phasePlane(ppMet); }]);
+    if (ppMet !== undefined) items.push(["cm.phase", () => { selectNodeCard({ type: "met", met: m }); renderDetails(); phasePlane(ppMet); }]);
     items.push(["cm.copy", () => navigator.clipboard?.writeText(model.mets[m].id)]);
   } else if (node.type === 1) {
     const j = node.ref;
     head = model.rxns[j].n;
     items.push(["cm.focus", () => openFocus({ type: "rxn", ref: j })]);
     if (node.ghost || S.view.kind !== "sub" || S.view.ss !== model.rxns[j].ss) items.push(["cm.openRxn", () => goToPathwayOf(j)]);
-    items.push(["cm.details", () => { S.sel = { type: "rxn", rxn: j }; renderDetails(); }]);
-    items.push(["cm.fva", () => { S.sel = { type: "rxn", rxn: j }; renderDetails(); fluxRange(j); }]);
+    items.push(["cm.details", () => { selectNodeCard({ type: "rxn", rxn: j }); renderDetails(); }]);
+    items.push(["cm.fva", () => { selectNodeCard({ type: "rxn", rxn: j }); renderDetails(); fluxRange(j); }]);
     items.push(["cm.ko", () => addPerturb("rxn", j)]);
     items.push(["cm.objective", () => { S.cfg.objective = j; renderObjective(); renderSecondary(); changed(); }]);
     items.push(["cm.copy", () => navigator.clipboard?.writeText(model.rxns[j].id)]);
@@ -2149,9 +2535,10 @@ function openCtxMenu(node, x, y) {
   menu.querySelector("button")?.focus();
 }
 
-function gotoReaction(j) {
-  descend();           // reached from a link inside the card being read
-  S.sel = { type: "rxn", rxn: j };
+function gotoReaction(j, lateral = false) {
+  const nextSel = { type: "rxn", rxn: j };
+  if (lateral) resetTrail(); else descend(nextSel);
+  S.sel = nextSel;
   let i = map.findNode(1, j);
   if (i >= 0 && map.scene.nodes[i].ghost) i = -1;
   if (i < 0) {
@@ -2175,9 +2562,32 @@ function bestSubsystemForMet(m) {
   return best;
 }
 
+/** Open the best drawable pathway containing metabolite `m` (even when `m` is already drawn in a focus/pathquery scene). */
+function openPathwayOfMet(m) {
+  let target = m, ss = bestSubsystemForMet(m);
+  if (ss < 0) {
+    for (const alt of S.index.metsOfBase[S.model.mets[m].b] || []) {
+      const cand = bestSubsystemForMet(alt);
+      if (cand >= 0) { ss = cand; target = alt; break; }
+    }
+  }
+  if (ss < 0) { gotoMet(m); return; }
+  const nextSel = { type: "met", met: target };
+  descend(nextSel);
+  S.sel = nextSel;
+  openSubsystem(ss, true);
+  const i = map.findNode(0, target);
+  if (i >= 0) map.focusNode(i);
+  applyGhosts();
+  if (i >= 0) map.focusNode(map.findNode(0, target));
+  renderDetails();
+}
+
 /** Show a gene: its panel, and the map of the pathway where its reactions carry most flux. */
-function gotoGene(sym) {
-  S.sel = { type: "gene", sym };
+function gotoGene(sym, lateral = false) {
+  const nextSel = { type: "gene", sym };
+  if (lateral) resetTrail(); else descend(nextSel);
+  S.sel = nextSel;
   const f = frame(), rx = S.search.geneRxns.get(sym) || [];
   let best = -1, bs = -1;
   for (const j of rx) {
@@ -2193,9 +2603,10 @@ function gotoGene(sym) {
   renderDetails();
 }
 
-function gotoMet(m) {
-  descend();           // reached from a link inside the card being read
-  S.sel = { type: "met", met: m };
+function gotoMet(m, lateral = false) {
+  const nextSel = { type: "met", met: m };
+  if (lateral) resetTrail(); else descend(nextSel);
+  S.sel = nextSel;
   if (map.scene.ghostBase) { map.setScene(map.scene.ghostBase, true); applyFrame(); }
   let i = map.findNode(0, m);
   if (i < 0) {
@@ -2208,7 +2619,7 @@ function gotoMet(m) {
   renderDetails();
 }
 
-function gotoBase(b) {
+function gotoBase(b, lateral = false) {
   const f = frame(), turnover = f ? frameTurnover(f) : null;
   const mets = S.index.metsOfBase[b];
   let best = mets[0], bs = -1;
@@ -2216,14 +2627,15 @@ function gotoBase(b) {
     const sc = (turnover ? turnover[m] : 0) + (S.model.mets[m].c === "c" ? 1e-9 : 0) + (bestSubsystemForMet(m) >= 0 ? 1e-12 : 0);
     if (sc > bs) { bs = sc; best = m; }
   }
-  gotoMet(best);
+  gotoMet(best, lateral);
 }
 
 function onSearchPick(it) {
   if (it.type === "sub") openSubsystem(it.ref);
-  else if (it.type === "rxn") gotoReaction(it.ref);
-  else if (it.type === "met") gotoBase(it.ref);
-  else if (it.type === "gene") gotoGene(it.ref);
+  else if (it.type === "rxn") gotoReaction(it.ref, true);
+  else if (it.type === "met") gotoBase(it.ref, true);
+  else if (it.type === "gene") gotoGene(it.ref, true);
+  else if (it.type === "rxntag") { resetTrail(); RTAG_UI.filter = ""; S.sel = { type: "rxntag", tag: it.ref }; renderDetails(); }
   if (isMobile()) { $("search").blur(); if (it.type === "sub") hideSheet(); else showSheet("right"); }
 }
 
@@ -2235,17 +2647,19 @@ function onMapSelect(node) {
   const keepsLayout = S.view.kind === "focus" && S.view.center?.type === "membrane";
   if (S.adaptive && !keepsLayout && node && node.type < 2 && !(S.view.kind === "focus" && S.view.center.type === (node.type ? "rxn" : "met") && S.view.center.ref === node.ref)) { openFocus({ type: node.type ? "rxn" : "met", ref: node.ref }); return; }
   // Clicking empty space deselects to whatever the map is showing: the pathway in a pathway view, the
-  // regulon in a regulon view. Dropping all the way to the model summary while a regulon is on screen
-  // contradicts the hierarchy the sidebar now shows.
-  resetTrail();        // a map click is a lateral move, not a step into the card being read
+  // membrane pathway card in a membrane view, or the regulon in a regulon view.
   if (!node) {
-    S.sel = S.view.kind === "sub" ? { type: "sub", ss: S.view.ss }
-      : S.view.kind === "focus" && S.view.center?.type === "regulon" ? { type: "regulon", tf: S.view.center.ref }
-      : null;
+    resetTrail();
+    S.sel = viewCardSel();
+  } else if (node.type === 0 || node.type === 1) {
+    navPush();
+    const parent = viewCardSel();
+    SEL_TRAIL = parent ? [trailEntry(parent)] : [];
+    S.sel = node.type === 0 ? { type: "met", met: node.ref } : { type: "rxn", rxn: node.ref };
+  } else {
+    resetTrail();
+    S.sel = map.scene.cell ? { type: "grp", g: node.ref } : { type: "sub", ss: node.ref };
   }
-  else if (node.type === 0) S.sel = { type: "met", met: node.ref };
-  else if (node.type === 1) S.sel = { type: "rxn", rxn: node.ref };
-  else S.sel = map.scene.cell ? { type: "grp", g: node.ref } : { type: "sub", ss: node.ref };
   applyGhosts();
   renderDetails();
   if (isMobile()) { if (node) showSheet("right"); else hideSheet(); }
@@ -2470,7 +2884,8 @@ async function run() {
     if (last.status !== "optimal") setStatus(() => t("status.nosol", { why: statusWhy(last.status) }), true);
     else setStatus(() => t("status.done", { mode: mode === "steady" ? t("status.steady") : t("status.dynamic", { n: res.solves }), s: secs }) + (last.converged === false ? t("status.notconv") : "") + (res.frames.some((f) => f.relaxed) ? t("status.relaxed") : ""), false, "done");
     setupTimeline();
-    applyFrame(); applyGhosts(true); renderDetails();
+    if (S.view?.kind === "focus" && S.view.center?.type === "pathquery" && PQ.fromBase >= 0 && PQ.toBase >= 0) runPathQuery(true);
+    else { applyFrame(); applyGhosts(true); renderDetails(); }
     if (mode === "dynamic" && res.frames.length > 1) { S.frameIdx = 0; $("timeSlider").value = 0; applyFrame(); startPlay(); }
   } catch (err) {
     if (err === SUPERSEDED) return;
@@ -2786,7 +3201,7 @@ function renderCtxExplore() {
   const off = offGenes(ctx, S.base.model.genes);
   det.querySelector("summary").textContent = t("ctt.summary", { off: off.size, rx: S.ctxBlock.length, ctx: ctx.name });
   if (!det.open) { $("ctxExploreBox").textContent = ""; return; }
-  renderCtxTable($("ctxExploreBox"), S.model, off, S.ctxBlock, { name: ctx.name, onRxn: (j) => gotoReaction(j), onGene: (sym) => { S.sel = { type: "gene", sym }; renderDetails(); } });
+  renderCtxTable($("ctxExploreBox"), S.model, off, S.ctxBlock, { name: ctx.name, onRxn: (j) => gotoReaction(j, true), onGene: (sym) => { resetTrail(); S.sel = { type: "gene", sym }; renderDetails(); } });
 }
 
 function renderContext() {
@@ -3237,12 +3652,12 @@ function renderPerturb() {
       name.innerHTML = `${esc(geneSymbol(p.ref))} <small>${t("pert.gene")} · ${dep}/${rx.length}</small>`;
       name.title = dep ? t("pert.geneTitle", { sym: geneSymbol(p.ref), n: dep, total: rx.length }) : t("pert.noEffect");
       row.classList.toggle("noeffect", !dep);
-      name.onclick = () => { S.sel = { type: "gene", sym: p.ref }; renderDetails(); };
+      name.onclick = () => { resetTrail(); S.sel = { type: "gene", sym: p.ref }; renderDetails(); };
     } else {
       const r = S.model.rxns[p.ref];
       name.innerHTML = `${esc(r.n)} <small>${r.id}</small>`;
       name.title = `${r.id} · ${r.n}`;
-      name.onclick = () => gotoReaction(p.ref);
+      name.onclick = () => gotoReaction(p.ref, true);
     }
     const sl = document.createElement("input");
     sl.type = "range"; sl.min = 0; sl.max = 100; sl.step = 5; sl.value = Math.round(100 * p.a); sl.title = t("pert.activity");
@@ -3465,17 +3880,25 @@ function bars(rows, color, wide = false) {
 // is not "inside" the one you were reading. Each descent records the card it is leaving at the moment it
 // leaves, so the sidebar can be redrawn any number of times afterwards without losing it -- which matters,
 // because gotoReaction() reaches it through openSubsystem() and the redraw happens twice for one click.
-/** Record the card being left, before S.sel moves into something inside it. */
-function descend() {
+/** Record the card being left (along with its map view and camera), before S.sel moves into something inside it. */
+function descend(nextSel = undefined) {
   navPush();                                    // the card you are leaving is a place you can come back to
-  if (S.sel && SEL_TRAIL[SEL_TRAIL.length - 1] !== S.sel) SEL_TRAIL.push(S.sel);
+  if (!S.sel) return;
+  if (nextSel !== undefined && sameSel(S.sel, nextSel)) return;
+  const last = SEL_TRAIL[SEL_TRAIL.length - 1];
+  if (last && sameSel(last.sel, S.sel) && sameView(last.view, S.view)) return;
+  // Avoid loops (e.g. toggling between metabolite compartments or clicking back to an ancestor in the trail).
+  const dupIdx = nextSel !== undefined ? SEL_TRAIL.findIndex((e) => sameSel(e.sel, nextSel)) : -1;
+  if (dupIdx >= 0) { SEL_TRAIL = SEL_TRAIL.slice(0, dupIdx); return; }
+  SEL_TRAIL.push(trailEntry(S.sel));
+  if (SEL_TRAIL.length > 16) SEL_TRAIL.shift();
 }
 /** A move that is not a descent: the new card is not inside the old one. */
 function resetTrail() { navPush(); SEL_TRAIL = []; }
 
 /** Select something that lives inside the card currently shown, keeping a way back to it. */
 function selectDown(sel) {
-  descend();
+  descend(sel);
   S.sel = sel;
   renderDetails();
 }
@@ -3483,39 +3906,59 @@ function selectDown(sel) {
 /** Go back up to a card in the trail (index) or, with -1, to the summary. */
 function selectUp(idx) {
   navPush();                                    // climbing the breadcrumb is a move like any other
-  if (idx < 0) { SEL_TRAIL = []; S.sel = null; map.selected = -1; renderDetails(); return; }
-  const target = SEL_TRAIL[idx];
+  if (idx < 0) { SEL_TRAIL = []; S.sel = null; map.selected = -1; applyGhosts(); renderDetails(); return; }
+  const entry = SEL_TRAIL[idx];
+  const target = entry?.sel !== undefined ? entry.sel : entry;
   SEL_TRAIL = SEL_TRAIL.slice(0, idx);
+  if (entry?.view) restoreView(entry.view, entry.cam);
+  if (target?.type === "regulon" && REG.markedTf !== target.tf) regSyncMark(target.tf);
   S.sel = target;
+  applyGhosts();
   if (target?.type === "rxn") map.selected = map.findNode(1, target.rxn);
   else if (target?.type === "met") map.selected = map.findNode(0, target.met);
+  else if (target?.type === "grp" && map.scene.cell) map.selected = map.findNode(2, target.g);
+  else if (target?.type === "sub" && map.scene.kind === "global" && !map.scene.cell) map.selected = map.findNode(2, target.ss);
+  else map.selected = -1;
+  applyFrame();
   renderDetails();
 }
 
 /** A short name for a card, for the breadcrumb. */
-function selLabel(sel) {
-  if (!sel) return t("back");
+function selLabel(entry) {
+  const sel = entry?.sel !== undefined ? entry.sel : entry;
+  if (!sel) return t("sum.title");
   const { model } = S;
   switch (sel.type) {
     case "rxn": return model.rxns[sel.rxn]?.n || model.rxns[sel.rxn]?.id || "";
     case "met": return S.index.metName(sel.met);
     case "sub": return model.subsystems[sel.ss] || "";
-    case "grp": return String(sel.g ?? "");
+    case "grp": {
+      const grp = cellLayout()?.groups?.[sel.g];
+      if (!grp) return "";
+      const ssName = model.subsystems[grp.ss] || "";
+      return grp.loc ? `${ssName} · ${locName(grp.loc)}` : ssName;
+    }
     case "gene": return geneSymbol(sel.sym);
     case "regulon": return sel.tf;
     case "membrane": return sel.base;
+    case "pathquery": return `${model.bases[PQ.fromBase]?.n || "?"} → ${model.bases[PQ.toBase]?.n || "?"}`;
+    case "rxntag": return t("rtag." + sel.tag);
     default: return "";
   }
 }
 
-/** The trail above the current card: Summary / regulon / reaction ... */
+/** The trail above the current card: ← Summary › pathway or regulon › reaction ... */
 function trailHtml() {
+  const backIdx = SEL_TRAIL.length - 1;
+  const backName = backIdx >= 0 ? selLabel(SEL_TRAIL[backIdx]) : t("sum.title");
+  const backTitle = t("nav.backTo", { name: backName });
+  const backBtn = `<button type="button" class="trail-back" data-up="${backIdx}" title="${esc(backTitle)}" aria-label="${esc(backTitle)}">←</button>`;
   const parts = [`<span class="linkish" data-up="-1">${esc(t("sum.title"))}</span>`];
-  SEL_TRAIL.forEach((sel, i) => {
-    const name = selLabel(sel);
-    if (name) parts.push(`<span class="linkish" data-up="${i}">${esc(name.length > 28 ? name.slice(0, 27) + "…" : name)}</span>`);
+  SEL_TRAIL.forEach((entry, i) => {
+    const name = selLabel(entry);
+    if (name) parts.push(`<span class="linkish" data-up="${i}" title="${esc(name)}">${esc(name.length > 26 ? name.slice(0, 25) + "…" : name)}</span>`);
   });
-  return `<div class="sel-trail">${parts.join('<span class="sep">›</span>')}</div>`;
+  return `<div class="sel-trail">${backBtn}<span class="trail-path">${parts.join('<span class="sep">›</span>')}</span></div>`;
 }
 
 function wireGo(root) {
@@ -3526,10 +3969,19 @@ function wireGo(root) {
       map.setExternalHover(null);
       if (k === "rxn") gotoReaction(+id);
       else if (k === "met") gotoMet(+id);
-      else if (k === "sub") openSubsystem(+id);
-      else if (k === "grp") openGroup(+id);
-      else if (k === "part") openSubsystem(+id, false, null, true);   // this one half, on purpose
-      else if (k === "base") gotoBase(+id);
+      else if (k === "sub") {
+        const ss = +id, fam = familyOf(ss);
+        descend(fam ? { type: "membrane", base: fam.base, ss: fam.solo ? ss : -1 } : { type: "sub", ss });
+        openSubsystem(ss, false, null, false, true);
+      } else if (k === "grp") {
+        const g = +id, ss = cellLayout().groups[g].ss, fam = familyOf(ss);
+        descend(fam ? { type: "membrane", base: fam.base, ss: fam.solo ? ss : -1 } : { type: "grp", g });
+        openGroup(g, true);
+      } else if (k === "part") {
+        const ss = +id;
+        descend({ type: "sub", ss });
+        openSubsystem(ss, false, null, true, true);   // this one half, on purpose
+      } else if (k === "base") gotoBase(+id);
       else if (k === "gene") selectDown({ type: "gene", sym: id });
     });
     elx.addEventListener("mouseenter", () => {
@@ -3596,25 +4048,68 @@ function changedHtml(f) {
     bars(rows.slice(0, 12).map(([name, d, j]) => [(fluxChange(f.ref.v[j], f.v[j]).kind === "rev" ? "⇄ " : "") + name, `${fmtFlux(f.ref.v[j])} → ${fmtFlux(f.v[j])}`, `rxn:${j}`, d / mx]), `linear-gradient(90deg,${deltaColor(-1)},${deltaColor(1)})`, true);
 }
 
+/** Cached single-reaction FVA entry for `j` in the current solution (or synthesized from pathway FVA at 100%). */
+function rxnFvaFor(j) {
+  const cyc = S.flexCycles !== false;
+  if (S.rxnFva && S.rxnFva.result === S.result && S.rxnFva.frameIdx === S.frameIdx && S.rxnFva.cycles === cyc) {
+    const hit = S.rxnFva.map.get(j);
+    if (hit) return hit;
+  }
+  if (S.flex && S.flex.result === S.result && S.flex.frameIdx === S.frameIdx && S.flex.cycles === cyc && S.flex.frac === 1 && S.flex.map.has(j)) {
+    const fx = S.flex.map.get(j);
+    return { range: [fx.lo, fx.hi], relaxed: false, alts: null };
+  }
+  return null;
+}
+
+function rxnFvaStore(j, patch) {
+  const cyc = S.flexCycles !== false;
+  if (!S.rxnFva || S.rxnFva.result !== S.result || S.rxnFva.frameIdx !== S.frameIdx || S.rxnFva.cycles !== cyc) {
+    S.rxnFva = { result: S.result, frameIdx: S.frameIdx, cycles: cyc, map: new Map() };
+  }
+  const prev = S.rxnFva.map.get(j) || rxnFvaFor(j) || {};
+  const next = { ...prev, ...patch };
+  S.rxnFva.map.set(j, next);
+  return next;
+}
+
+function renderFvaAltHtml(alts) {
+  if (!alts) return "";
+  if (!alts.diff) return `<p class="meta">—</p>`;
+  const mx = alts.diff.length ? Math.abs(alts.diff[0][1]) : 1;
+  return `<h4>${t("flex.altTitle")}${small(t("flex.altUnit"))}</h4>`
+    + bars(alts.diff.map(([k, d]) => [S.model.rxns[k].n + " · " + S.model.subsystems[S.model.rxns[k].ss], `${d > 0 ? "+" : ""}${fmtFlux(d)}`, `rxn:${k}`, Math.abs(d) / mx]), "linear-gradient(90deg,#b48cff,#4cc9f0)", true)
+    + `<p class="meta">${t("flex.altNote", { d: fmtFlux(alts.dj) })}</p>`;
+}
+
+function renderRxnFvaHtml(entry) {
+  if (!entry) return "";
+  if (!entry.range) return `<div class="note">${t("sum.nosol", { why: esc(statusWhy(entry.status)) })}</div>`;
+  const [lo, hi] = entry.range, fixed = Math.abs(hi - lo) <= 1e-6 * Math.max(1, Math.abs(hi), Math.abs(lo));
+  const fmt = (x) => (Number.isFinite(x) ? fmtFlux(x) : x > 0 ? "∞" : "−∞");
+  const kind = fixed ? (Math.abs(lo) < 1e-9 ? "rxn.fvaZero" : "rxn.fvaFixed") : lo > 1e-9 || hi < -1e-9 ? "rxn.fvaRequired" : "rxn.fvaFree";
+  const flexible = !fixed && Math.max(Math.abs(lo), Math.abs(hi)) < 999;
+  const altHtml = entry.alts ? renderFvaAltHtml(entry.alts) : "";
+  return `${flexible ? `<button class="link" id="fvaAltBtn">${t("flex.altButton")}</button><div id="fvaAlt">${altHtml}</div>` : ""}<div class="note"><b>${t("rxn.fvaRange", { lo: fmt(lo), hi: fmt(hi) })}</b><br>${t(kind)}${Math.max(Math.abs(lo), Math.abs(hi)) >= 999 ? " " + t("rxn.fvaLoop") : ""}${entry.relaxed ? " " + t("sum.relaxed") : ""}</div>`;
+}
+
 /** Flux variability of the selected reaction, on demand (two LPs with the objective held at its optimum). */
 async function fluxRange(j) {
   const box = $("fvaOut");
   if (!box) return;
   if (S.mode !== "steady") { box.innerHTML = `<div class="note">${t("rxn.fvaSteady")}</div>`; return; }
   box.innerHTML = `<p class="meta">${t("rxn.fvaBusy")}</p>`; setProgress(true);
+  const result = S.result, frameIdx = S.frameIdx;
   const cfg = { ...S.cfg, perturb: [...perturbActivities()], measured: { items: S.measured.items.map((x) => ({ met: x.met, rate: x.rate })), tol: S.measured.tol, ngam: S.measured.ngam, trace: S.measured.trace },
     context: S.ctxBlock ? { id: S.context.id, mode: S.context.mode, block: S.ctxBlock } : undefined };
   try {
     const r = await S.sim.fluxRange(cfg, S.supplies, j, frame()?.ref?.v, S.flexCycles === false ? null : 0.05).finally(() => setProgress(null));
+    if (S.result !== result || S.frameIdx !== frameIdx) return;
+    const entry = rxnFvaStore(j, { range: r.range, relaxed: r.relaxed, status: r.status, alts: null });
     if (!$("fvaOut") || S.sel?.rxn !== j) return;
-    if (!r.range) { $("fvaOut").innerHTML = `<div class="note">${t("sum.nosol", { why: esc(statusWhy(r.status)) })}</div>`; return; }
-    const [lo, hi] = r.range, fixed = Math.abs(hi - lo) <= 1e-6 * Math.max(1, Math.abs(hi), Math.abs(lo));
-    const fmt = (x) => (Number.isFinite(x) ? fmtFlux(x) : x > 0 ? "∞" : "−∞");
-    const kind = fixed ? (Math.abs(lo) < 1e-9 ? "rxn.fvaZero" : "rxn.fvaFixed") : lo > 1e-9 || hi < -1e-9 ? "rxn.fvaRequired" : "rxn.fvaFree";
-    const flexible = !fixed && Math.max(Math.abs(lo), Math.abs(hi)) < 999;
-    $("fvaOut").innerHTML = `${flexible ? `<button class="link" id="fvaAltBtn">${t("flex.altButton")}</button><div id="fvaAlt"></div>` : ""}<div class="note"><b>${t("rxn.fvaRange", { lo: fmt(lo), hi: fmt(hi) })}</b><br>${t(kind)}${Math.max(Math.abs(lo), Math.abs(hi)) >= 999 ? " " + t("rxn.fvaLoop") : ""}${r.relaxed ? " " + t("sum.relaxed") : ""}</div>`;
+    $("fvaOut").innerHTML = renderRxnFvaHtml(entry);
     $("fvaAltBtn")?.addEventListener("click", () => fvaAlternatives(j));
-  } catch (err) { $("fvaOut").innerHTML = `<div class="note err">${esc(err.message)}</div>`; }
+  } catch (err) { if ($("fvaOut")) $("fvaOut").innerHTML = `<div class="note err">${esc(err.message)}</div>`; }
 }
 
 /**
@@ -3712,7 +4207,7 @@ async function geneScreen() {
     + (rows.some((r) => rescued.has(r.g)) ? `<p class="meta">${t("scr.rescuedNote")}</p>` : "")
     + (rows.some((r) => r.relaxed) ? `<p class="meta">${t("scr.relaxedNote")}</p>` : "");
   out.querySelectorAll("[data-ko]").forEach((b) => { b.onclick = () => addPerturb("gene", b.dataset.ko); });
-  out.querySelectorAll("[data-gene]").forEach((b) => { b.onclick = () => { S.sel = { type: "gene", sym: b.dataset.gene }; renderDetails(); }; });
+  out.querySelectorAll("[data-gene]").forEach((b) => { b.onclick = () => { resetTrail(); S.sel = { type: "gene", sym: b.dataset.gene }; renderDetails(); }; });
 }
 
 /**
@@ -3762,7 +4257,7 @@ async function nutrientScreen() {
     + (redRest.length ? `<details class="scr-group"><summary>${t("scr.red")} (${redRest.length})</summary><div class="scr-list">${redRest.map(row).join("")}</div></details>` : "")
     + (none.length ? `<details class="scr-group"><summary>${t("nut.none", { n: none.length })}</summary><div class="scr-list"><p class="meta">${none.map((r) => esc(name(r.m))).join(", ")}</p></div></details>` : "")
     + (rows.some((r) => r.relaxed) ? `<p class="meta">${t("scr.relaxedNote")}</p>` : "");
-  out.querySelectorAll("[data-met]").forEach((b) => { b.onclick = () => { S.sel = { type: "met", met: +b.dataset.met }; renderDetails(); }; });
+  out.querySelectorAll("[data-met]").forEach((b) => { b.onclick = () => { resetTrail(); S.sel = { type: "met", met: +b.dataset.met }; renderDetails(); }; });
 }
 
 // ------------------------------------------------ differential screens (Compare tab) ----
@@ -3886,7 +4381,7 @@ async function compareNutrientScreen() {
     + (onlyA.length ? `<details class="scr-group" open><summary>${t("diff.onlyA", { a: esc(A.name) })} (${onlyA.length})</summary><div class="scr-list">${onlyA.map(row).join("")}</div></details>` : "")
     + (both.length ? `<details class="scr-group"><summary>${t("diff.bothNut")} (${both.length})</summary><div class="scr-list">${both.map(row).join("")}</div></details>` : "")
     + (neither.length ? `<details class="scr-group"><summary>${t("diff.neitherNut", { n: neither.length })}</summary><div class="scr-list"><p class="meta">${neither.map((r) => esc(name(r.m))).join(", ")}</p></div></details>` : "");
-  out.querySelectorAll("[data-met]").forEach((b) => { b.onclick = () => { S.sel = { type: "met", met: +b.dataset.met }; renderDetails(); }; });
+  out.querySelectorAll("[data-met]").forEach((b) => { b.onclick = () => { resetTrail(); S.sel = { type: "met", met: +b.dataset.met }; renderDetails(); }; });
   out.querySelectorAll("[data-zero]").forEach((b) => {
     b.onclick = () => {
       const it = S.supplies.find((x) => x.met === +b.dataset.zero);
@@ -3950,7 +4445,7 @@ async function compareGeneScreen() {
     + (onlyA.length ? `<details class="scr-group" open><summary>${t("diff.slA", { a: esc(A.name) })} (${onlyA.length})</summary><div class="scr-list">${onlyA.map(row).join("")}</div></details>` : "")
     + (both.length ? `<details class="scr-group"><summary>${t("diff.bothGene")} (${both.length})</summary><div class="scr-list">${both.map(row).join("")}</div></details>` : "");
   out.querySelectorAll("[data-ko]").forEach((b) => { b.onclick = () => addPerturb("gene", b.dataset.ko); });
-  out.querySelectorAll("[data-gene]").forEach((b) => { b.onclick = () => { S.sel = { type: "gene", sym: b.dataset.gene }; renderDetails(); }; });
+  out.querySelectorAll("[data-gene]").forEach((b) => { b.onclick = () => { resetTrail(); S.sel = { type: "gene", sym: b.dataset.gene }; renderDetails(); }; });
 }
 
 /**
@@ -4002,7 +4497,12 @@ async function phasePlane(m) {
     <text x="${P.l - 4}" y="${P.t + 8}" text-anchor="end" fill="var(--muted)">${fmtFlux(ymax / 1.05)}</text><text x="${P.l - 4}" y="${H - P.b}" text-anchor="end" fill="var(--muted)">0</text>
     <text x="${P.l}" y="${H - 8}" fill="var(--muted)">0</text><text x="${W - P.r}" y="${H - 8}" text-anchor="end" fill="var(--muted)">${fmtFlux(xmax)}</text>
     <text x="${(P.l + W - P.r) / 2}" y="${H - 2}" text-anchor="middle" fill="var(--muted)">${esc(t("pp.xAxis", { n: S.model.bases[S.model.mets[m].b].n }))}</text></svg>`;
-  out.innerHTML = `<h4>${t("pp.head")}${small(t("pp.yAxis", { u: unit }))}</h4>${svg}<div class="pp-reg">${reg.map((r) => `<div><b>${fmtFlux(r.x0)}–${fmtFlux(r.x1)}</b>: ${esc(r.l)}</div>`).join("")}</div><p class="meta">${t("pp.note")}</p>`;
+  const ppHtml = `<h4>${t("pp.head")}${small(t("pp.yAxis", { u: unit }))}</h4>${svg}<div class="pp-reg">${reg.map((r) => `<div><b>${fmtFlux(r.x0)}–${fmtFlux(r.x1)}</b>: ${esc(r.l)}</div>`).join("")}</div><p class="meta">${t("pp.note")}</p>`;
+  if (!S.phasePlaneCache || S.phasePlaneCache.result !== S.result || S.phasePlaneCache.frameIdx !== S.frameIdx) {
+    S.phasePlaneCache = { result: S.result, frameIdx: S.frameIdx, map: new Map() };
+  }
+  S.phasePlaneCache.map.set(m, ppHtml);
+  out.innerHTML = ppHtml;
 }
 
 /**
@@ -4158,14 +4658,18 @@ function scopeCards(rxns, f) {
     bySs.set(ss, (bySs.get(ss) || 0) + Math.abs(f.v[j]));
   }
   const paths = [...bySs].filter(([, v]) => v > 1e-9).sort((a, b) => b[1] - a[1]).slice(0, 3)
-    .map(([ss]) => S.model.subsystems[ss]).filter(Boolean);
+    .map(([ss]) => ({ ss, name: S.model.subsystems[ss] })).filter((p) => p.name);
+  const linkSpans = S.sel?.type === "regulon" || (paths.length > 1);
+  const spansHtml = paths.length
+    ? paths.map((p) => (linkSpans ? `<span class="linkish" data-go="sub:${p.ss}">${esc(p.name)}</span>` : esc(p.name))).join(", ")
+    : "";
   return `<div class="cards">`
     + `<div class="card"><div class="lbl">${t("scope.active")}</div><div class="big">${active}<small>${t("sum.of", { n: list.length })}</small></div></div>`
     + `<div class="card"><div class="lbl">${t("scope.flux")}</div><div class="big">${fmtFlux(carried)}<small>mmol/gDW/h</small></div></div>`
     + `<div class="card"><div class="lbl">${t("scope.share")}</div><div class="big">${share < 0.1 && share > 0 ? "<0.1" : share.toFixed(1)}<small>%</small></div></div>`
     + `</div>`
     + (top >= 0 ? `<div class="meta">${t("scope.busiest")}: <span class="linkish" data-go="rxn:${top}">${esc(S.model.rxns[top].n)}</span> (${fmtFlux(maxAbs)})</div>` : "")
-    + (paths.length ? `<div class="meta">${t("scope.spans", { p: esc(paths.join(", ")) })}</div>` : "");
+    + (spansHtml ? `<div class="meta">${t("scope.spans", { p: spansHtml })}</div>` : "");
 }
 
 /** The marked regulon as a view of its own: only its reactions, and metrics scoped to them. */
@@ -4176,6 +4680,33 @@ function regulonHtml(tf) {
   return `<div class="kind">${t("reg.kind")}</div><h3>${esc(tf)}</h3>`
     + scopeCards(REG.markedRxns || [], f)
     + body;
+}
+
+/** General pathway(s) covered by a regulon subroute (or full regulon), sorted by reaction count and active flux. */
+function routePathways(rxns) {
+  const f = frame(), bySs = new Map();
+  for (const j of rxns) {
+    const r = S.model.rxns[j];
+    if (!r || r.removed || !(r.ss >= 0)) continue;
+    let e = bySs.get(r.ss);
+    if (!e) bySs.set(r.ss, (e = { ss: r.ss, name: S.model.subsystems[r.ss] || "", count: 0, flux: 0 }));
+    e.count++;
+    if (f?.v) e.flux += Math.abs(f.v[j]);
+  }
+  return [...bySs.values()].filter((e) => e.name).sort((a, b) => b.count - a.count || b.flux - a.flux);
+}
+
+function activeRegulonRouteRxns() {
+  if (!REG.routes) return REG.markedRxns ? [...REG.markedRxns] : [];
+  if (REG.routeIdx === "scattered") return REG.routes.scattered || [];
+  return REG.routes.routes?.[REG.routeIdx] || (REG.markedRxns ? [...REG.markedRxns] : []);
+}
+
+/** Open a full general pathway keeping the active regulon highlighted in context (with ← back to the regulon). */
+function openRegulonPathway(ss) {
+  const fam = familyOf(ss);
+  descend(fam ? { type: "membrane", base: fam.base, ss: fam.solo ? ss : -1 } : { type: "sub", ss });
+  openSubsystem(ss, false, null, false, true);
 }
 
 /**
@@ -4262,6 +4793,15 @@ function regulonSummaryHtml(f) {
       + `<p class="hint">${t("reg.sumHow", { n: e.nMetTargets, r: dir.size })}</p>`;
   }
 
+  // Jump to the full general pathway(s) containing the active subroute (or the regulon), keeping this regulon highlighted.
+  const ctxJumpHtml = (rxns) => {
+    const pws = routePathways(rxns).slice(0, 3);
+    if (!pws.length) return "";
+    return `<div class="reg-ctx-jump">`
+      + pws.map((p) => `<button type="button" class="reg-ctx-btn" data-regpath="${p.ss}" title="${esc(t("reg.viewInPathTip", { tf: e.tf, name: p.name }))}">↗ ${esc(t("reg.viewInPath", { name: p.name }))}${pws.length > 1 ? ` <span class="rt-n">${p.count}</span>` : ""}</button>`).join("")
+      + `</div>`;
+  };
+
   // Ad-hoc contiguous route selector when the regulon spans multiple connected stretches
   if (REG.routes && (REG.routes.routes.length > 1 || (REG.routes.routes.length >= 1 && REG.routes.scattered.length))) {
     const inReg = S.view.center?.type === "regulon";
@@ -4277,14 +4817,22 @@ function regulonSummaryHtml(f) {
     }
     h += `<h4>${t("reg.routesTitle", { n: REG.routes.routes.length })}</h4>`
       + `<div class="reg-routes">${pills.join("")}</div>`
-      + REG.routes.routes.slice(0, 6).map((rt, idx) =>
-          `<details class="rt-list" data-rtdetail="${idx}"><summary>${esc(routeName(rt) || t("reg.route", { i: idx + 1, n: rt.length }))}`
-          + `<span class="rt-n">${rt.length}</span></summary><div class="reg-list">`
-          + rt.slice(0, 40).map((j) => `<div class="reg-row flat" data-regrxn="${j}"><span class="nm">${esc(S.model.rxns[j].n || S.model.rxns[j].id)}</span>`
-              + `<span class="val">${f?.v ? fmtFlux(f.v[j]) : ""}</span></div>`).join("")
-          + (rt.length > 40 ? `<div class="hint">${t("reg.more", { n: rt.length - 40 })}</div>` : "")
-          + `</div></details>`).join("")
+      + ctxJumpHtml(activeRegulonRouteRxns())
+      + REG.routes.routes.slice(0, 6).map((rt, idx) => {
+          const rPws = routePathways(rt);
+          const openRow = rPws.length
+            ? `<div class="rt-open-path"><button type="button" class="link" data-regpath="${rPws[0].ss}" title="${esc(t("reg.viewInPathTip", { tf: e.tf, name: rPws[0].name }))}">↗ ${esc(t("reg.openFullPath", { name: rPws[0].name }))}</button></div>`
+            : "";
+          return `<details class="rt-list" data-rtdetail="${idx}"><summary>${esc(routeName(rt) || t("reg.route", { i: idx + 1, n: rt.length }))}`
+            + `<span class="rt-n">${rt.length}</span></summary>${openRow}<div class="reg-list">`
+            + rt.slice(0, 40).map((j) => `<div class="reg-row flat" data-regrxn="${j}"><span class="nm">${esc(S.model.rxns[j].n || S.model.rxns[j].id)}</span>`
+                + `<span class="val">${f?.v ? fmtFlux(f.v[j]) : ""}</span></div>`).join("")
+            + (rt.length > 40 ? `<div class="hint">${t("reg.more", { n: rt.length - 40 })}</div>` : "")
+            + `</div></details>`;
+        }).join("")
       + `<p class="hint">${t("reg.routesHint")}</p>`;
+  } else {
+    h += ctxJumpHtml(activeRegulonRouteRxns());
   }
 
   // the flux axis, when one was supplied
@@ -4610,7 +5158,8 @@ function metHtml(m) {
   h += `<div class="meta">${index.currency[met.b] ? t("met.depthCur") : d < 0 ? t("met.depthNone") : d === 0 ? t("met.depth0") : t("met.depth", { d, p: Math.round((100 * d) / Math.max(1, D.max)) })}</div>`;
   if (f?.metValue && f.status === "optimal") h += `<div class="meta" title="${esc(t("met.valueTitle"))}">${t("met.value", { x: `<b>${fmtFlux(f.metValue[m])}</b>` })}</div>`;
   const ppMet = S.supplies.find((it) => S.model.mets[it.met].b === met.b && S.sim.exchanges.has(it.met))?.met; // its medium form
-  h += `<div class="actions"><button data-act="supply">${t("met.addSupply")}</button><button data-act="label">${t("met.label")}</button>${ppMet !== undefined ? `<button data-act="phase" title="${esc(t("pp.title"))}">${t("pp.button")}</button>` : ""}</div><div id="ppOut"></div>`;
+  const ppCached = ppMet !== undefined && S.phasePlaneCache?.result === S.result && S.phasePlaneCache.frameIdx === S.frameIdx ? (S.phasePlaneCache.map.get(ppMet) || "") : "";
+  h += `<div class="actions"><button data-act="supply">${t("met.addSupply")}</button><button data-act="label">${t("met.label")}</button><button data-act="pathFrom" title="${esc(t("pq.btnTitle"))}">${t("pq.fromHere")}</button>${ppMet !== undefined ? `<button data-act="phase" title="${esc(t("pp.title"))}">${t("pp.button")}</button>` : ""}</div><div id="ppOut">${ppCached}</div>`;
   if (S.editMode) h += `<div class="actions edit"><button data-act="newRxnMet">${t("ed.act.newRxnMet")}</button><button data-act="newComp">${t("ed.act.newComp")}</button><button data-act="removeMet" class="danger">${t("ed.act.removeMet")}</button></div>`;
   if (f?.ref?.scen) h += `<div id="detCmp"></div>`;
   // Known regulators of the enzymes that make or use this metabolite: curated network, nothing uploaded.
@@ -4893,7 +5442,7 @@ function rxnHtml(j) {
   // When clicking a borrowed bridging transporter on a membrane map that represents multiple equivalent
   // transport reactions (e.g. antiporters/symporters moving the same metabolite across that membrane),
   // list all of them ordered by active flux so the user can inspect or knock out any variant in one click.
-  const altNode = map.scene?.membrane
+  const altNode = (map.scene?.membrane || map.scene?.pathQuery)
     ? map.scene.nodes.find((n) => n.type === 1 && n.altTrans?.length > 1 && n.altTrans.includes(j))
     : null;
   let altHtml = "";
@@ -4914,8 +5463,13 @@ function rxnHtml(j) {
           + `<span class="reg-genes">${esc(eqK)}</span></div>`;
       }).join("") + `</div>`;
   }
+  const rTags = classifyReaction(model, j, v);
+  const tagsHtml = rTags.length
+    ? `<div class="rxn-tags">${rTags.map((id) => `<button type="button" class="rtag-chip g-${RTAG_GROUP.get(id) || "other"}" data-rxntag="${id}" title="${esc(t("rtag.findTip", { name: t("rtag." + id) }))}">${esc(t("rtag." + id))}</button>`).join("")}</div>`
+    : "";
   return `<div class="kind">${t("rxn.kind")}</div><h3>${esc(r.n)}</h3>${tag ? `<div class="note edtag">${tag}</div>` : ""}
     <div class="meta">${r.id} · <span class="linkish" data-go="sub:${r.ss}">${esc(model.subsystems[r.ss])}</span></div>
+    ${tagsHtml}
     <div class="cards"><div class="card"><div class="lbl">${t("rxn.flux")}</div><div class="big">${fmtFlux(v)}<small>mmol/gDW/h</small></div>${f?.ref ? `<div class="delta">${f.ref.scen ? esc(f.ref.scen.name) : t("rxn.ref")}: ${fmtFlux(f.ref.v[j])}</div>` : ""}</div>
     <div class="card"><div class="lbl">${t("rxn.bounds")}</div><div style="margin-top:6px">${fmtFlux(r.lb)} … ${fmtFlux(r.ub)}<br><span style="color:var(--muted);font-size:12px">${t(rev ? "rxn.reversible" : "rxn.irreversible")}</span></div></div></div>
     ${note}<div class="eq">${eq}</div>
@@ -4930,7 +5484,7 @@ function rxnHtml(j) {
       ${rnaKv}
       ${tfKv}
     </dl>
-    <div class="actions"><button data-act="perturb">${t("pert.button")}</button><button data-act="objective">${t("rxn.useObjective")}</button><button data-act="fva" title="${t("rxn.fvaTitle")}">${t("rxn.fva")}</button></div><div id="fvaOut"></div>
+    <div class="actions"><button data-act="perturb">${t("pert.button")}</button><button data-act="objective">${t("rxn.useObjective")}</button><button data-act="fva" title="${t("rxn.fvaTitle")}">${t("rxn.fva")}</button></div><div id="fvaOut">${renderRxnFvaHtml(rxnFvaFor(j))}</div>
     ${altHtml}
     ${S.editMode ? `<div class="actions edit"><button data-act="editRxn">${t(r.user ? "ed.act.editAdded" : "ed.act.editRxn")}</button><button data-act="copyRxn">${t("ed.act.copyRxn")}</button><button data-act="removeRxn" class="danger">${t(r.user ? "ed.act.dropRxn" : "ed.act.removeRxn")}</button></div>` : ""}`;
 }
@@ -5044,7 +5598,19 @@ function pathwayInsightsHtml(rxns, ss = -1) {
       }).join("") + `</div>`;
     }
   }
-  return `${tfSub}${rnaSub}<h4>${t("sub.top")}</h4>${bars(act.slice(0, 14).map(([n, v, k]) => [n, fmtFlux(v), k, v / mx]), "#4cc9f0") || `<p class="meta">${t("sub.none")}</p>`}`;
+  let regBanner = "";
+  if (REG.markedTf && REG.markedRxns?.size) {
+    const nHit = rxns.filter((j) => REG.markedRxns.has(j)).length;
+    if (nHit > 0) {
+      regBanner = `<div class="reg-in-ctx">`
+        + `<span><b>${esc(REG.markedTf)}</b> · ${t("reg.inPathBanner", { n: nHit, total: rxns.length })}</span>`
+        + `<span class="reg-in-ctx-acts">`
+        + `<button type="button" class="link" data-openreg="1">${esc(t("reg.backToReg", { tf: REG.markedTf }))}</button>`
+        + `<button type="button" class="link" data-clearreg="1" title="${esc(t("reg.clearMark"))}">✕</button>`
+        + `</span></div>`;
+    }
+  }
+  return `${regBanner}${tfSub}${rnaSub}<h4>${t("sub.top")}</h4>${bars(act.slice(0, 14).map(([n, v, k]) => [n, fmtFlux(v), k, v / mx]), "#4cc9f0") || `<p class="meta">${t("sub.none")}</p>`}`;
 }
 
 /** Shared body of the pathway and cell-group panels. */
@@ -5118,18 +5684,26 @@ async function fvaAlternatives(j) {
   const box = $("fvaAlt");
   if (!box) return;
   box.innerHTML = `<p class="meta">${t("flex.altBusy")}</p>`; setProgress(true);
+  const result = S.result, frameIdx = S.frameIdx;
   const f = frame(), cfg = { ...S.cfg, perturb: [...perturbActivities()], measured: { items: S.measured.items.map((x) => ({ met: x.met, rate: x.rate })), tol: S.measured.tol, ngam: S.measured.ngam, trace: S.measured.trace },
     context: S.ctxBlock ? { id: S.context.id, mode: S.context.mode, block: S.ctxBlock } : undefined };
   const r = await S.sim.fluxRanges(cfg, S.supplies, [j], f.ref?.v, { frac: S.flexFrac || 1, solutions: true, cycles: S.flexCycles === false ? null : 0.05 }).finally(() => setProgress(null));
-  if (!$("fvaAlt") || S.sel?.rxn !== j) return;
+  if (S.result !== result || S.frameIdx !== frameIdx) return;
   const [vmin, vmax] = r.solutions?.[0] || [];
-  if (!vmin || !vmax) { $("fvaAlt").innerHTML = `<p class="meta">—</p>`; return; }
-  const diff = [];
-  for (let k = 0; k < vmin.length; k++) if (k !== j && !S.sim.exchangeRxns?.has?.(k)) { const d = vmax[k] - vmin[k]; if (Math.abs(d) > 1e-6) diff.push([k, d]); }
-  diff.sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
-  const dj = vmax[j] - vmin[j], mx = diff.length ? Math.abs(diff[0][1]) : 1;
-  $("fvaAlt").innerHTML = `<h4>${t("flex.altTitle")}${small(t("flex.altUnit"))}</h4>` + bars(diff.slice(0, 8).map(([k, d]) => [S.model.rxns[k].n + " · " + S.model.subsystems[S.model.rxns[k].ss], `${d > 0 ? "+" : ""}${fmtFlux(d)}`, `rxn:${k}`, Math.abs(d) / mx]), "linear-gradient(90deg,#b48cff,#4cc9f0)", true)
-    + `<p class="meta">${t("flex.altNote", { d: fmtFlux(dj) })}</p>`;
+  let alts;
+  if (!vmin || !vmax) {
+    alts = { diff: null, dj: 0 };
+  } else {
+    const diff = [];
+    for (let k = 0; k < vmin.length; k++) if (k !== j && !S.sim.exchangeRxns?.has?.(k)) { const d = vmax[k] - vmin[k]; if (Math.abs(d) > 1e-6) diff.push([k, d]); }
+    diff.sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
+    alts = { diff: diff.slice(0, 8), dj: vmax[j] - vmin[j] };
+  }
+  rxnFvaStore(j, { alts });
+  const out = $("fvaAlt");
+  if (!out || S.sel?.rxn !== j) return;
+  out.innerHTML = renderFvaAltHtml(alts);
+  wireGo(out);
 }
 
 const subHtml = (ss) => rxnListHtml(t("sub.kind"), S.model.subsystems[ss], S.index.rxnsOfSub[ss], ss, S.view.ss !== ss);
@@ -5205,7 +5779,7 @@ function renderDetails() {
   const geneSel = sel?.type === "gene";
   map.marks = geneSel ? new Set(S.search.geneRxns.get(sel.sym) || []) : (REG.markedRxns || null);
   // direction only for a regulon: a gene's own reactions have no up or down
-  map.markDir = geneSel ? null : (REG.markedTf ? REG.result?.tfs.find((x) => x.tf === REG.markedTf)?.metRxnDir || null : null);
+  map.markDir = geneSel ? null : (REG.markedTf ? (REG.markedDir || REG.result?.tfs.find((x) => x.tf === REG.markedTf)?.metRxnDir || null) : null);
   // One panel must not be able to strand the reader. The markup is built first and assigned afterwards: if
   // building it throws, the old content would otherwise stay on screen and every link in it -- including
   // "back to summary" -- would look dead, because the handler had already thrown. A visible note and a
@@ -5219,6 +5793,8 @@ function renderDetails() {
       : sel.type === "grp" ? grpHtml(sel.g)
       : sel.type === "regulon" ? regulonHtml(sel.tf)
       : sel.type === "membrane" ? membraneHtml(sel.base, sel.ss ?? -1)
+      : sel.type === "pathquery" ? pathQueryHtml()
+      : sel.type === "rxntag" ? rxnTagHtml(sel.tag)
       : geneHtml(sel.sym);
   } catch (err) {
     console.error("renderDetails:", err);
@@ -5276,10 +5852,40 @@ function renderDetails() {
       }
     };
   });
-  const openReg = box.querySelector("[data-openreg]");
-  if (openReg) openReg.onclick = () => selectDown({ type: "regulon", tf: REG.markedTf });
+  box.querySelectorAll("[data-openreg]").forEach((el) => {
+    el.onclick = () => {
+      if (!REG.markedTf) return;
+      const idx = SEL_TRAIL.findIndex((e) => e.sel?.type === "regulon" && e.sel.tf === REG.markedTf);
+      if (idx >= 0) { selectUp(idx); return; }
+      descend({ type: "regulon", tf: REG.markedTf });
+      regMarkTf(REG.markedTf, true);
+    };
+  });
+  box.querySelectorAll("[data-clearreg]").forEach((el) => {
+    el.onclick = () => {
+      REG.markedTf = null; REG.markedRxns = null; REG.markedDir = null; REG.routes = null; REG.routeIdx = 0;
+      map.marks = null; map.markDir = null;
+      if ($("regMarkTxt")) $("regMarkTxt").textContent = "";
+      if ($("regBar") && !REG.result) $("regBar").hidden = true;
+      applyFrame(); renderDetails();
+    };
+  });
+  box.querySelectorAll("[data-regpath]").forEach((el) => {
+    el.onclick = () => openRegulonPathway(+el.dataset.regpath);
+  });
+  box.querySelectorAll("[data-rxntag]").forEach((el) => {
+    el.onclick = () => {
+      const tag = el.dataset.rxntag;
+      RTAG_UI.filter = "";
+      selectDown({ type: "rxntag", tag });
+    };
+  });
   box.querySelectorAll("[data-selrxn]").forEach((el) => {
-    el.onclick = () => { S.sel = { type: "rxn", rxn: +el.dataset.selrxn }; renderDetails(); };
+    el.onclick = () => {
+      const k = +el.dataset.selrxn;
+      if (S.sel?.type === "rxn" && S.sel.rxn === k) return;
+      selectDown({ type: "rxn", rxn: k });
+    };
   });
   box.querySelectorAll("[data-regrxn]").forEach((el) => {
     el.onclick = () => { map.setExternalHover(null); map.selected = map.findNode(1, +el.dataset.regrxn); selectDown({ type: "rxn", rxn: +el.dataset.regrxn }); };
@@ -5297,7 +5903,11 @@ function renderDetails() {
     };
   });
   box.querySelectorAll("[data-marktf]").forEach((el) => {
-    el.onclick = () => { map.setExternalHover(null); regMarkTf(el.dataset.marktf); };
+    el.onclick = () => {
+      map.setExternalHover(null);
+      descend({ type: "regulon", tf: el.dataset.marktf });
+      regMarkTf(el.dataset.marktf, true);
+    };
     el.addEventListener("mouseenter", () => {
       if (!REG.index || map.scene.kind !== "sub") return;
       const rxSet = regulonReactions(REG.index, el.dataset.marktf).rxns;
@@ -5318,6 +5928,7 @@ function renderDetails() {
     if (host && st) renderMolecule(host, st, { enrich: f?.e ? S.sim.tracer.atomsEnrichment({ e: f.e }, m) : null, height: 220 });
     on("supply", () => addSupply(m));
     on("label", () => addSupply(m, true));
+    on("pathFrom", () => openPathPopover(S.model.mets[m].b, S.model.mets[m].c));
     on("phase", () => { const b = S.model.mets[m].b, mm = S.supplies.find((it) => S.model.mets[it.met].b === b && S.sim.exchanges.has(it.met))?.met; if (mm !== undefined) phasePlane(mm); });
     on("newRxnMet", () => editor.openRxnDialog({ seedMet: m }));
     on("newComp", () => editor.openMetDialog({ base: S.model.mets[m].b }));
@@ -5330,6 +5941,7 @@ function renderDetails() {
     on("objective", () => { S.cfg.objective = sel.rxn; renderObjective(); renderSecondary(); changed(); });
     on("perturb", () => addPerturb("rxn", sel.rxn));
     on("fva", () => fluxRange(sel.rxn));
+    box.querySelector("#fvaAltBtn")?.addEventListener("click", () => fvaAlternatives(sel.rxn));
     on("editRxn", () => { const r = S.model.rxns[sel.rxn]; if (r.user) { const i = S.edits.findIndex((op) => op.op === "addRxn" && op.id === r.id); editor.openRxnDialog({ op: S.edits[i], index: i }); } else { const i = S.edits.findIndex((op) => op.op === "editRxn" && op.id === r.id); editor.openRxnDialog(i >= 0 ? { op: S.edits[i], index: i, j: sel.rxn } : { j: sel.rxn }); } });
     on("copyRxn", () => editor.openRxnDialog({ copyOf: sel.rxn }));
     on("removeRxn", () => editor.removeRxn(sel.rxn));
@@ -5340,6 +5952,65 @@ function renderDetails() {
   } else if (sel?.type === "grp") {
     on("open", () => openGroup(sel.g));
     on("openPlain", () => openSubsystem(cellLayout().groups[sel.g].ss, false, sel.g, true));
+  } else if (sel?.type === "pathquery") {
+    const ch = (id, fn) => { const el = box.querySelector("#" + id); if (el) el.onchange = fn; };
+    const clk = (id, fn) => { const el = box.querySelector("#" + id); if (el) el.onclick = fn; };
+    ch("pqLiveMode", (ev) => { PQ.mode = ev.target.value; runPathQuery(true); });
+    ch("pqLiveEl", (ev) => { PQ.element = ev.target.value; runPathQuery(true); });
+    ch("pqLiveK", (ev) => { PQ.maxPaths = +ev.target.value; runPathQuery(true); });
+    ch("pqLiveNoTrans", (ev) => { PQ.noTransport = ev.target.checked; runPathQuery(true); });
+    ch("pqLiveCo", (ev) => { PQ.showCo = ev.target.checked; runPathQuery(true); });
+    ch("pqLiveAllowCur", (ev) => { PQ.allowCurrency = ev.target.checked; runPathQuery(true); });
+    ch("pqLiveAllowDeoxy", (ev) => { PQ.allowDeoxy = ev.target.checked; runPathQuery(true); });
+    ch("pqLiveAllowMacro", (ev) => { PQ.allowMacro = ev.target.checked; runPathQuery(true); });
+    clk("pqLiveFlip", () => {
+      [PQ.fromBase, PQ.toBase] = [PQ.toBase, PQ.fromBase];
+      [PQ.fromComp, PQ.toComp] = [PQ.toComp, PQ.fromComp];
+      PQ.avoidBases = []; PQ.avoidRxns = [];
+      runPathQuery(true);
+    });
+    clk("pqLiveEdit", () => openPathPopover());
+    clk("pqClearAvoid", () => { PQ.avoidBases = []; PQ.avoidRxns = []; runPathQuery(true); });
+    clk("pqTryAll", () => { PQ.mode = "all"; runPathQuery(true); });
+    clk("pqTryStoich", () => { PQ.element = "stoich"; runPathQuery(true); });
+    clk("pqTryAnyComp", () => { PQ.fromComp = null; PQ.toComp = null; runPathQuery(true); });
+    box.querySelectorAll("[data-pq-unavoid-b]").forEach((b) => {
+      b.onclick = () => { PQ.avoidBases = PQ.avoidBases.filter((x) => x !== +b.dataset.pqUnavoidB); runPathQuery(true); };
+    });
+    box.querySelectorAll("[data-pq-unavoid-r]").forEach((b) => {
+      b.onclick = () => { PQ.avoidRxns = PQ.avoidRxns.filter((x) => x !== +b.dataset.pqUnavoidR); runPathQuery(true); };
+    });
+    box.querySelectorAll("[data-pq-avoid-b]").forEach((b) => {
+      b.onclick = (ev) => { ev.stopPropagation(); const id = +b.dataset.pqAvoidB; if (!PQ.avoidBases.includes(id)) PQ.avoidBases.push(id); runPathQuery(true); };
+    });
+    box.querySelectorAll("[data-pq-avoid-r]").forEach((b) => {
+      b.onclick = (ev) => { ev.stopPropagation(); const id = +b.dataset.pqAvoidR; if (!PQ.avoidRxns.includes(id)) PQ.avoidRxns.push(id); runPathQuery(true); };
+    });
+    box.querySelectorAll(".pq-route").forEach((det) => {
+      const pi = +det.dataset.pqroute;
+      det.addEventListener("toggle", () => { if (det.open) PQ.expanded.add(pi); else PQ.expanded.delete(pi); });
+      const sum = det.querySelector("summary");
+      if (sum) {
+        sum.addEventListener("mouseenter", () => {
+          const ns = PQ.pathNodeSets[pi];
+          if (ns?.size) map.setExternalHover({ nodes: ns });
+        });
+        sum.addEventListener("mouseleave", () => map.setExternalHover(null));
+      }
+    });
+  } else if (sel?.type === "rxntag") {
+    const fi = box.querySelector("#rtagFilter");
+    if (fi) {
+      fi.oninput = (ev) => {
+        RTAG_UI.filter = ev.target.value;
+        const pos = fi.selectionStart ?? RTAG_UI.filter.length;
+        renderDetails();
+        const again = $("details")?.querySelector("#rtagFilter");
+        if (again) { again.focus(); again.setSelectionRange(pos, pos); }
+      };
+    }
+    const ao = box.querySelector("#rtagActiveOnly");
+    if (ao) ao.onchange = (ev) => { RTAG_UI.activeOnly = ev.target.checked; renderDetails(); };
   }
 }
 
@@ -5587,7 +6258,8 @@ function changeLanguage(lang) {
   applyDom();
   fitHeader();
   if (!S.model) return;
-  S.search = new SearchIndex(S.model, S.index);
+  S.rxnTags = null;
+  S.search = new SearchIndex(S.model, S.index, rxnTagIndex());
   S.scenes = {}; // region and level labels are translated
   for (const k of [...S.subScenes.keys()]) if (String(k).startsWith("c")) S.subScenes.delete(k);
   $("docsBtn").href = "docs.html?lang=" + docsLang();
@@ -5608,6 +6280,70 @@ function changeLanguage(lang) {
 
 function bindUi() {
   attachSearch($("search"), $("searchResults"), () => S.search, onSearchPick);
+  // Ad-hoc path search popover ("From X to Z") next to the search bar
+  const pqFrom = $("pqFrom"), pqTo = $("pqTo"), pqFromComp = $("pqFromComp"), pqToComp = $("pqToComp");
+  attachSearch(pqFrom, $("pqFromRes"), () => S.search, (it) => {
+    PQ.fromBase = it.ref; PQ.fromComp = null;
+    pqFrom.value = it.title;
+    pqPopulateComp(pqFromComp, it.ref, null);
+    PQ.element = suggestElementForBase(S.model, it.ref);
+    $("pqEl").value = PQ.element;
+    $("pqErr").textContent = "";
+    if (PQ.toBase < 0) pqTo.focus();
+  }, { filter: (it) => it.type === "met", clear: false, limit: 60 });
+  attachSearch(pqTo, $("pqToRes"), () => S.search, (it) => {
+    PQ.toBase = it.ref; PQ.toComp = null;
+    pqTo.value = it.title;
+    pqPopulateComp(pqToComp, it.ref, null);
+    $("pqErr").textContent = "";
+  }, { filter: (it) => it.type === "met", clear: false, limit: 60 });
+  pqFrom.addEventListener("input", () => { if (!pqFrom.value.trim()) { PQ.fromBase = -1; pqPopulateComp(pqFromComp, -1); } });
+  pqTo.addEventListener("input", () => { if (!pqTo.value.trim()) { PQ.toBase = -1; pqPopulateComp(pqToComp, -1); } });
+  pqFromComp.onchange = () => { PQ.fromComp = pqFromComp.value || null; };
+  pqToComp.onchange = () => { PQ.toComp = pqToComp.value || null; };
+  $("pqBtn").onclick = (ev) => {
+    ev.stopPropagation();
+    if ($("pqPop").hidden) openPathPopover(); else closePathPopover();
+  };
+  $("pqClose").onclick = closePathPopover;
+  $("pqSwap").onclick = () => {
+    [PQ.fromBase, PQ.toBase] = [PQ.toBase, PQ.fromBase];
+    [PQ.fromComp, PQ.toComp] = [PQ.toComp, PQ.fromComp];
+    pqFrom.value = PQ.fromBase >= 0 ? (S.model.bases[PQ.fromBase]?.n || "") : "";
+    pqTo.value = PQ.toBase >= 0 ? (S.model.bases[PQ.toBase]?.n || "") : "";
+    pqPopulateComp(pqFromComp, PQ.fromBase, PQ.fromComp);
+    pqPopulateComp(pqToComp, PQ.toBase, PQ.toComp);
+  };
+  const pqSubmit = () => {
+    // Allow submitting if the user typed an exact metabolite name without clicking the dropdown
+    if (PQ.fromBase < 0 && pqFrom.value.trim()) {
+      const m = S.search?.query(pqFrom.value, 10).find((x) => x.type === "met");
+      if (m) { PQ.fromBase = m.ref; pqFrom.value = m.title; }
+    }
+    if (PQ.toBase < 0 && pqTo.value.trim()) {
+      const m = S.search?.query(pqTo.value, 10).find((x) => x.type === "met");
+      if (m) { PQ.toBase = m.ref; pqTo.value = m.title; }
+    }
+    if (PQ.fromBase < 0 || PQ.toBase < 0) { $("pqErr").textContent = t("pq.needBoth"); return; }
+    PQ.mode = $("pqMode").value;
+    PQ.element = $("pqEl").value;
+    PQ.noTransport = $("pqNoTrans").checked;
+    PQ.allowCurrency = !!$("pqAllowCur")?.checked;
+    PQ.allowDeoxy = !!$("pqAllowDeoxy")?.checked;
+    PQ.allowMacro = !!$("pqAllowMacro")?.checked;
+    PQ.fromComp = pqFromComp.value || null;
+    PQ.toComp = pqToComp.value || null;
+    PQ.avoidBases = []; PQ.avoidRxns = [];
+    closePathPopover();
+    runPathQuery(false);
+    if (isMobile()) showSheet("right");
+  };
+  $("pqGo").onclick = pqSubmit;
+  document.addEventListener("pointerdown", (ev) => {
+    const pop = $("pqPop"), wrap = $("pqWrap");
+    if (pop && !pop.hidden && wrap && !wrap.contains(ev.target)) closePathPopover();
+  });
+  document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") closePathPopover(); });
   attachSearch($("addSupply"), $("addResults"), () => S.search, (it) => addSupply(pickSupplyMet(it.ref)), { filter: (it) => it.type === "met", limit: 80 });
   attachSearch($("addPerturb"), $("perturbResults"), () => S.search, (it) => addPerturb(it.type, it.ref), { filter: (it) => it.type === "gene" || it.type === "rxn", limit: 80 });
   attachSearch($("ctxInput"), $("ctxResults"), () => S.ctxIndex, (it) => setContext(it.ref, S.context.mode), { limit: 120 });
