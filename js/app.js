@@ -4808,12 +4808,17 @@ function regulonSummaryHtml(f) {
     // Named, and each one opens into the reactions it holds, because "Route 2" tells the reader nothing.
     const pills = REG.routes.routes.slice(0, 6).map((rt, idx) => {
       const nm = routeName(rt);
-      return `<button data-regroute="${idx}" class="${inReg && REG.routeIdx === idx ? "on" : ""}" title="${esc(t("reg.route", { i: idx + 1, n: rt.length }))}">`
+      const isOn = inReg && REG.routeIdx === idx;
+      return `<button type="button" data-regroute="${idx}" class="${isOn ? "on" : ""}" title="${esc(t("reg.route", { i: idx + 1, n: rt.length }))}">`
+        + `<span class="rt-dot" aria-hidden="true">${isOn ? "●" : "▸"}</span>`
         + `<span class="rt-name">${esc(nm || t("reg.route", { i: idx + 1, n: rt.length }))}</span>`
-        + `<span class="rt-n">${rt.length}</span></button>`;
+        + `<span class="rt-badge">${rt.length}</span></button>`;
     });
     if (REG.routes.scattered.length) {
-      pills.push(`<button data-regroute="scattered" class="${inReg && REG.routeIdx === "scattered" ? "on" : ""}">${t("reg.scattered", { n: REG.routes.scattered.length })}</button>`);
+      const isSc = inReg && REG.routeIdx === "scattered";
+      pills.push(`<button type="button" data-regroute="scattered" class="scattered${isSc ? " on" : ""}">`
+        + `<span class="rt-dot" aria-hidden="true">${isSc ? "●" : "▸"}</span>`
+        + `<span class="rt-name">${esc(t("reg.scattered", { n: REG.routes.scattered.length }))}</span></button>`);
     }
     h += `<h4>${t("reg.routesTitle", { n: REG.routes.routes.length })}</h4>`
       + `<div class="reg-routes">${pills.join("")}</div>`

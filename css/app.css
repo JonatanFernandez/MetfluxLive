@@ -594,10 +594,17 @@ details.sec2[open] > summary { color: var(--text); margin-bottom: 6px; }
 .reg-flux { margin-top: 8px; font-size: 12px; }
 #regFluxRow { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 #regFluxWhy { margin: 2px 0 6px; }
-.reg-routes { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 6px; }
-.reg-routes button { border: 1px solid var(--line); background: var(--field); color: var(--muted); border-radius: 5px; padding: 2px 7px; font-size: 11px; cursor: pointer; }
-.reg-routes button:hover { color: var(--text); border-color: var(--accent); }
-.reg-routes button.on { background: var(--panel2); color: var(--accent); border-color: var(--accent); font-weight: 600; }
+.reg-routes { display: flex; flex-direction: column; gap: 5px; margin: 6px 0 8px; }
+.reg-routes button { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; border: 1px solid var(--line); border-left: 3px solid var(--line); background: var(--panel2); color: var(--text); border-radius: 7px; padding: 6px 10px; font-size: 13px; font-weight: 500; line-height: 1.3; cursor: pointer; transition: border-color .12s, background .12s; }
+.reg-routes button:hover { border-color: var(--accent); border-left-color: var(--accent); background: var(--hover); }
+.reg-routes button.on { background: color-mix(in srgb, var(--accent) 16%, var(--panel2)); color: var(--text); border-color: var(--accent); border-left: 3px solid var(--accent); font-weight: 600; }
+.reg-routes button.scattered { border-style: dashed; border-left-style: solid; color: var(--muted); font-size: 12.5px; }
+.reg-routes button.scattered.on { color: var(--text); }
+.reg-routes .rt-dot { flex: none; font-size: 11px; color: var(--muted); width: 10px; text-align: center; }
+.reg-routes button:hover .rt-dot, .reg-routes button.on .rt-dot { color: var(--accent); }
+.reg-routes .rt-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reg-routes .rt-badge { flex: none; font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; padding: 1px 7px; border-radius: 99px; background: var(--field); color: var(--muted); border: 1px solid var(--line); }
+.reg-routes button.on .rt-badge { background: color-mix(in srgb, var(--accent) 24%, var(--panel)); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
 .rna-chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 3px 0; }
 .rna-chip { display: inline-flex; align-items: baseline; gap: 4px; padding: 1px 6px; border-radius: 4px; font-size: 11.5px; border: 1px solid var(--line); background: var(--field); cursor: pointer; font-variant-numeric: tabular-nums; }
 .rna-chip:hover { border-color: var(--accent); }
@@ -636,8 +643,6 @@ details.sec2[open] > summary { color: var(--text); margin-bottom: 6px; }
 .tf-line { display: flex; align-items: baseline; gap: 6px; margin: 2px 0; flex-wrap: wrap; }
 .tf-line .tf-lbl { font-size: 11px; color: var(--muted); white-space: nowrap; }
 /* named, expandable routes of a regulon */
-.reg-routes button { display: inline-flex; align-items: baseline; gap: 6px; max-width: 100%; }
-.reg-routes .rt-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rt-n { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .rt-list { margin: 2px 0; }
 .rt-list > summary { cursor: pointer; font-size: 12px; padding: 2px 0; display: flex; gap: 6px; align-items: baseline; }
