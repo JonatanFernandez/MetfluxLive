@@ -610,12 +610,44 @@
   <dialog id="mtbDialog" class="editor">
     <form method="dialog" id="mtbForm">
       <header><h3 data-i18n="mtb.title"></h3><button class="icon" value="cancel" data-i18n-aria="h.close">✕</button></header>
-      <details class="rna-how"><summary data-i18n="mtb.howH"></summary><div data-i18n-html="mtb.how"></div></details>
+      <div class="tabs exo-tabs" role="tablist">
+        <button type="button" id="mtbTabMatrix" class="on" data-i18n="mtb.tabMatrix"></button>
+        <button type="button" id="mtbTabDiff" data-i18n="mtb.tabDiff"></button>
+        <button type="button" id="mtbTabAbs" data-i18n="mtb.tabAbs"></button>
+      </div>
+      <details class="rna-how"><summary data-i18n="mtb.howH"></summary><div id="mtbHowBody" data-i18n-html="mtb.how"></div></details>
+      <div id="mtbAbsWarn" class="note warnbox" hidden data-i18n="mtb.absWarn"></div>
       <label class="rna-file"><span data-i18n="mtb.file"></span> <input id="mtbFile" type="file" accept=".tsv,.tab,.txt,.csv,text/plain,text/csv,text/tab-separated-values"></label>
       <textarea id="mtbText" rows="6" spellcheck="false" data-i18n-ph="mtb.paste"></textarea>
-      <div class="exo-grid">
-        <label><span data-i18n="mtb.patA"></span><input id="mtbPatA" type="text" maxlength="40"></label>
-        <label><span data-i18n="mtb.patB"></span><input id="mtbPatB" type="text" maxlength="40"></label>
+      <div id="mtbMatrixOpts">
+        <div class="exo-grid">
+          <label><span data-i18n="mtb.patA"></span><input id="mtbPatA" type="text" maxlength="40"></label>
+          <label><span data-i18n="mtb.patB"></span><input id="mtbPatB" type="text" maxlength="40"></label>
+        </div>
+        <div class="exo-grid" style="margin-top:6px">
+          <label><span data-i18n="mtb.scaleUnit"></span>
+            <select id="mtbMatrixUnit">
+              <option value="rel" data-i18n="mtb.unitRel" selected></option>
+              <option value="mM">mM (mmol/L)</option>
+              <option value="uM">µM (µmol/L)</option>
+              <option value="M">M (mol/L)</option>
+            </select>
+          </label>
+          <label id="mtbMatrixPinWrap" class="check" style="align-self:end;padding-bottom:6px" hidden><input id="mtbMatrixPinMdf" type="checkbox" checked> <span data-i18n="mtb.absPinMdf"></span></label>
+        </div>
+      </div>
+      <div id="mtbDiffOpts" class="row" hidden>
+        <label class="check"><input id="mtbDiffCenter" type="checkbox"> <span data-i18n="mtb.diffCenter"></span></label>
+      </div>
+      <div id="mtbAbsOpts" class="exo-grid" hidden>
+        <label><span data-i18n="mtb.absUnit"></span>
+          <select id="mtbAbsUnit">
+            <option value="mM" selected>mM (mmol/L)</option>
+            <option value="uM">µM (µmol/L)</option>
+            <option value="M">M (mol/L)</option>
+          </select>
+        </label>
+        <label class="check" style="align-self:end;padding-bottom:6px"><input id="mtbAbsPinMdf" type="checkbox" checked> <span data-i18n="mtb.absPinMdf"></span></label>
       </div>
       <div class="row"><button type="button" id="mtbRun" class="primary" data-i18n="mtb.run"></button></div>
       <p class="hint" id="mtbStatus"></p>

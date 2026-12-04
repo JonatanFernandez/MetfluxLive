@@ -607,4 +607,371 @@ export function thermoFluxCoherence(model, net, fcByBase, v, thermo = null, opts
   return { rows, nOpposes, nSupports, nReversalRisk };
 }
 
+// ------------------------------------------------ precomputed differential & absolute molar tables ----
+
+const DIFF_FC_RX = /^(?:log2?[\s._-]*fc|log2?[\s._-]*fold[\s._-]*change|lfc|log2?\(fc\)|logfc)$/i;
+const LIN_FC_RX = /^(?:fc|fold[\s._-]*change|ratio)$/i;
+const Q_COL_RX = /^(?:padj|p[\s._-]*adj|adj[\s._-]*p(?:[\s._-]*val(?:ue)?)?|fdr|q|q[\s._-]*val(?:ue)?|bh)$/i;
+const P_COL_RX = /^(?:p|p[\s._-]*val(?:ue)?|raw[\s._-]*p|p\.value)$/i;
+const CONC_COL_RX = /^(?:conc(?:entration)?|mM|uM|µM|umol|mmol|value|abundance)(?:[\s._(-]*(?:mM|uM|µM|M))?\)?$/i;
+
+/** Auto-detect intracellular metabolomics input format from pasted/uploaded CSV or TSV text. */
+export function detectMetabolomicsFormat(text) {
+  const lines = String(text || "").replace(/^\uFEFF/, "").split(/\r?\n/).filter((l) => l.trim() !== "");
+  if (lines.length < 2) return { mode: "matrix", unit: "mM" };
+  const sep = (lines[0].match(/\t/g) || []).length >= (lines[0].match(/,/g) || []).length ? "\t" : ",";
+  const head = lines[0].split(sep).map((x) => x.trim().replace(/^"(.*)"$/, "$1"));
+  const cols = head.slice(1);
+  if (cols.some((h) => DIFF_FC_RX.test(h) || LIN_FC_RX.test(h))) return { mode: "diff", unit: "mM" };
+  // Headerless 2-column check or explicit concentration header
+  const unitHint = cols.some((h) => /(?:^|[\s._(-])(?:uM|µM|umol)(?:$|[\s.)\]])/i.test(h)) ? "uM"
+    : cols.some((h) => /\(M\)|mol\/L/i.test(h)) ? "M" : "mM";
+  if (cols.length === 1) {
+    // Check if values contain negative numbers -> likely log2FC; if all positive -> likely single-condition concentration
+    let neg = 0, pos = 0;
+    for (let i = 1; i < Math.min(lines.length, 40); i++) {
+      const v = Number(lines[i].split(sep)[1]?.trim().replace(/^"(.*)"$/, "$1"));
+      if (Number.isFinite(v)) { if (v < 0) neg++; else if (v > 0) pos++; }
+    }
+    if (neg > 0) return { mode: "diff", unit: "mM" };
+    if (pos > 0) return { mode: "abs", unit: unitHint };
+  }
+  if (cols.some((h) => CONC_COL_RX.test(h)) && cols.length <= 2) return { mode: "abs", unit: unitHint };
+  return { mode: "matrix", unit: "mM" };
+}
+
+/**
+ * Parse a precomputed differential metabolomics table (e.g. MetaboAnalyst, limma, MS-DIAL, supplementary table):
+ *   metabolite   log2FC   padj
+ * Also supports linear FC (converted to log2) and raw p-values (Benjamini-Hochberg adjusted).
+ */
+export function parseDiffMetTable(text) {
+  const errors = [], warnings = [];
+  const lines = String(text || "").replace(/^\uFEFF/, "").split(/\r?\n/).filter((l) => l.trim() !== "");
+  if (lines.length < 2) return { rows: [], panelMedian: 0, hasSig: false, fromLinearFc: false, bhApplied: false, errors: ["the table has no data rows"], warnings };
+  const sep = (lines[0].match(/\t/g) || []).length >= (lines[0].match(/,/g) || []).length ? "\t" : ",";
+  const cut = (l) => l.split(sep).map((x) => x.trim().replace(/^"(.*)"$/, "$1"));
+  const head = cut(lines[0]);
+
+  let iName = 0, iFc = -1, iQ = -1, iP = -1, fromLinearFc = false, startRow = 1;
+  head.forEach((h, idx) => {
+    if (idx === 0) return;
+    if (iFc < 0 && DIFF_FC_RX.test(h)) iFc = idx;
+    else if (iFc < 0 && LIN_FC_RX.test(h)) { iFc = idx; fromLinearFc = true; }
+    else if (iQ < 0 && Q_COL_RX.test(h)) iQ = idx;
+    else if (iP < 0 && P_COL_RX.test(h)) iP = idx;
+  });
+  // Fallback: headerless 2- or 3-column table (metabolite, log2FC [, padj])
+  if (iFc < 0) {
+    const firstVal = Number(head[1]);
+    if (Number.isFinite(firstVal)) {
+      iFc = 1;
+      if (head.length >= 3 && Number.isFinite(Number(head[2]))) iQ = 2;
+      startRow = 0;
+    } else if (head.length >= 2) {
+      iFc = 1;
+      if (head.length >= 3) iQ = 2;
+      warnings.push(`assumed column "${head[1]}" is log2FC` + (iQ >= 0 ? ` and "${head[iQ]}" is FDR/q` : ""));
+    }
+  }
+  if (iFc < 0) return { rows: [], panelMedian: 0, hasSig: false, fromLinearFc: false, bhApplied: false, errors: ["could not find a log2FC or FC column"], warnings };
+
+  const rows = [];
+  const seen = new Map();
+  for (let i = startRow; i < lines.length; i++) {
+    const c = cut(lines[i]);
+    const label = c[iName];
+    if (!label) continue;
+    const rawFc = Number(c[iFc]);
+    if (!Number.isFinite(rawFc)) { warnings.push(`${label}: non-numeric fold change, skipped`); continue; }
+    let log2fc = rawFc;
+    if (fromLinearFc) {
+      if (!(rawFc > 0)) { warnings.push(`${label}: linear FC must be > 0, skipped`); continue; }
+      log2fc = Math.log2(rawFc);
+    }
+    const qRaw = iQ >= 0 ? Number(c[iQ]) : NaN;
+    const pRaw = iP >= 0 ? Number(c[iP]) : NaN;
+    const key = label.toLowerCase();
+    if (seen.has(key)) { warnings.push(`${label}: named twice, the first row is kept`); continue; }
+    seen.set(key, true);
+    rows.push({
+      label,
+      log2fc,
+      p: Number.isFinite(pRaw) ? Math.max(0, Math.min(1, pRaw)) : (Number.isFinite(qRaw) ? Math.max(0, Math.min(1, qRaw)) : 1),
+      q: Number.isFinite(qRaw) ? Math.max(0, Math.min(1, qRaw)) : NaN,
+      nA: 0, nB: 0, meanA: NaN, meanB: NaN,
+    });
+  }
+  if (!rows.length) {
+    errors.push("no valid metabolite fold-change rows found");
+    return { rows: [], panelMedian: 0, hasSig: false, fromLinearFc, bhApplied: false, errors, warnings: [...new Set(warnings)] };
+  }
+  let bhApplied = false;
+  const hasQ = rows.some((r) => Number.isFinite(r.q));
+  const hasP = iP >= 0 && rows.some((r) => r.p < 1);
+  if (!hasQ && hasP) {
+    fdr(rows);
+    bhApplied = true;
+  } else if (!hasQ) {
+    for (const r of rows) r.q = NaN;
+  } else {
+    for (const r of rows) if (!Number.isFinite(r.q)) r.q = 1;
+  }
+  const panelMedian = median(rows.map((r) => r.log2fc));
+  return { rows, panelMedian, hasSig: hasQ || bhApplied, fromLinearFc, bhApplied, errors, warnings: [...new Set(warnings)] };
+}
+
+/**
+ * Parse a single-condition absolute molar concentration table (mM, µM or M).
+ * Supports 2-column (metabolite | conc) or replicate columns (geometric mean across positive replicates).
+ */
+export function parseAbsoluteMetTable(text, unit = "mM") {
+  const errors = [], warnings = [];
+  const lines = String(text || "").replace(/^\uFEFF/, "").split(/\r?\n/).filter((l) => l.trim() !== "");
+  if (lines.length < 2) return { rows: [], unit, medianMm: NaN, looksLikeRelative: false, detectedGroups: [], errors: ["the table has no data rows"], warnings };
+  const sep = (lines[0].match(/\t/g) || []).length >= (lines[0].match(/,/g) || []).length ? "\t" : ",";
+  const cut = (l) => l.split(sep).map((x) => x.trim().replace(/^"(.*)"$/, "$1"));
+  const head = cut(lines[0]);
+  let startRow = head.length >= 2 && Number.isFinite(Number(head[1])) ? 0 : 1;
+  let detectedGroups = [];
+  if (startRow === 1) {
+    const second = lines.length >= 3 ? cut(lines[1]) : [];
+    if (second.length > 1 && (!second[0] || /^(group|factor|condition|class)s?$/i.test(second[0]))) {
+      const uniq = [...new Set(second.slice(1).filter(Boolean))];
+      if (uniq.length >= 2) detectedGroups = uniq;
+      startRow = 2;
+    } else if (head.length >= 5) {
+      // Heuristic: check if sample headers split cleanly into 2 replicate prefixes (e.g. WT_1..WT_3, KO_1..KO_3)
+      const pref = head.slice(1).map((s) => s.replace(/[\s._-]*\d+$/, "").trim()).filter(Boolean);
+      const counts = new Map();
+      for (const p of pref) counts.set(p, (counts.get(p) || 0) + 1);
+      const multi = [...counts.entries()].filter(([, n]) => n >= 2).map(([p]) => p);
+      if (multi.length === 2 && multi.reduce((s, p) => s + counts.get(p), 0) === head.length - 1) detectedGroups = multi;
+    }
+  }
+  const scale = unit === "uM" ? 1e-3 : unit === "M" ? 1e3 : 1;
+
+  const rows = [];
+  const seen = new Map();
+  for (let i = startRow; i < lines.length; i++) {
+    const c = cut(lines[i]);
+    const label = c[0];
+    if (!label) continue;
+    const vals = c.slice(1).map((x) => Number(x)).filter((v) => Number.isFinite(v) && v > 0);
+    if (!vals.length) { warnings.push(`${label}: no positive molar concentration, skipped`); continue; }
+    const key = label.toLowerCase();
+    if (seen.has(key)) { warnings.push(`${label}: named twice, the first row is kept`); continue; }
+    seen.set(key, true);
+    // Geometric mean preserves log-concentration thermodynamics without outlier skew
+    const gm = Math.exp(vals.reduce((s, v) => s + Math.log(v), 0) / vals.length) * scale;
+    rows.push({
+      label,
+      concMm: gm,
+      log2VsBase: Math.log2(Math.max(1e-6, gm) / 0.1), // log2 relative to canonical 0.1 mM baseline
+      nReps: vals.length,
+    });
+  }
+  if (!rows.length) {
+    errors.push("no positive molar concentrations found");
+    return { rows: [], unit, medianMm: NaN, looksLikeRelative: false, detectedGroups, errors, warnings: [...new Set(warnings)] };
+  }
+  const medianMm = median(rows.map((r) => r.concMm));
+  const looksLikeRelative = medianMm > 500; // raw LC-MS peak areas are typically 1e4–1e8
+  return { rows, unit, medianMm, looksLikeRelative, detectedGroups, errors, warnings: [...new Set(warnings)] };
+}
+
+/**
+ * Compute geometric-mean calibrated molar concentrations (in mM) for Condition A and Condition B
+ * from a two-condition replicate matrix (`split.rows`), enabling simultaneous hypothesis testing
+ * and absolute molar biochemistry (AEC, molar ratios, in-vivo ΔG′, MDF anchoring).
+ */
+export function concMapsFromSplit(splitRows, resolveBase, unit = "mM") {
+  const scale = unit === "uM" ? 1e-3 : unit === "M" ? 1e3 : 1;
+  const geom = (arr) => {
+    const pos = arr.filter((v) => Number.isFinite(v) && v > 0);
+    return pos.length ? Math.exp(pos.reduce((s, v) => s + Math.log(v), 0) / pos.length) * scale : NaN;
+  };
+  const concMmA = new Map(), concMmB = new Map();
+  const allVals = [];
+  for (const r of splitRows || []) {
+    const b = resolveBase(r.label);
+    if (b === undefined || b < 0) continue;
+    const gA = geom(r.a || []), gB = geom(r.b || []);
+    if (Number.isFinite(gA)) { concMmA.set(b, gA); allVals.push(gA); }
+    if (Number.isFinite(gB)) { concMmB.set(b, gB); allVals.push(gB); }
+  }
+  const medianMm = allVals.length ? median(allVals) : NaN;
+  return { concMmA, concMmB, medianMm, looksLikeRelative: Number.isFinite(medianMm) && medianMm > 500, unit };
+}
+
+/**
+ * Evaluate true dimensionless molar physiological ratios & Adenylate Energy Charge on calibrated
+ * absolute intracellular concentrations (in mM).
+ */
+export function absoluteSensors(model, concMmByBase) {
+  if (!model?.bases || !concMmByBase?.size) return [];
+  const measured = [...concMmByBase.keys()].map((b) => ({ b, n: (model.bases[b]?.n || "").trim() }));
+  const findBase = (rx) => measured.find((x) => rx.test(x.n))?.b ?? -1;
+  const findSs = (rx) => (model.subsystems || []).findIndex((s) => rx.test(s || ""));
+  const out = [];
+
+  // 1. Adenylate Energy Charge = (ATP + 0.5 ADP) / (ATP + ADP + AMP)
+  const bAtp = findBase(/^ATP$/i), bAdp = findBase(/^ADP$/i), bAmp = findBase(/^AMP$/i);
+  if (bAtp >= 0 && bAdp >= 0 && bAmp >= 0) {
+    const atp = concMmByBase.get(bAtp), adp = concMmByBase.get(bAdp), amp = concMmByBase.get(bAmp);
+    const tot = atp + adp + amp;
+    if (tot > 0) {
+      const aec = (atp + 0.5 * adp) / tot;
+      const ss = findSs(/oxidative|glycolysis|purine/i);
+      out.push({
+        id: "aec", axis: "energy", label: "Energy charge (AEC)",
+        value: aec, fmtVal: aec.toFixed(2),
+        status: aec >= 0.8 ? "ok" : aec >= 0.65 ? "warn" : "bad",
+        interpKey: aec >= 0.8 ? "mtb.abs.aecHigh" : aec >= 0.65 ? "mtb.abs.aecMid" : "mtb.abs.aecLow",
+        ss, ssName: ss >= 0 ? model.subsystems[ss] : "",
+      });
+    }
+  }
+
+  // 2. Canonical molar ratios with physiological reference ranges
+  const REFS = {
+    atp_amp:    { lo: 5,   hi: 500,  lowBad: true },
+    atp_adp:    { lo: 2,   hi: 50,   lowBad: true },
+    gtp_gdp:    { lo: 2,   hi: 50,   lowBad: true },
+    lac_pyr:    { lo: 5,   hi: 25,   highWarn: true },
+    nadh_nad:   { lo: 0.001, hi: 0.25, highWarn: true },
+    gsh_gssg:   { lo: 10,  hi: 500,  lowBad: true },
+    nadph_nadp: { lo: 1,   hi: 100,  lowBad: true },
+    sam_sah:    { lo: 2,   hi: 50,   lowBad: true },
+    suc_fum:    { lo: 0.5, hi: 10,   highWarn: true },
+  };
+  for (const s of PHYSIOLOGICAL_SENSORS) {
+    const nb = findBase(s.numRx), db = findBase(s.denRx);
+    if (nb < 0 || db < 0 || nb === db) continue;
+    const num = concMmByBase.get(nb), den = concMmByBase.get(db);
+    if (!(num > 0) || !(den > 0)) continue;
+    const ratio = num / den;
+    const ref = REFS[s.id];
+    let status = "flat", interpKey = "mtb.abs.ratioNote";
+    if (ref) {
+      if (ref.lowBad && ratio < ref.lo) { status = "bad"; interpKey = s.downKey; }
+      else if (ref.highWarn && ratio > ref.hi) { status = "warn"; interpKey = s.upKey; }
+      else { status = "ok"; interpKey = "sens.stable"; }
+    }
+    const ss = findSs(s.pathRx);
+    out.push({
+      id: s.id, axis: s.axis, label: s.label,
+      value: ratio, fmtVal: ratio >= 100 ? ratio.toFixed(0) : ratio >= 10 ? ratio.toFixed(1) : ratio >= 0.1 ? ratio.toFixed(2) : ratio.toExponential(1),
+      status, interpKey, ss, ssName: ss >= 0 ? model.subsystems[ss] : "",
+    });
+  }
+  return out;
+}
+
+/**
+ * True in-vivo thermodynamic coherence using calibrated molar concentrations (in mM):
+ *   ΔG'_rxn = ΔG'_m + RT * Σ_i S_ij * ln(c_i / 1 mM)
+ * Oriented along active FBA flux direction v[j]:
+ *   - dgRun > +2 kJ/mol  -> "reversalRisk" (thermodynamically uphill against FBA flux)
+ *   - |dgRun| <= 2 kJ/mol -> "opposes" (near equilibrium, sensitive to mass action)
+ *   - dgRun < -2 kJ/mol  -> "supports" (thermodynamically favourable forward drive)
+ */
+export function absoluteThermoCoherence(model, net, concMmByBase, v, thermo = null, opts = {}) {
+  const { minFlux = 1e-6, T = 310.15, eqBand = 2.0 } = opts;
+  if (!model?.rxns || !net?.reactions || !concMmByBase?.size || !v || !thermo) {
+    return { rows: [], nOpposes: 0, nSupports: 0, nReversalRisk: 0, isAbsolute: true };
+  }
+  const RT = R_KJ * T;
+  const rows = [];
+  let nOpposes = 0, nSupports = 0, nReversalRisk = 0;
+
+  for (const r of net.reactions) {
+    const vj = v[r.rxn];
+    if (!Number.isFinite(vj) || Math.abs(vj) <= minFlux) continue;
+    const dgEntry = thermo[r.id];
+    if (!Array.isArray(dgEntry) || !Number.isFinite(dgEntry[0])) continue;
+    const rx = model.rxns[r.rxn];
+    if (!rx || !rx.m || rx.m.length < 2) continue;
+
+    const stoich = new Map();
+    for (let k = 0; k < rx.m.length; k++) {
+      const b = model.mets[rx.m[k]].b;
+      const nm = (model.bases[b]?.n || "").trim(), fm = (model.bases[b]?.f || "").trim();
+      if (FIXED_ACTIVITY.test(nm) || FIXED_ACTIVITY.test(fm)) continue;
+      stoich.set(b, (stoich.get(b) || 0) + rx.c[k]);
+    }
+    let total = 0, measured = 0, rtLnQ = 0;
+    for (const [b, nu] of stoich) {
+      if (Math.abs(nu) < 1e-12) continue;
+      total++;
+      const cMm = concMmByBase.get(b);
+      if (cMm > 0) {
+        measured++;
+        rtLnQ += nu * RT * Math.log(cMm); // c_mM / 1 mM = c_mM
+      }
+    }
+    if (measured < 2) continue;
+    const dir = vj > 0 ? 1 : -1;
+    const dgRun = dir * (dgEntry[0] + rtLnQ);
+    const status = dgRun > eqBand ? "reversalRisk" : dgRun >= -eqBand ? "opposes" : "supports";
+    if (status === "reversalRisk") { nReversalRisk++; nOpposes++; }
+    else if (status === "opposes") nOpposes++;
+    else nSupports++;
+    rows.push({
+      rxn: r.rxn, id: r.id, name: r.name, ss: r.ss,
+      flux: vj, direction: dir,
+      ddg: dgRun, dgStd: dir * dgEntry[0],
+      measured, total, partial: measured < total,
+      status,
+    });
+  }
+  rows.sort((a, b) => (Number(b.status === "reversalRisk") - Number(a.status === "reversalRisk"))
+    || (Number(b.status === "opposes") - Number(a.status === "opposes"))
+    || (b.ddg - a.ddg));
+  return { rows, nOpposes, nSupports, nReversalRisk, isAbsolute: true };
+}
+
+/** Compare measured absolute molar concentrations (mM) against Thermodynamic MDF predictions. */
+export function compareAbsoluteWithMdf(model, concMmByBase, mdf) {
+  if (!model?.bases || !concMmByBase?.size || !mdf?.ok || !mdf?.byBase?.length) return null;
+  const predMap = new Map(mdf.byBase.map(([b, cMm, log2Dev]) => [b, { cMm, log2Dev }]));
+  const rows = [];
+  for (const [b, measMm] of concMmByBase) {
+    const p = predMap.get(b);
+    if (!p || !(measMm > 0) || !(p.cMm > 0)) continue;
+    rows.push({
+      base: b,
+      name: model.bases[b]?.n || "",
+      measMm,
+      predMm: p.cMm,
+      log2Diff: Math.log2(measMm / p.cMm),
+    });
+  }
+  if (rows.length < 2) return { rows, nMatched: rows.length, spearman: null };
+  // Spearman rank correlation between measured and MDF-predicted concentrations
+  const ranks = (arr) => {
+    const idx = arr.map((v, i) => [v, i]).sort((a, b) => a[0] - b[0]);
+    const r = new Float64Array(arr.length);
+    for (let i = 0; i < idx.length; ) {
+      let j = i;
+      while (j + 1 < idx.length && idx[j + 1][0] === idx[i][0]) j++;
+      const avg = 0.5 * (i + j) + 1;
+      for (let k = i; k <= j; k++) r[idx[k][1]] = avg;
+      i = j + 1;
+    }
+    return r;
+  };
+  const rx = ranks(rows.map((x) => x.measMm)), ry = ranks(rows.map((x) => x.predMm));
+  const mx = mean(rx), my = mean(ry);
+  let num = 0, dx2 = 0, dy2 = 0;
+  for (let i = 0; i < rows.length; i++) {
+    const a = rx[i] - mx, b = ry[i] - my;
+    num += a * b; dx2 += a * a; dy2 += b * b;
+  }
+  const spearman = dx2 > 0 && dy2 > 0 ? num / Math.sqrt(dx2 * dy2) : null;
+  rows.sort((a, b) => Math.abs(b.log2Diff) - Math.abs(a.log2Diff));
+  return { rows, nMatched: rows.length, spearman };
+}
+
+
 

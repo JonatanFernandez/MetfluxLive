@@ -8,7 +8,8 @@ import { fitBounds, exchangeBalance } from "./core/fitexchange.js";
 import { buildMetIndex, resolveMetabolite, suggestMetabolites } from "./core/metnames.js";
 import { DEMOS, demoById, runDemo } from "./ui/demos.js";
 import { parseWideTable, splitByPattern, contrast, normaliseByMedian, metaboliteNetwork, observability,
-  bottlenecks, pathwayShifts, ratioChanges, permutationNull, deltaDeltaG, physiologicalSensors, thermoFluxCoherence } from "./core/metcontrast.js";
+  bottlenecks, pathwayShifts, ratioChanges, permutationNull, deltaDeltaG, physiologicalSensors, thermoFluxCoherence,
+  detectMetabolomicsFormat, parseDiffMetTable, parseAbsoluteMetTable, concMapsFromSplit, absoluteSensors, absoluteThermoCoherence, compareAbsoluteWithMdf } from "./core/metcontrast.js";
 import { parseRnaDiffTable, inferRegulatorsMultiOmic, jointFluxTest, regulonRoutes, buildRegulonIndex, regulatorsOfReaction, regulonReactions, regulatorsOfGene, summarizeRnaOnModel, computeMultiOmicDiscrepancies,
   PROCESS_KEYS, rankRegulatorsByProcess, tfProcessProfile, metaboliteRegulators, pathwayRegulators, activeTfsForReaction,
   buildTfCounterfactualPerturbation, evaluateCounterfactualEffect, predictTestableMetabolites,
@@ -16,7 +17,7 @@ import { parseRnaDiffTable, inferRegulatorsMultiOmic, jointFluxTest, regulonRout
 import { gprActivity } from "./core/gpr.js";
 import { loadContexts, offGenes, blockedReactions, offGenesOf, ContextIndex, taskName, geneOffCounts } from "./core/contexts.js";
 import { ModelIndex, fmtFlux, fmtTime, escapeHtml as esc } from "./modelindex.js";
-import { MapView, compColor, setCompAliases, enrichColor, deltaColor, energyColor, setMapTheme, revColor, regColors, layerColors } from "./ui/mapview.js";
+import { MapView, compColor, setCompAliases, enrichColor, deltaColor, energyColor, setMapTheme, revColor, regColors, layerColors, nodeStyle, nodeShapeSvg } from "./ui/mapview.js";
 import { MAP_LAYERS, buildPoolLayerData, buildRnaPoolsLayerData, buildMultiomicsLayerData, buildThermoCohLayerData } from "./core/maplayers.js";
 import { fluxChange, FLUX_EPS } from "./core/change.js";
 import { loadLook, applyLook, openLookDialog } from "./ui/look.js";
@@ -302,7 +303,7 @@ function capture() {
     omics: {
       exo: $("exoText")?.value ? { table: $("exoText").value, condition: $("exoCond")?.value || "",
         gdwPerCell: $("exoGdw")?.value || "", mu: $("exoMu")?.value || "", muSd: $("exoMuSd")?.value || "" } : null,
-      mtb: $("mtbText")?.value ? { table: $("mtbText").value, patternA: $("mtbPatA")?.value || "", patternB: $("mtbPatB")?.value || "" } : null,
+      mtb: $("mtbText")?.value ? { table: $("mtbText").value, mode: MTB.mode || "matrix", patternA: $("mtbPatA")?.value || "", patternB: $("mtbPatB")?.value || "", matrixUnit: $("mtbMatrixUnit")?.value || "rel", matrixPinMdf: $("mtbMatrixPinMdf")?.checked !== false, absUnit: $("mtbAbsUnit")?.value || "mM", diffCenter: !!$("mtbDiffCenter")?.checked, absPinMdf: $("mtbAbsPinMdf")?.checked !== false } : null,
       rna: $("regText")?.value ? { table: $("regText").value, fluxMethod: $("regFluxMethod")?.value || "",
         condA: $("regCondA")?.value || "", condB: $("regCondB")?.value || "" } : null,
       // One mapping, not two: both importers read and write metflux.metmap.<slug>. Whatever either of them
@@ -369,7 +370,15 @@ function applySettings(o) {
   if (om) {
     const put = (id, v) => { const el = $(id); if (el && v !== undefined && v !== null) el.value = v; };
     if (om.exo) { put("exoText", om.exo.table); put("exoGdw", om.exo.gdwPerCell); put("exoMu", om.exo.mu); put("exoMuSd", om.exo.muSd); }
-    if (om.mtb) { put("mtbText", om.mtb.table); put("mtbPatA", om.mtb.patternA); put("mtbPatB", om.mtb.patternB); }
+    if (om.mtb) {
+      put("mtbText", om.mtb.table); put("mtbPatA", om.mtb.patternA); put("mtbPatB", om.mtb.patternB);
+      if (om.mtb.matrixUnit && $("mtbMatrixUnit")) { $("mtbMatrixUnit").value = om.mtb.matrixUnit; if ($("mtbMatrixPinWrap")) $("mtbMatrixPinWrap").hidden = om.mtb.matrixUnit === "rel"; }
+      if ($("mtbMatrixPinMdf")) $("mtbMatrixPinMdf").checked = om.mtb.matrixPinMdf !== false;
+      if (om.mtb.absUnit && $("mtbAbsUnit")) $("mtbAbsUnit").value = om.mtb.absUnit;
+      if ($("mtbDiffCenter")) $("mtbDiffCenter").checked = !!om.mtb.diffCenter;
+      if ($("mtbAbsPinMdf")) $("mtbAbsPinMdf").checked = om.mtb.absPinMdf !== false;
+      setMtbTab(om.mtb.mode || "matrix");
+    }
     if (om.rna) { put("regText", om.rna.table); put("regFluxMethod", om.rna.fluxMethod); }
     const mp = om.mapping || {};
     if (Object.keys(mp).length) {
@@ -1421,7 +1430,7 @@ function openDemoDialog() {
 // the ratio changes, and the two things that decide whether any of it means anything — whether the panel
 // had to be normalised, and which reactions the panel can see at all.
 
-const MTB = { table: null, net: null, index: null, result: null, overlay: false };
+const MTB = { table: null, net: null, index: null, result: null, overlay: false, mode: "matrix" };
 
 const PANEL_SHIFT = 0.3;   // log2: beyond this the whole panel moved and the samples have to be normalised
 const RATIO_PAIRS = [      // only as a CHANGE between the conditions: see metcontrast.js
@@ -1430,8 +1439,30 @@ const RATIO_PAIRS = [      // only as a CHANGE between the conditions: see metco
   ["NADPH", "NADP+", "rat.nadph"], ["glutamate", "AKG", "rat.gluAkg"],
 ];
 
+function setMtbTab(mode) {
+  MTB.mode = mode === "diff" || mode === "abs" ? mode : "matrix";
+  const m = MTB.mode;
+  $("mtbTabMatrix")?.classList.toggle("on", m === "matrix");
+  $("mtbTabDiff")?.classList.toggle("on", m === "diff");
+  $("mtbTabAbs")?.classList.toggle("on", m === "abs");
+  if ($("mtbMatrixOpts")) $("mtbMatrixOpts").hidden = m !== "matrix";
+  if ($("mtbDiffOpts")) $("mtbDiffOpts").hidden = m !== "diff";
+  if ($("mtbAbsOpts")) $("mtbAbsOpts").hidden = m !== "abs";
+  if ($("mtbAbsWarn")) $("mtbAbsWarn").hidden = m !== "abs";
+  if ($("mtbText")) $("mtbText").placeholder = t(m === "diff" ? "mtb.pasteDiff" : m === "abs" ? "mtb.pasteAbs" : "mtb.paste");
+  if ($("mtbHowBody")) $("mtbHowBody").innerHTML = t(m === "diff" ? "mtb.howDiff" : m === "abs" ? "mtb.howAbs" : "mtb.how");
+}
+
+function fmtConcMm(c) {
+  if (!(c > 0)) return "—";
+  if (c >= 1) return `${c.toFixed(2)} mM`;
+  if (c >= 0.01) return `${c.toFixed(3)} mM`;
+  return `${(c * 1000).toFixed(1)} µM`;
+}
+
 function openMtbDialog() {
   MTB.index = null;
+  setMtbTab(MTB.mode || "matrix");
   if (!MTB.result) {
     MTB.table = null;
     $("mtbFile").value = ""; $("mtbText").value = "";
@@ -1549,6 +1580,134 @@ async function mtbRun() {
   const text = $("mtbText").value.trim();
   const status = $("mtbStatus"), out = $("mtbOut");
   if (!text) { status.textContent = t("mtb.errEmpty"); return; }
+
+  // Auto-switch away from matrix if user pasted an obvious diff or single-column absolute table
+  if (MTB.mode === "matrix") {
+    const det = detectMetabolomicsFormat(text);
+    if (det.mode === "diff") setMtbTab("diff");
+    else if (det.mode === "abs") { setMtbTab("abs"); if ($("mtbAbsUnit")) $("mtbAbsUnit").value = det.unit; }
+  }
+
+  MTB.net ??= metaboliteNetwork(S.model, S.layout);
+  const thermo = S.base?.thermo?.rxns || null;
+  const curFlux = frame()?.v || null;
+
+  // --- Mode 2: Precomputed differential table (log2FC / FC + optional FDR / p) ---
+  if (MTB.mode === "diff") {
+    const parsed = parseDiffMetTable(text);
+    const warn = parsed.warnings.length ? `<details><summary>${t("mtb.nWarn", { n: parsed.warnings.length })}</summary>${parsed.warnings.map(esc).join("<br>")}</details>` : "";
+    if (parsed.errors.length) { out.hidden = true; status.innerHTML = `<span class="err">${parsed.errors.map(esc).join("<br>")}</span>${warn}`; return; }
+    status.innerHTML = warn;
+
+    const rawMedian = parsed.panelMedian;
+    const centerOn = !!$("mtbDiffCenter")?.checked;
+    const shiftNeeded = Math.abs(rawMedian) > PANEL_SHIFT;
+    const cRows = parsed.rows.map((r) => ({ ...r, log2fc: centerOn ? r.log2fc - rawMedian : r.log2fc }));
+    const c = { rows: cRows, panelMedian: centerOn ? 0 : rawMedian };
+
+    const fcByBase = new Map(), qByBase = new Map(), unresolved = [], rows = [];
+    for (const r of c.rows) {
+      const { base, via } = mtbResolve(r.label);
+      if (base === undefined) { unresolved.push({ ...r, via }); continue; }
+      rows.push({ ...r, bases: [base], via });
+      fcByBase.set(base, r.log2fc);
+      qByBase.set(base, Number.isFinite(r.q) ? r.q : 1);
+    }
+    const obs = observability(MTB.net, fcByBase.keys());
+    const steps = bottlenecks(MTB.net, fcByBase, qByBase, { thermo, flux: curFlux });
+    const shifts = pathwayShifts(MTB.net, rows, { panelMedian: c.panelMedian });
+    const byName = new Map(rows.map((r) => [S.model.bases[r.bases[0]].n, r.log2fc]));
+    const ratios = ratioChanges(RATIO_PAIRS.map(([a, b, k]) => [a, b, t(k)]), byName);
+    const sensors = physiologicalSensors(S.model, fcByBase, parsed.hasSig ? qByBase : null);
+    const thermoCoh = thermoFluxCoherence(S.model, MTB.net, fcByBase, curFlux, thermo);
+
+    MTB.result = {
+      mode: "diff",
+      c, rawMedian, rows, steps, shifts, ratios, sensors, thermoCoh, obs,
+      perm: null,
+      needed: centerOn && shiftNeeded,
+      diffShiftWarn: !centerOn && shiftNeeded,
+      diffMeta: { hasSig: parsed.hasSig, fromLinearFc: parsed.fromLinearFc, bhApplied: parsed.bhApplied },
+      norm: { rows: cRows, factors: [] },
+      split: { nA: 0, nB: 0, namesA: [], namesB: [] },
+      fcByBase, qByBase,
+      obsRxns: new Set(obs.bothSides.map((r) => r.rxn)),
+      topSteps: new Set(steps.slice(0, 8).map((s) => s.rxn)),
+      stepByRxn: new Map(steps.map((s) => [s.rxn, s])),
+      unresolved,
+    };
+    MTB.overlay = true;
+    S.layer = REG.rnaSummary ? "multiomics" : "mtb";
+    if ($("mtbOverlay")) $("mtbOverlay").checked = true;
+    if ($("mtbOverlayWrap")) $("mtbOverlayWrap").hidden = false;
+    out.hidden = false;
+    mtbRender();
+    mtbRenderUnmapped(unresolved);
+    if (REG.rnaMap) await regRun();
+    applyFrame(); renderDetails();
+    return;
+  }
+
+  // --- Mode 3: Single-condition absolute molar concentrations (mM / µM / M) ---
+  if (MTB.mode === "abs") {
+    const unit = $("mtbAbsUnit")?.value || "mM";
+    const parsed = parseAbsoluteMetTable(text, unit);
+    const warn = parsed.warnings.length ? `<details><summary>${t("mtb.nWarn", { n: parsed.warnings.length })}</summary>${parsed.warnings.map(esc).join("<br>")}</details>` : "";
+    if (parsed.errors.length) { out.hidden = true; status.innerHTML = `<span class="err">${parsed.errors.map(esc).join("<br>")}</span>${warn}`; return; }
+    status.innerHTML = warn;
+
+    const concMmByBase = new Map(), fcByBase = new Map(), qByBase = new Map(), unresolved = [], rows = [];
+    for (const r of parsed.rows) {
+      const { base, via } = mtbResolve(r.label);
+      if (base === undefined) { unresolved.push({ ...r, via }); continue; }
+      rows.push({ ...r, log2fc: r.log2VsBase, q: NaN, bases: [base], via });
+      concMmByBase.set(base, r.concMm);
+      // Map colour encodes log2(c_mM / 0.1 mM) so high mM pools show warm and low µM pools show cool
+      fcByBase.set(base, Math.max(-2, Math.min(2, r.log2VsBase / 3.32)));
+    }
+    const obs = observability(MTB.net, concMmByBase.keys());
+    const absSens = absoluteSensors(S.model, concMmByBase);
+    const thermoCoh = absoluteThermoCoherence(S.model, MTB.net, concMmByBase, curFlux, thermo);
+    const mdfCmp = compareAbsoluteWithMdf(S.model, concMmByBase, S.poolPred?.res?.mdf);
+
+    MTB.result = {
+      mode: "abs",
+      c: { rows, panelMedian: 0 },
+      rawMedian: 0,
+      rows,
+      steps: [],
+      shifts: [],
+      ratios: [],
+      sensors: absSens,
+      thermoCoh,
+      mdfCmp,
+      obs,
+      perm: null,
+      needed: false,
+      norm: { rows: [], factors: [] },
+      split: { nA: 0, nB: 0, namesA: [], namesB: [] },
+      absMeta: { unit, medianMm: parsed.medianMm, looksLikeRelative: parsed.looksLikeRelative, detectedGroups: parsed.detectedGroups || [] },
+      concMmByBase,
+      fcByBase,
+      qByBase,
+      obsRxns: new Set(obs.bothSides.map((r) => r.rxn)),
+      topSteps: new Set(thermoCoh.rows.filter((x) => x.status === "reversalRisk").slice(0, 8).map((x) => x.rxn)),
+      stepByRxn: new Map(),
+      unresolved,
+    };
+    MTB.overlay = true;
+    S.layer = "mtb";
+    if ($("mtbOverlay")) $("mtbOverlay").checked = true;
+    if ($("mtbOverlayWrap")) $("mtbOverlayWrap").hidden = false;
+    out.hidden = false;
+    mtbRender();
+    mtbRenderUnmapped(unresolved);
+    if ($("mtbAbsPinMdf")?.checked && (S.poolMode === "mdf" || S.poolMode === "both")) await runPoolPred();
+    applyFrame(); renderDetails();
+    return;
+  }
+
+  // --- Mode 1: Wide sample replicate matrix (existing default) ---
   const table = parseWideTable(text);
   if (table.errors.length) { out.hidden = true; status.innerHTML = `<span class="err">${table.errors.map(esc).join("<br>")}</span>`; return; }
   MTB.table = table;
@@ -1572,7 +1731,6 @@ async function mtbRun() {
   const c = needed ? contrast(norm.rows) : raw;
 
   // place the metabolites on the network
-  MTB.net ??= metaboliteNetwork(S.model, S.layout);
   const fcByBase = new Map(), qByBase = new Map(), unresolved = [];
   const rows = [];
   for (const r of c.rows) {
@@ -1582,8 +1740,6 @@ async function mtbRun() {
     fcByBase.set(base, r.log2fc); qByBase.set(base, r.q);
   }
   const obs = observability(MTB.net, fcByBase.keys());
-  const thermo = S.base?.thermo?.rxns || null;  // [dG, uncertainty] per reaction id, when the model has it
-  const curFlux = frame()?.v || null;
   const steps = bottlenecks(MTB.net, fcByBase, qByBase, { thermo, flux: curFlux });
   const shifts = pathwayShifts(MTB.net, rows, { panelMedian: c.panelMedian });
   const byName = new Map(rows.map((r) => [S.model.bases[r.bases[0]].n, r.log2fc]));
@@ -1605,12 +1761,30 @@ async function mtbRun() {
       }, { rounds: 60 })
     : null;
 
+  const matUnit = $("mtbMatrixUnit")?.value || "rel";
+  let absExtra = {};
+  if (matUnit !== "rel") {
+    const absSplit = concMapsFromSplit(split.rows, (lbl) => mtbResolve(lbl).base, matUnit);
+    const absSensorsA = absoluteSensors(S.model, absSplit.concMmA);
+    const absSensorsB = absoluteSensors(S.model, absSplit.concMmB);
+    const absThermoCoh = absoluteThermoCoherence(S.model, MTB.net, absSplit.concMmB, curFlux, thermo);
+    const mdfCmp = compareAbsoluteWithMdf(S.model, absSplit.concMmB, S.poolPred?.res?.mdf);
+    absExtra = {
+      concMmAByBase: absSplit.concMmA,
+      concMmByBase: absSplit.concMmB,
+      absMeta: { unit: matUnit, medianMm: absSplit.medianMm, looksLikeRelative: absSplit.looksLikeRelative },
+      absSensorsA, absSensorsB, absThermoCoh, mdfCmp,
+    };
+  }
+
   MTB.result = {
+    mode: "matrix",
     c, rawMedian: raw.panelMedian, rows, steps, shifts, ratios, sensors, thermoCoh, obs, perm, needed, norm, split,
     fcByBase, qByBase,
     obsRxns: new Set(obs.bothSides.map((r) => r.rxn)),
     topSteps: new Set(steps.slice(0, 8).map((s) => s.rxn)),
     stepByRxn: new Map(steps.map((s) => [s.rxn, s])),
+    ...absExtra,
   };
   MTB.overlay = true;
   S.layer = REG.rnaSummary ? "multiomics" : "mtb";
@@ -1620,6 +1794,7 @@ async function mtbRun() {
   MTB.result.unresolved = unresolved;   // kept so the download dialog can write them out with their mapping
   mtbRenderUnmapped(unresolved);
   if (REG.rnaMap) await regRun();
+  if (matUnit !== "rel" && $("mtbMatrixPinMdf")?.checked && (S.poolMode === "mdf" || S.poolMode === "both")) await runPoolPred();
   applyFrame();
   renderDetails();
 }
@@ -1662,80 +1837,207 @@ function mtbDesignTracerForMet(metIdx) {
 }
 
 function mtbRender() {
-  const { c, rawMedian, rows, steps, shifts, ratios, sensors = [], thermoCoh, obs, perm, needed, norm, split, fcByBase } = MTB.result;
+  const { mode = "matrix", c, rawMedian, rows, steps, shifts, ratios, sensors = [], thermoCoh, obs, perm, needed, norm, split, fcByBase, diffShiftWarn, diffMeta, absMeta, concMmByBase } = MTB.result;
   const name = (b) => S.model.bases[b].n;
-  const fmtq = (q) => (q < 1e-4 ? q.toExponential(0) : q.toFixed(3));
-  const top = [...rows].sort((a, b) => Math.abs(b.log2fc) - Math.abs(a.log2fc)).slice(0, 18);
-  const factors = norm.factors.length
-    ? `${Math.min(...norm.factors.map((f) => f.factor)).toFixed(2)}–${Math.max(...norm.factors.map((f) => f.factor)).toFixed(2)}` : "";
-  const sig = c.rows.filter((x) => x.q < 0.05).length;
+  const fmtq = (q) => (!Number.isFinite(q) ? "—" : q < 1e-4 ? q.toExponential(0) : q.toFixed(3));
 
-  const sensorsHtml = sensors.length
-    ? `<details class="scr-group" open><summary>${t("mtb.sensorsTitle")} (${sensors.length})</summary>`
-      + `<table class="mo-tbl"><thead><tr><th>${t("mtb.thSensor")}</th><th class="num">&Delta;log2</th><th class="num">${t("mtb.thFold")}</th><th>${t("mtb.thInterp")}</th></tr></thead><tbody>`
-      + sensors.map((s) => {
-          const cls = Math.abs(s.dlog2) < 0.2 ? "flat" : (s.interpKey === "sens.energyDown" || s.interpKey === "sens.oxStress" || s.interpKey === "sens.methDown" || s.interpKey === "sens.sdhBlock" || s.interpKey === "sens.idhBlock") ? "bad" : "ok";
-          const ssBtn = s.ss >= 0 ? `<br><span class="linkish" data-mtbss="${s.ss}" style="font-size:10px">${esc(s.ssName)}</span>` : "";
-          return `<tr><td><b>${esc(s.label)}</b><br><span class="meta" style="font-size:10px">${esc(t("sens.axis." + s.axis))}</span></td>`
-            + `<td class="num">${s.dlog2 > 0 ? "+" : ""}${s.dlog2.toFixed(2)}${s.sig ? "*" : ""}</td>`
-            + `<td class="num">×${s.fold.toFixed(2)}</td>`
-            + `<td><span class="mo-tag ${cls}">${esc(t(s.interpKey))}</span>${ssBtn}</td></tr>`;
-        }).join("")
-      + `</tbody></table><p class="hint">${t("mtb.ratioNote")}</p></details>`
-    : (ratios.length ? `<details class="scr-group" open><summary>${t("mtb.ratios")}</summary><div class="scr-list">`
-        + ratios.map((x) => `<div class="mtb-row"><span title="${esc(x.what)}">${esc(x.a)}/${esc(x.b)}</span>`
-          + `<span class="val">${x.dlog2 > 0 ? "+" : ""}${x.dlog2.toFixed(2)}</span><span class="q">×${x.fold.toFixed(2)}</span></div>`).join("")
-        + `</div><p class="hint">${t("mtb.ratioNote")}</p></details>` : "");
-
-  const thermoHtml = thermoCoh?.rows?.length
-    ? `<details class="scr-group"${thermoCoh.nOpposes > 0 ? " open" : ""}><summary>${t("mtb.thermoTitle")} (${thermoCoh.nOpposes} ${t("mtb.thermoOppShort")} / ${thermoCoh.rows.length})</summary>`
-      + `<p class="hint" style="margin:3px 0 5px">${t("mtb.thermoHint")}</p>`
-      + `<table class="mo-tbl"><thead><tr><th>${t("mtb.thRxn")}</th><th class="num">FBA</th><th class="num">&Delta;(&Delta;G&prime;)</th><th>${t("mtb.thStatus")}</th></tr></thead><tbody>`
-      + thermoCoh.rows.slice(0, 10).map((r) => {
-          const cls = r.status === "reversalRisk" ? "bad" : r.status === "opposes" ? "warn" : "ok";
-          return `<tr><td><span class="linkish" data-mtbrxn="${r.rxn}" title="${esc(r.ss)}">${esc(r.name.slice(0, 34))}</span></td>`
-            + `<td class="num">${fmtFlux(r.flux)}</td>`
-            + `<td class="num">${r.ddg > 0 ? "+" : ""}${r.ddg.toFixed(1)}${r.partial ? "*" : ""}</td>`
-            + `<td><span class="mo-tag ${cls}">${esc(t("mtb.thermo." + r.status))}</span></td></tr>`;
-        }).join("")
-      + `</tbody></table></details>` : "";
-
-  $("mtbOut").innerHTML =
-    `<div class="note">${t("mtb.summary", { a: split.nA, b: split.nB, n: rows.length, total: c.rows.length, sig })}</div>`
-    + `<div class="note${needed ? " warnbox" : ""}">${needed
-        ? t("mtb.normApplied", { med: c.panelMedian.toFixed(2), raw: rawMedian.toFixed(2), f: factors })
-        : t("mtb.normNot", { med: c.panelMedian.toFixed(2) })}</div>`
-    + `<p class="hint">${t("mtb.observability", { both: obs.nBothSides, one: obs.nOneSide, paths: obs.pathways.size })}</p>`
-    + `<details class="scr-group" open><summary>${t("mtb.changed")} (${sig})</summary><div class="scr-list">`
-      + top.map((r) => `<div class="mtb-row"><span class="linkish" data-mtbmet="${r.bases[0]}" title="${esc(name(r.bases[0]))}">${esc(r.label)}</span>`
-          + `<span class="val">${r.log2fc > 0 ? "+" : ""}${r.log2fc.toFixed(2)}</span><span class="q">q ${fmtq(r.q)}</span></div>`).join("")
-      + `</div></details>`
-    + sensorsHtml
-    + (steps.length ? `<details class="scr-group" open><summary>${t("mtb.steps")} (${steps.length})</summary><div class="scr-list">`
-        + steps.slice(0, 8).map((b) => {
-            const ddg = deltaDeltaG(S.model, b.rxn, fcByBase, { direction: b.direction });
-            const ddgTxt = ddg ? ` · ${t(ddg.partial ? "mtb.ddgPartial" : "mtb.ddg", { x: (ddg.ddg > 0 ? "+" : "") + ddg.ddg.toFixed(1), m: ddg.measured, n: ddg.total })}` : "";
-            const cls = REG.result?.classifiedSteps?.find((x) => x.rxn === b.rxn);
-            const mechBadge = cls?.mechanism === "transcriptional"
-              ? `<span class="reg-tag tx">${t("reg.mechTx")}</span>`
-              : cls?.mechanism === "postTranscriptional"
-                ? `<span class="reg-tag ptx">${t("reg.mechPtx")}</span>` : "";
-            return `<div class="mtb-step"><span class="linkish" data-mtbrxn="${b.rxn}">${esc(b.name)}</span>${mechBadge}`
-              + `<span class="meta">${esc(b.ss)} · ${t("mtb.stepScore", { s: b.score.toFixed(2) })} · ${t("mtb.stepSides", {
-                  sub: esc(b.measured.sub.map(name).join(", ")), up: b.subUp.toFixed(2),
-                  prod: esc(b.measured.prod.map(name).join(", ")), down: b.prodDown.toFixed(2) })}${ddgTxt}`
-              + (b.couldBeReversal ? ` · <span class="warn">${t("mtb.couldReverse")}</span>` : "")
-              + (b.carriesFlux === false ? ` · <span class="warn">${t("mtb.noFlux")}</span>` : "") + `</span>`
-              + `<div class="mtb-step-acts"><button type="button" class="link" data-mtbopen="${b.rxn}">${t("mtb.openPath")}</button><button type="button" class="link" data-mtbtest="${b.rxn}">${t("mtb.testBlock")}</button><button type="button" class="link" data-mtbtrace="${b.rxn}">${t("mtb.designTracer")}</button></div></div>`;
+  // --- Dedicated rendering for Single-condition Absolute molar concentrations ---
+  if (mode === "abs") {
+    const sorted = [...rows].sort((a, b) => b.concMm - a.concMm);
+    const mdfCmp = compareAbsoluteWithMdf(S.model, concMmByBase, S.poolPred?.res?.mdf);
+    MTB.result.mdfCmp = mdfCmp;
+    const absSensHtml = sensors.length
+      ? `<details class="scr-group" open><summary>${t("mtb.absSensorsTitle")} (${sensors.length})</summary>`
+        + `<table class="mo-tbl"><thead><tr><th>${t("mtb.thSensor")}</th><th class="num">${t("mtb.absRatioVal")}</th><th>${t("mtb.thInterp")}</th></tr></thead><tbody>`
+        + sensors.map((s) => {
+            const ssBtn = s.ss >= 0 ? `<br><span class="linkish" data-mtbss="${s.ss}" style="font-size:10px">${esc(s.ssName)}</span>` : "";
+            return `<tr><td><b>${esc(s.label)}</b><br><span class="meta" style="font-size:10px">${esc(t("sens.axis." + s.axis))}</span></td>`
+              + `<td class="num">${esc(s.fmtVal)}</td>`
+              + `<td><span class="mo-tag ${s.status}">${esc(t(s.interpKey))}</span>${ssBtn}</td></tr>`;
           }).join("")
-        + `</div>` + (perm ? `<p class="hint${perm.p > 0.05 ? " warn" : ""}">${t("mtb.perm", { p: perm.p.toFixed(3), better: perm.better, rounds: perm.rounds })}</p>` : "")
-        + (REG_MODELS.has(S.slug) ? `<p class="hint"><button type="button" class="link" id="mtbCrossRna">${t("mtb.crossRna")}</button></p>` : "")
-        + `</details>` : `<p class="hint">${t("mtb.noSteps")}</p>`)
-    + thermoHtml
-    + (shifts.length ? `<details class="scr-group"><summary>${t("mtb.classes")}</summary><div class="scr-list">`
-        + shifts.slice(0, 6).map((p) => `<div class="mtb-row"><span title="${esc(p.ss)}">${esc(p.ss)}</span>`
-          + `<span class="val">${p.median > 0 ? "+" : ""}${p.median.toFixed(2)}</span><span class="q">q ${fmtq(p.q)}</span></div>`).join("")
-        + `</div><p class="hint">${t("mtb.classNote")}</p></details>` : "");
+        + `</tbody></table></details>` : "";
+    const absThermoHtml = thermoCoh?.rows?.length
+      ? `<details class="scr-group" open><summary>${t("mtb.absThermoTitle")} (${thermoCoh.nReversalRisk} ${t("mtb.thermo.reversalRisk")} / ${thermoCoh.rows.length})</summary>`
+        + `<p class="hint" style="margin:3px 0 5px">${t("mtb.absThermoHint")}</p>`
+        + `<table class="mo-tbl"><thead><tr><th>${t("mtb.thRxn")}</th><th class="num">FBA</th><th class="num">&Delta;G&prime;</th><th>${t("mtb.thStatus")}</th></tr></thead><tbody>`
+        + thermoCoh.rows.slice(0, 12).map((r) => {
+            const cls = r.status === "reversalRisk" ? "bad" : r.status === "opposes" ? "warn" : "ok";
+            return `<tr><td><span class="linkish" data-mtbrxn="${r.rxn}" title="${esc(r.ss)}">${esc(r.name.slice(0, 34))}</span></td>`
+              + `<td class="num">${fmtFlux(r.flux)}</td>`
+              + `<td class="num">${r.ddg > 0 ? "+" : ""}${r.ddg.toFixed(1)}${r.partial ? "*" : ""}</td>`
+              + `<td><span class="mo-tag ${cls}">${esc(t("mtb.thermo." + r.status))}</span></td></tr>`;
+          }).join("")
+        + `</tbody></table></details>` : "";
+    const mdfHtml = mdfCmp?.rows?.length
+      ? `<details class="scr-group" open><summary>${t("mtb.absMdfTitle")} (${mdfCmp.nMatched}${mdfCmp.spearman !== null ? ` · ρ = ${mdfCmp.spearman.toFixed(2)}` : ""})</summary>`
+        + `<table class="mo-tbl"><thead><tr><th>${t("rna.scThMet")}</th><th class="num">${t("mtb.absMeas")}</th><th class="num">MDF</th></tr></thead><tbody>`
+        + mdfCmp.rows.slice(0, 10).map((r) => `<tr><td><span class="linkish" data-mtbmet="${r.base}">${esc(r.name)}</span></td><td class="num">${fmtConcMm(r.measMm)}</td><td class="num">${fmtConcMm(r.predMm)}</td></tr>`).join("")
+        + `</tbody></table></details>`
+      : `<p class="hint"><button type="button" class="link" id="mtbRunMdfBtn">◎ ${esc(t("mtb.absRunMdf"))}</button></p>`;
+
+    const grpWarnHtml = absMeta?.detectedGroups?.length >= 2
+      ? `<div class="note warnbox">${t("mtb.absTwoGroups", { a: esc(absMeta.detectedGroups[0]), b: esc(absMeta.detectedGroups[1]) })} <button type="button" class="link" id="mtbSwitchMatrixAbs">${esc(t("mtb.absSwitchMatrix"))}</button></div>`
+      : "";
+
+    $("mtbOut").innerHTML =
+      grpWarnHtml
+      + (absMeta?.looksLikeRelative ? `<div class="note warnbox">${t("mtb.absLooksRel", { med: fmtConcMm(absMeta.medianMm) })}</div>` : "")
+      + `<div class="note">${t("mtb.absSummary", { n: rows.length, med: fmtConcMm(absMeta?.medianMm || 0), unit: esc(absMeta?.unit || "mM") })}</div>`
+      + `<p class="hint">${t("mtb.observability", { both: obs.nBothSides, one: obs.nOneSide, paths: obs.pathways.size })}</p>`
+      + absSensHtml
+      + absThermoHtml
+      + mdfHtml
+      + `<details class="scr-group"><summary>${t("mtb.absListTitle")} (${rows.length})</summary><div class="scr-list">`
+        + sorted.slice(0, 24).map((r) => `<div class="mtb-row"><span class="linkish" data-mtbmet="${r.bases[0]}" title="${esc(name(r.bases[0]))}">${esc(r.label)}</span>`
+            + `<span class="val">${fmtConcMm(r.concMm)}</span><span class="q">${r.nReps > 1 ? `n=${r.nReps}` : ""}</span></div>`).join("")
+        + `</div></details>`;
+    const swBtn = $("mtbSwitchMatrixAbs");
+    if (swBtn && absMeta?.detectedGroups?.length >= 2) swBtn.onclick = () => {
+      if ($("mtbPatA")) $("mtbPatA").value = absMeta.detectedGroups[0];
+      if ($("mtbPatB")) $("mtbPatB").value = absMeta.detectedGroups[1];
+      if ($("mtbMatrixUnit")) $("mtbMatrixUnit").value = absMeta.unit || "mM";
+      if ($("mtbMatrixPinWrap")) $("mtbMatrixPinWrap").hidden = false;
+      setMtbTab("matrix");
+      mtbRun();
+    };
+    const mdfBtn = $("mtbRunMdfBtn");
+    if (mdfBtn) mdfBtn.onclick = async () => {
+      S.poolMode = "mdf";
+      if ($("poolMode")) $("poolMode").value = "mdf";
+      await runPoolPred();
+      mtbRender();
+    };
+  } else {
+    // --- Matrix & Precomputed Differential rendering ---
+    const top = [...rows].sort((a, b) => Math.abs(b.log2fc) - Math.abs(a.log2fc)).slice(0, 18);
+    const factors = norm.factors.length
+      ? `${Math.min(...norm.factors.map((f) => f.factor)).toFixed(2)}–${Math.max(...norm.factors.map((f) => f.factor)).toFixed(2)}` : "";
+    const sig = c.rows.filter((x) => Number.isFinite(x.q) && x.q < 0.05).length;
+
+    const sensorsHtml = sensors.length
+      ? `<details class="scr-group" open><summary>${t("mtb.sensorsTitle")} (${sensors.length})</summary>`
+        + `<table class="mo-tbl"><thead><tr><th>${t("mtb.thSensor")}</th><th class="num">&Delta;log2</th><th class="num">${t("mtb.thFold")}</th><th>${t("mtb.thInterp")}</th></tr></thead><tbody>`
+        + sensors.map((s) => {
+            const cls = Math.abs(s.dlog2) < 0.2 ? "flat" : (s.interpKey === "sens.energyDown" || s.interpKey === "sens.oxStress" || s.interpKey === "sens.methDown" || s.interpKey === "sens.sdhBlock" || s.interpKey === "sens.idhBlock") ? "bad" : "ok";
+            const ssBtn = s.ss >= 0 ? `<br><span class="linkish" data-mtbss="${s.ss}" style="font-size:10px">${esc(s.ssName)}</span>` : "";
+            return `<tr><td><b>${esc(s.label)}</b><br><span class="meta" style="font-size:10px">${esc(t("sens.axis." + s.axis))}</span></td>`
+              + `<td class="num">${s.dlog2 > 0 ? "+" : ""}${s.dlog2.toFixed(2)}${s.sig ? "*" : ""}</td>`
+              + `<td class="num">×${s.fold.toFixed(2)}</td>`
+              + `<td><span class="mo-tag ${cls}">${esc(t(s.interpKey))}</span>${ssBtn}</td></tr>`;
+          }).join("")
+        + `</tbody></table><p class="hint">${t("mtb.ratioNote")}</p></details>`
+      : (ratios.length ? `<details class="scr-group" open><summary>${t("mtb.ratios")}</summary><div class="scr-list">`
+          + ratios.map((x) => `<div class="mtb-row"><span title="${esc(x.what)}">${esc(x.a)}/${esc(x.b)}</span>`
+            + `<span class="val">${x.dlog2 > 0 ? "+" : ""}${x.dlog2.toFixed(2)}</span><span class="q">×${x.fold.toFixed(2)}</span></div>`).join("")
+          + `</div><p class="hint">${t("mtb.ratioNote")}</p></details>` : "");
+
+    const thermoHtml = thermoCoh?.rows?.length
+      ? `<details class="scr-group"${thermoCoh.nOpposes > 0 ? " open" : ""}><summary>${t("mtb.thermoTitle")} (${thermoCoh.nOpposes} ${t("mtb.thermoOppShort")} / ${thermoCoh.rows.length})</summary>`
+        + `<p class="hint" style="margin:3px 0 5px">${t("mtb.thermoHint")}</p>`
+        + `<table class="mo-tbl"><thead><tr><th>${t("mtb.thRxn")}</th><th class="num">FBA</th><th class="num">&Delta;(&Delta;G&prime;)</th><th>${t("mtb.thStatus")}</th></tr></thead><tbody>`
+        + thermoCoh.rows.slice(0, 10).map((r) => {
+            const cls = r.status === "reversalRisk" ? "bad" : r.status === "opposes" ? "warn" : "ok";
+            return `<tr><td><span class="linkish" data-mtbrxn="${r.rxn}" title="${esc(r.ss)}">${esc(r.name.slice(0, 34))}</span></td>`
+              + `<td class="num">${fmtFlux(r.flux)}</td>`
+              + `<td class="num">${r.ddg > 0 ? "+" : ""}${r.ddg.toFixed(1)}${r.partial ? "*" : ""}</td>`
+              + `<td><span class="mo-tag ${cls}">${esc(t("mtb.thermo." + r.status))}</span></td></tr>`;
+          }).join("")
+        + `</tbody></table></details>` : "";
+
+    const headNote = mode === "diff"
+      ? `<div class="note">${t("mtb.diffSummary", { n: rows.length, total: c.rows.length, sig })}`
+        + (diffMeta?.fromLinearFc ? ` · ${t("mtb.diffLinConv")}` : "")
+        + (diffMeta?.bhApplied ? ` · ${t("mtb.diffBhConv")}` : "")
+        + (!diffMeta?.hasSig ? ` · ${t("mtb.diffNoSig")}` : "")
+        + `</div>`
+      : `<div class="note">${t("mtb.summary", { a: split.nA, b: split.nB, n: rows.length, total: c.rows.length, sig })}</div>`;
+
+    const normNote = mode === "diff"
+      ? (diffShiftWarn
+          ? `<div class="note warnbox">${t("mtb.diffShiftWarn", { med: rawMedian.toFixed(2) })}</div>`
+          : `<div class="note">${needed ? t("mtb.diffCentered", { raw: rawMedian.toFixed(2) }) : t("mtb.normNot", { med: c.panelMedian.toFixed(2) })}</div>`)
+      : `<div class="note${needed ? " warnbox" : ""}">${needed
+          ? t("mtb.normApplied", { med: c.panelMedian.toFixed(2), raw: rawMedian.toFixed(2), f: factors })
+          : t("mtb.normNot", { med: c.panelMedian.toFixed(2) })}</div>`;
+
+    // Optional calibrated molar metrics when Sample matrix is uploaded in absolute units (mM / µM / M)
+    const { absSensorsA = [], absSensorsB = [], absThermoCoh = null } = MTB.result;
+    let absContrastHtml = "";
+    if (mode === "matrix" && concMmByBase?.size) {
+      const aById = new Map(absSensorsA.map((x) => [x.id, x]));
+      const mdfCmpM = compareAbsoluteWithMdf(S.model, concMmByBase, S.poolPred?.res?.mdf);
+      MTB.result.mdfCmp = mdfCmpM;
+      absContrastHtml += (absMeta?.looksLikeRelative ? `<div class="note warnbox">${t("mtb.absLooksRel", { med: fmtConcMm(absMeta.medianMm) })}</div>` : "");
+      if (absSensorsB.length) {
+        absContrastHtml += `<details class="scr-group" open><summary>${t("mtb.absContrastTitle")} (${esc(absMeta?.unit || "mM")})</summary>`
+          + `<table class="mo-tbl"><thead><tr><th>${t("mtb.thSensor")}</th><th class="num">${t("mtb.absValA")}</th><th class="num">${t("mtb.absValB")}</th><th>${t("mtb.thInterp")}</th></tr></thead><tbody>`
+          + absSensorsB.map((sb) => {
+              const sa = aById.get(sb.id);
+              return `<tr><td><b>${esc(sb.label)}</b></td><td class="num">${esc(sa?.fmtVal || "—")}</td><td class="num">${esc(sb.fmtVal)}</td><td><span class="mo-tag ${sb.status}">${esc(t(sb.interpKey))}</span></td></tr>`;
+            }).join("")
+          + `</tbody></table>`
+          + (mdfCmpM?.rows?.length
+              ? `<p class="hint" style="margin-top:4px">${t("mtb.absMdfTitle")}: ${mdfCmpM.nMatched}${mdfCmpM.spearman !== null ? ` · ρ = ${mdfCmpM.spearman.toFixed(2)}` : ""}</p>`
+              : `<p class="hint" style="margin-top:4px"><button type="button" class="link" id="mtbRunMdfBtn">◎ ${esc(t("mtb.absRunMdf"))}</button></p>`)
+          + `</details>`;
+      }
+      if (absThermoCoh?.rows?.length) {
+        absContrastHtml += `<details class="scr-group"><summary>${t("mtb.absThermoTitle")} (${absThermoCoh.nReversalRisk} ${t("mtb.thermo.reversalRisk")} / ${absThermoCoh.rows.length})</summary>`
+          + `<table class="mo-tbl"><thead><tr><th>${t("mtb.thRxn")}</th><th class="num">&Delta;G&prime; (B)</th><th>${t("mtb.thStatus")}</th></tr></thead><tbody>`
+          + absThermoCoh.rows.slice(0, 8).map((r) => {
+              const cls = r.status === "reversalRisk" ? "bad" : r.status === "opposes" ? "warn" : "ok";
+              return `<tr><td><span class="linkish" data-mtbrxn="${r.rxn}">${esc(r.name.slice(0, 34))}</span></td><td class="num">${r.ddg > 0 ? "+" : ""}${r.ddg.toFixed(1)}${r.partial ? "*" : ""}</td><td><span class="mo-tag ${cls}">${esc(t("mtb.thermo." + r.status))}</span></td></tr>`;
+            }).join("")
+          + `</tbody></table></details>`;
+      }
+    }
+
+    $("mtbOut").innerHTML =
+      headNote
+      + normNote
+      + `<p class="hint">${t("mtb.observability", { both: obs.nBothSides, one: obs.nOneSide, paths: obs.pathways.size })}</p>`
+      + `<details class="scr-group" open><summary>${t("mtb.changed")} (${sig})</summary><div class="scr-list">`
+        + top.map((r) => `<div class="mtb-row"><span class="linkish" data-mtbmet="${r.bases[0]}" title="${esc(name(r.bases[0]))}">${esc(r.label)}</span>`
+            + `<span class="val">${r.log2fc > 0 ? "+" : ""}${r.log2fc.toFixed(2)}</span><span class="q">q ${fmtq(r.q)}</span></div>`).join("")
+        + `</div></details>`
+      + sensorsHtml
+      + absContrastHtml
+      + (steps.length ? `<details class="scr-group" open><summary>${t("mtb.steps")} (${steps.length})</summary><div class="scr-list">`
+          + steps.slice(0, 8).map((b) => {
+              const ddg = deltaDeltaG(S.model, b.rxn, fcByBase, { direction: b.direction });
+              const ddgTxt = ddg ? ` · ${t(ddg.partial ? "mtb.ddgPartial" : "mtb.ddg", { x: (ddg.ddg > 0 ? "+" : "") + ddg.ddg.toFixed(1), m: ddg.measured, n: ddg.total })}` : "";
+              const cls = REG.result?.classifiedSteps?.find((x) => x.rxn === b.rxn);
+              const mechBadge = cls?.mechanism === "transcriptional"
+                ? `<span class="reg-tag tx">${t("reg.mechTx")}</span>`
+                : cls?.mechanism === "postTranscriptional"
+                  ? `<span class="reg-tag ptx">${t("reg.mechPtx")}</span>` : "";
+              return `<div class="mtb-step"><span class="linkish" data-mtbrxn="${b.rxn}">${esc(b.name)}</span>${mechBadge}`
+                + `<span class="meta">${esc(b.ss)} · ${t("mtb.stepScore", { s: b.score.toFixed(2) })} · ${t("mtb.stepSides", {
+                    sub: esc(b.measured.sub.map(name).join(", ")), up: b.subUp.toFixed(2),
+                    prod: esc(b.measured.prod.map(name).join(", ")), down: b.prodDown.toFixed(2) })}${ddgTxt}`
+                + (b.couldBeReversal ? ` · <span class="warn">${t("mtb.couldReverse")}</span>` : "")
+                + (b.carriesFlux === false ? ` · <span class="warn">${t("mtb.noFlux")}</span>` : "") + `</span>`
+                + `<div class="mtb-step-acts"><button type="button" class="link" data-mtbopen="${b.rxn}">${t("mtb.openPath")}</button><button type="button" class="link" data-mtbtest="${b.rxn}">${t("mtb.testBlock")}</button><button type="button" class="link" data-mtbtrace="${b.rxn}">${t("mtb.designTracer")}</button></div></div>`;
+            }).join("")
+          + `</div>`
+          + (perm
+              ? `<p class="hint${perm.p > 0.05 ? " warn" : ""}">${t("mtb.perm", { p: perm.p.toFixed(3), better: perm.better, rounds: perm.rounds })}</p>`
+              : (mode === "diff" ? `<p class="hint">${t("mtb.diffNoPerm")}</p>` : ""))
+          + (REG_MODELS.has(S.slug) ? `<p class="hint"><button type="button" class="link" id="mtbCrossRna">${t("mtb.crossRna")}</button></p>` : "")
+          + `</details>` : `<p class="hint">${t("mtb.noSteps")}</p>`)
+      + thermoHtml
+      + (shifts.length ? `<details class="scr-group"><summary>${t("mtb.classes")}</summary><div class="scr-list">`
+          + shifts.slice(0, 6).map((p) => `<div class="mtb-row"><span title="${esc(p.ss)}">${esc(p.ss)}</span>`
+            + `<span class="val">${p.median > 0 ? "+" : ""}${p.median.toFixed(2)}</span><span class="q">q ${fmtq(p.q)}</span></div>`).join("")
+          + `</div><p class="hint">${t("mtb.classNote")}</p></details>` : "");
+    const mdfBtnM = $("mtbRunMdfBtn");
+    if (mdfBtnM) mdfBtnM.onclick = async () => {
+      S.poolMode = "mdf";
+      if ($("poolMode")) $("poolMode").value = "mdf";
+      await runPoolPred();
+      mtbRender();
+    };
+  }
 
   $("mtbOut").querySelectorAll("[data-mtbmet]").forEach((el) => {
     el.onclick = () => { const b = +el.dataset.mtbmet;
@@ -3000,9 +3302,16 @@ function onMapHover(node, x, y) {
       const it = LD.rnaPools.sub.detailByMet.get(node.ref);
       html += `<span><b>${it.dir > 0 ? "↑" : "↓"} ${esc(t(it.dir > 0 ? "rna.testUpShort" : "rna.testDownShort"))}</b> (push ${it.push > 0 ? "+" : ""}${it.push.toFixed(2)}${it.pinch ? " · " + esc(t("rna.testPinch")) : ""}${it.inMedium ? " · " + esc(t("rna.testMed")) : ""})</span>`;
     } else if ((L === "mtb" || L === "multiomics") && Number.isFinite(node.mtbFc)) {
-      const q = MTB.result?.qByBase?.get(S.model.mets[node.ref].b);
-      const mo = L === "multiomics" ? LD?.multi?.sub?.detailByMet?.get(node.ref) : null;
-      html += `<span><b>log₂FC ${node.mtbFc > 0 ? "+" : ""}${node.mtbFc.toFixed(2)}</b>${Number.isFinite(q) && q < 0.05 ? ` (q=${q.toExponential(1)})` : ""}${mo ? ` · ${esc(t("rna.sc." + mo.status))}` : ""}</span>`;
+      const b = S.model.mets[node.ref].b;
+      if (MTB.result?.mode === "abs" && MTB.result.concMmByBase?.has(b)) {
+        html += `<span><b>${fmtConcMm(MTB.result.concMmByBase.get(b))}</b></span>`;
+      } else {
+        const q = MTB.result?.qByBase?.get(b);
+        const mo = L === "multiomics" ? LD?.multi?.sub?.detailByMet?.get(node.ref) : null;
+        const cB = MTB.result?.concMmByBase?.get(b), cA = MTB.result?.concMmAByBase?.get(b);
+        const cTxt = Number.isFinite(cB) ? ` · ${Number.isFinite(cA) ? `${fmtConcMm(cA)} → ` : ""}${fmtConcMm(cB)}` : "";
+        html += `<span><b>log₂FC ${node.mtbFc > 0 ? "+" : ""}${node.mtbFc.toFixed(2)}</b>${Number.isFinite(q) && q < 0.05 ? ` (q=${q.toExponential(1)})` : ""}${cTxt}${mo ? ` · ${esc(t("rna.sc." + mo.status))}` : ""}</span>`;
+      }
     }
     html += `<span>${t("tip.turnover", { x: fmtFlux(node.flux) })}</span>`;
     if (f?.metE) html += `<span>${t("tip.label", { x: (100 * node.e).toFixed(1) })}${node.unc ? t("tip.uncertain") : ""}</span>`;
@@ -3012,7 +3321,8 @@ function onMapHover(node, x, y) {
     if (L === "dg") html += `<span>${Number.isFinite(dg) ? t("tip.dg", { x: (dg > 0 ? "+" : "") + dg.toFixed(1), sd: S.flowData.dGsd[node.ref].toFixed(1) }) : t("dg.none")}</span>`;
     else if (L === "thermoCoh" && LD?.thermo?.sub?.detailByRxn?.has(node.ref)) {
       const r = LD.thermo.sub.detailByRxn.get(node.ref);
-      html += `<span><b>${esc(t("mtb.thermo." + r.status))}</b> · Δ(ΔG′) ${r.ddg > 0 ? "+" : ""}${r.ddg.toFixed(1)} kJ/mol</span>`;
+      const lbl = MTB.result?.mode === "abs" ? "ΔG′" : "Δ(ΔG′)";
+      html += `<span><b>${esc(t("mtb.thermo." + r.status))}</b> · ${lbl} ${r.ddg > 0 ? "+" : ""}${r.ddg.toFixed(1)} kJ/mol</span>`;
     } else if (L === "flex" && node.fx) {
       const fx = S.flex?.map?.get(node.ref);
       html += `<span><b>${esc(t("flex.c." + node.fx))}</b>${fx ? ` [${fmtFlux(fx.lo)}, ${fmtFlux(fx.hi)}]` : ""}</span>`;
@@ -3304,7 +3614,9 @@ function currentThermoCoh(f) {
   if (!MTB.result || !S.model) return null;
   if (f?.v && S.base?.thermo?.rxns) {
     if (MTB.result._thCohV !== f.v) {
-      MTB.result.thermoCoh = thermoFluxCoherence(S.model, MTB.net, MTB.result.fcByBase, f.v, S.base.thermo.rxns);
+      MTB.result.thermoCoh = MTB.result.mode === "abs"
+        ? absoluteThermoCoherence(S.model, MTB.net, MTB.result.concMmByBase, f.v, S.base.thermo.rxns)
+        : thermoFluxCoherence(S.model, MTB.net, MTB.result.fcByBase, f.v, S.base.thermo.rxns);
       MTB.result._thCohV = f.v;
     }
   }
@@ -3326,7 +3638,7 @@ function layerAvailability(f) {
   const flexOk = !!(S.flex && S.flex.result === S.result && S.flex.frameIdx === S.frameIdx);
   const mtbOk = !!MTB.result;
   const rnaOk = !!REG.rnaSummary;
-  const multiOk = mtbOk && rnaOk;
+  const multiOk = mtbOk && MTB.result.mode !== "abs" && rnaOk;
   const thOk = !!(mtbOk && dgOk && currentThermoCoh(f));
   return {
     flux: true, pools: poolsOk, dg: dgOk, flex: flexOk,
@@ -3493,9 +3805,10 @@ function renderLegend(mode, view = "b") {
   const sub = S.view.kind === "sub" || S.view.kind === "focus";
   const comps = sub ? [...new Set(map.scene.nodes.filter((n) => n.type === 0).map((n) => n.comp))] : [];
   const ramp = (colors, labels) => `<div class="ramp" style="background:linear-gradient(90deg,${colors.join(",")})"></div><div class="scale">${labels.map((l) => `<span>${l}</span>`).join("")}</div>`;
-  const dot = (c) => `<svg width="16" height="12" aria-hidden="true"><circle cx="8" cy="6" r="4.6" fill="${c}"/></svg>`;
+  const ns = nodeStyle();
+  const dot = (c) => nodeShapeSvg(sub ? ns.metShape : "circle", c, "none", 14);
   const ring = (c, dash = "") => `<svg width="16" height="12" aria-hidden="true"><circle cx="8" cy="6" r="4.6" fill="none" stroke="${c}" stroke-width="2"${dash ? ` stroke-dasharray="${dash}"` : ""}/></svg>`;
-  const dia = (c, stroke = "") => `<svg width="16" height="12" aria-hidden="true"><rect x="4.5" y="2.5" width="7" height="7" transform="rotate(45 8 6)" fill="${c}"${stroke ? ` stroke="${stroke}" stroke-width="1.2"` : ""}/></svg>`;
+  const dia = (c, stroke = "") => nodeShapeSvg(ns.rxnShape, c, stroke || "none", 14);
   const q = S.quantity, L = S.layer, lc = layerColors();
   let h = "";
 
@@ -3518,11 +3831,12 @@ function renderLegend(mode, view = "b") {
     if (sub) h += `<div class="chl">${ring(lc.ok, "2.8 2")}<span>${t("layer.leg.rnaMedium")}</span></div>`;
     h += `<div class="chnote">${t("layer.leg.skel")}</div>`;
   } else if (L === "mtb" && MTB.result) {
-    h += `<div><b style="color:var(--text)">${t("mtb.legendTitle")}</b></div>`
-      + ramp([-1, -0.5, 0, 0.5, 1].map((x) => deltaColor(x)), ["÷4 (−2)", "÷2", "0", "×2", "×4 (+2)"])
+    const isAbs = MTB.result.mode === "abs";
+    h += `<div><b style="color:var(--text)">${t(isAbs ? "mtb.absLegendTitle" : "mtb.legendTitle")}</b></div>`
+      + ramp([-1, -0.5, 0, 0.5, 1].map((x) => deltaColor(x)), isAbs ? ["1 µM", "10 µM", "0.1 mM", "1 mM", "10 mM"] : ["÷4 (−2)", "÷2", "0", "×2", "×4 (+2)"])
       + `<div class="chl"><svg width="16" height="12" aria-hidden="true"><circle cx="8" cy="6" r="4.5" fill="var(--panel2)" stroke="var(--muted)" stroke-width="1.2" stroke-dasharray="2.5 2"/></svg><span>${t("mtb.legendUnmeas")}</span></div>`
       + (sub ? `<div class="chl"><svg width="16" height="12" aria-hidden="true"><rect x="4.5" y="2.5" width="7" height="7" transform="rotate(45 8 6)" fill="var(--panel)" stroke="var(--muted)" stroke-width="1.2" stroke-dasharray="2.2 1.8"/></svg><span>${t("mtb.legendUnobs")}</span></div>` : "")
-      + `<div class="chl">${ring(lc.warn)}<span>${t("mtb.legendTop")}</span></div>`
+      + `<div class="chl">${ring(lc.warn)}<span>${t(isAbs ? "mtb.absLegendTop" : "mtb.legendTop")}</span></div>`
       + `<div class="chnote">${t("layer.leg.skel")}</div>`;
   } else if (L === "rna" && REG.rnaSummary) {
     h += `<div><b style="color:var(--text)">${t("rna.legendTitle")}</b></div>`
@@ -5486,7 +5800,7 @@ function rnaOverviewHtml(f) {
   // 4. Testable metabolites & product/substrate ratios — or RNA-seq vs. Metabolomics Scorecard when LC-MS is also loaded
   const pred = predictTestableMetabolites(model, S.index, rs, { v: f?.v, regResult: REG.result, exchanges: S.sim?.exchanges, limit: 16 });
   REG.lastTestable = pred;
-  const sc = MTB.result ? compareRnaMetabolitePredictions(pred, MTB.result.fcByBase, MTB.result.qByBase) : null;
+  const sc = MTB.result && MTB.result.mode !== "abs" ? compareRnaMetabolitePredictions(pred, MTB.result.fcByBase, MTB.result.qByBase) : null;
   REG.scorecard = sc;
   if (sc && sc.rows.length) {
     const pctTxt = sc.concordancePct !== null ? ` · ${Math.round(sc.concordancePct)}% ${t("rna.scConc")}` : "";
@@ -5577,6 +5891,8 @@ async function runPoolPred() {
   if (note) note.textContent = t("pool.computing");
   renderDetails();
   try {
+    const pinOn = MTB.result?.mode === "abs" ? $("mtbAbsPinMdf")?.checked : $("mtbMatrixPinMdf")?.checked;
+    const pinnedMm = pinOn && MTB.result?.concMmByBase?.size ? [...MTB.result.concMmByBase.entries()] : null;
     const res = await S.sim.predictPools(runCfg(), S.supplies, {
       mode,
       v: f.v,
@@ -5584,6 +5900,7 @@ async function runPoolPred() {
       thermo: S.base?.thermo?.rxns || null,
       currency: S.index?.currency || null,
       concOverride: f.conc || null,
+      opts: pinnedMm ? { pinnedMm } : {},
     });
     if (seq !== S.poolSeq) return;
     const refLabel = f.ref ? (f.ref.scen ? `${compare.shownName()} vs ${f.ref.scen.name}` : t("pool.refPert")) : null;
@@ -5790,34 +6107,52 @@ function downloadPoolPredCsv() {
 /** Compact intracellular metabolomics summary (physiological sensors + thermo-FBA coherence) in the right sidebar. */
 function mtbOverviewHtml(f) {
   if (!MTB.result) return "";
+  const isAbs = MTB.result.mode === "abs";
   const { sensors = [] } = MTB.result;
   // Recompute thermo coherence against the latest FBA flux frame so A->B edits update live
-  const thermoCoh = f?.v ? thermoFluxCoherence(S.model, MTB.net, MTB.result.fcByBase, f.v, S.base?.thermo?.rxns) : MTB.result.thermoCoh;
-  MTB.result.thermoCoh = thermoCoh;
-  if (!sensors.length && !thermoCoh?.rows?.length) return "";
-  let h = `<h4>${t("mtb.ovTitle")}${layerBtnHtml("mtb")}</h4>`;
+  const thermoCoh = currentThermoCoh(f);
+  const mdfCmp = isAbs ? compareAbsoluteWithMdf(S.model, MTB.result.concMmByBase, S.poolPred?.res?.mdf) : null;
+  if (!sensors.length && !thermoCoh?.rows?.length && !mdfCmp?.rows?.length) return "";
+  let h = `<h4>${t(isAbs ? "mtb.absOvTitle" : "mtb.ovTitle")}${layerBtnHtml("mtb")}</h4>`;
   if (sensors.length) {
-    h += `<details class="rna-sec" open><summary>${t("mtb.sensorsTitle")} (${sensors.length})</summary>`
-      + `<table class="mo-tbl"><thead><tr><th>${t("mtb.thSensor")}</th><th class="num">&Delta;log2</th><th>${t("mtb.thInterp")}</th></tr></thead><tbody>`
+    h += `<details class="rna-sec" open><summary>${t(isAbs ? "mtb.absSensorsTitle" : "mtb.sensorsTitle")} (${sensors.length})</summary>`
+      + `<table class="mo-tbl"><thead><tr><th>${t("mtb.thSensor")}</th><th class="num">${isAbs ? t("mtb.absRatioVal") : "&Delta;log2"}</th><th>${t("mtb.thInterp")}</th></tr></thead><tbody>`
       + sensors.slice(0, 8).map((s) => {
-          const cls = Math.abs(s.dlog2) < 0.2 ? "flat" : (s.interpKey === "sens.energyDown" || s.interpKey === "sens.oxStress" || s.interpKey === "sens.methDown" || s.interpKey === "sens.sdhBlock" || s.interpKey === "sens.idhBlock") ? "bad" : "ok";
+          const cls = isAbs ? s.status : (Math.abs(s.dlog2) < 0.2 ? "flat" : (s.interpKey === "sens.energyDown" || s.interpKey === "sens.oxStress" || s.interpKey === "sens.methDown" || s.interpKey === "sens.sdhBlock" || s.interpKey === "sens.idhBlock") ? "bad" : "ok");
           const linkAttr = s.ss >= 0 ? ` class="linkish" data-go="sub:${s.ss}" title="${esc(s.ssName)}"` : "";
+          const valCell = isAbs ? esc(s.fmtVal) : `${s.dlog2 > 0 ? "+" : ""}${s.dlog2.toFixed(2)}${s.sig ? "*" : ""}`;
           return `<tr><td><span${linkAttr}><b>${esc(s.label)}</b></span></td>`
-            + `<td class="num">${s.dlog2 > 0 ? "+" : ""}${s.dlog2.toFixed(2)}${s.sig ? "*" : ""}</td>`
+            + `<td class="num">${valCell}</td>`
             + `<td><span class="mo-tag ${cls}">${esc(t(s.interpKey))}</span></td></tr>`;
         }).join("")
       + `</tbody></table></details>`;
   }
+  if (!isAbs && MTB.result.absSensorsB?.length) {
+    const aById = new Map((MTB.result.absSensorsA || []).map((x) => [x.id, x]));
+    h += `<details class="rna-sec" open><summary>${t("mtb.absContrastTitle")} (${esc(MTB.result.absMeta?.unit || "mM")})</summary>`
+      + `<table class="mo-tbl"><thead><tr><th>${t("mtb.thSensor")}</th><th class="num">${t("mtb.absValA")}</th><th class="num">${t("mtb.absValB")}</th></tr></thead><tbody>`
+      + MTB.result.absSensorsB.slice(0, 6).map((sb) => {
+          const sa = aById.get(sb.id);
+          return `<tr><td><b>${esc(sb.label)}</b></td><td class="num">${esc(sa?.fmtVal || "—")}</td><td class="num"><span class="mo-tag ${sb.status}">${esc(sb.fmtVal)}</span></td></tr>`;
+        }).join("")
+      + `</tbody></table></details>`;
+  }
   if (thermoCoh?.rows?.length) {
-    h += `<details class="rna-sec"${thermoCoh.nOpposes > 0 ? " open" : ""}><summary>${t("mtb.thermoTitle")} (${thermoCoh.nOpposes} ${t("mtb.thermoOppShort")} / ${thermoCoh.rows.length})</summary>`
-      + `<p class="hint" style="margin:2px 0 4px">${t("mtb.thermoHint")} ${layerBtnHtml("thermoCoh")}</p>`
-      + `<table class="mo-tbl"><thead><tr><th>${t("mtb.thRxn")}</th><th class="num">&Delta;(&Delta;G&prime;)</th><th>${t("mtb.thStatus")}</th></tr></thead><tbody>`
+    h += `<details class="rna-sec"${thermoCoh.nOpposes > 0 ? " open" : ""}><summary>${t(isAbs ? "mtb.absThermoTitle" : "mtb.thermoTitle")} (${thermoCoh.nOpposes} ${t("mtb.thermoOppShort")} / ${thermoCoh.rows.length})</summary>`
+      + `<p class="hint" style="margin:2px 0 4px">${t(isAbs ? "mtb.absThermoHint" : "mtb.thermoHint")} ${layerBtnHtml("thermoCoh")}</p>`
+      + `<table class="mo-tbl"><thead><tr><th>${t("mtb.thRxn")}</th><th class="num">${isAbs ? "&Delta;G&prime;" : "&Delta;(&Delta;G&prime;)"}</th><th>${t("mtb.thStatus")}</th></tr></thead><tbody>`
       + thermoCoh.rows.slice(0, 6).map((r) => {
           const cls = r.status === "reversalRisk" ? "bad" : r.status === "opposes" ? "warn" : "ok";
           return `<tr><td><span class="linkish" data-go="rxn:${r.rxn}" title="${esc(r.ss)}">${esc(r.name.slice(0, 30))}</span></td>`
             + `<td class="num">${r.ddg > 0 ? "+" : ""}${r.ddg.toFixed(1)}${r.partial ? "*" : ""}</td>`
             + `<td><span class="mo-tag ${cls}">${esc(t("mtb.thermo." + r.status))}</span></td></tr>`;
         }).join("")
+      + `</tbody></table></details>`;
+  }
+  if (mdfCmp?.rows?.length) {
+    h += `<details class="rna-sec" open><summary>${t("mtb.absMdfTitle")} (${mdfCmp.nMatched}${mdfCmp.spearman !== null ? ` · ρ = ${mdfCmp.spearman.toFixed(2)}` : ""})</summary>`
+      + `<table class="mo-tbl"><thead><tr><th>${t("rna.scThMet")}</th><th class="num">${t("mtb.absMeas")}</th><th class="num">MDF</th></tr></thead><tbody>`
+      + mdfCmp.rows.slice(0, 6).map((r) => `<tr><td><span class="linkish" data-go="met:${S.model.mets.findIndex((m) => m.b === r.base)}">${esc(r.name)}</span></td><td class="num">${fmtConcMm(r.measMm)}</td><td class="num">${fmtConcMm(r.predMm)}</td></tr>`).join("")
       + `</tbody></table></details>`;
   }
   return h;
@@ -7376,7 +7711,22 @@ function bindUi() {
     setLayer(on ? (REG.rnaSummary && S.layer === "rna" ? "multiomics" : "mtb") : (S.layer === "multiomics" ? "rna" : "flux"));
   };
   $("mtbClear").onclick = () => mtbClear(true);
-  $("mtbFile").onchange = (ev) => { const f = ev.target.files[0]; if (f) f.text().then((x) => { $("mtbText").value = x; mtbRun(); }); };
+  if ($("mtbTabMatrix")) $("mtbTabMatrix").onclick = () => setMtbTab("matrix");
+  if ($("mtbTabDiff")) $("mtbTabDiff").onclick = () => setMtbTab("diff");
+  if ($("mtbTabAbs")) $("mtbTabAbs").onclick = () => setMtbTab("abs");
+  if ($("mtbMatrixUnit")) $("mtbMatrixUnit").onchange = (ev) => {
+    if ($("mtbMatrixPinWrap")) $("mtbMatrixPinWrap").hidden = ev.target.value === "rel";
+  };
+  $("mtbFile").onchange = (ev) => {
+    const f = ev.target.files[0];
+    if (f) f.text().then((x) => {
+      $("mtbText").value = x;
+      const det = detectMetabolomicsFormat(x);
+      setMtbTab(det.mode);
+      if (det.mode === "abs" && $("mtbAbsUnit")) $("mtbAbsUnit").value = det.unit;
+      mtbRun();
+    });
+  };
   $("mtbRun").onclick = mtbRun;
   $("regOpen").onclick = openRegDialog;
   $("regShowMap").onchange = (ev) => {

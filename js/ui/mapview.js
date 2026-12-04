@@ -41,24 +41,39 @@ let TH = THEMES.dark, themeName = "dark";
  * Colour scales the user can choose (Appearance dialog). Every ramp starts and ends at mid lightness, so that both
  * ends stay visible on the dark and the light background.
  */
+export const NODE_SHAPES = ["circle", "diamond", "square", "triangle", "hexagon", "star"];
+export const NODE_SIZE_RANGE = { min: 10, max: 1000, def: 100 }; // % (0.1x to 10x on a log10 slider)
+
 export const SCALES = {
   // enrichment, from unlabelled to fully labelled
   enrich: {
     default: [[118, 136, 176], [255, 190, 60], [255, 120, 50], [255, 45, 120]], // slate -> amber -> magenta
     viridis: [[72, 40, 120], [49, 104, 142], [33, 145, 140], [94, 201, 98], [222, 205, 30]],
     plasma: [[106, 0, 168], [177, 42, 144], [225, 100, 98], [252, 166, 54], [230, 210, 40]],
+    inferno: [[55, 22, 92], [136, 34, 106], [204, 71, 80], [248, 148, 45], [246, 226, 118]],
+    cividis: [[54, 78, 118], [94, 110, 124], [142, 144, 124], [192, 178, 108], [238, 214, 76]],
+    magma: [[58, 24, 102], [132, 42, 130], [205, 76, 118], [248, 142, 106], [248, 222, 168]],
     coolwarm: [[118, 136, 176], [80, 160, 230], [235, 140, 80], [210, 40, 50]],
+    ylgnbu: [[118, 136, 176], [190, 222, 140], [82, 188, 162], [44, 132, 186], [38, 66, 146]],
   },
-  // change against the reference: down / up (the midpoint is always neutral slate)
+  // change against the reference: down (negative log2FC) / up (positive log2FC); midpoint is neutral slate
   delta: {
-    default: { down: [90, 150, 255], up: [255, 159, 90] }, // blue - orange
-    redblue: { down: [70, 130, 235], up: [230, 75, 70] },
-    greenpurple: { down: [165, 105, 230], up: [60, 180, 105] },
+    default: { down: [52, 190, 108], up: [235, 72, 72] },      // green (down) - red (up), classic publication default
+    redgreen: { down: [235, 72, 72], up: [52, 190, 108] },     // red (down) - green (up)
+    blueorange: { down: [90, 150, 255], up: [255, 159, 90] },  // blue - orange (colour-blind safe)
+    redblue: { down: [70, 130, 235], up: [230, 75, 70] },      // blue - red
+    greenpurple: { down: [165, 105, 230], up: [60, 180, 105] },// purple - green (colour-blind safe)
+    tealamber: { down: [42, 188, 195], up: [245, 175, 52] },   // teal - amber (colour-blind safe)
+    cyanmagenta: { down: [60, 195, 240], up: [232, 78, 188] }, // cyan - magenta
+    brownteal: { down: [198, 134, 68], up: [42, 178, 158] },   // brown - teal (BrBG, colour-blind safe)
   },
   // free energy: uphill colour, and the downhill ramp
   energy: {
     default: { up: [176, 120, 255], down: [[124, 138, 170], [255, 196, 70], [255, 80, 60]] },
     cb: { up: [70, 150, 240], down: [[124, 138, 170], [235, 195, 60], [225, 110, 20]] },
+    tealcoral: { up: [52, 192, 186], down: [[124, 138, 170], [240, 156, 98], [228, 76, 92]] },
+    viridis: { up: [120, 86, 196], down: [[110, 126, 158], [46, 168, 146], [224, 206, 48]] },
+    crimson: { up: [88, 144, 232], down: [[124, 138, 170], [220, 112, 124], [196, 36, 68]] },
   },
   // compartments: a set chosen by search so that every pair stays apart under protanopia and deuteranopia
   // (OKLab ΔE ≥ 11 on the dark background, ≥ 7.6 on the light one, where the [c]/[m] labels and the legend also name them)
@@ -75,20 +90,28 @@ export const SCALES = {
     green: { dark: [95, 211, 141], light: [47, 138, 82] },
     orange: { dark: [255, 159, 90], light: [196, 100, 30] },
     violet: { dark: [180, 140, 255], light: [118, 80, 196] },
+    rose: { dark: [244, 114, 168], light: [188, 58, 114] },
+    gold: { dark: [242, 208, 84], light: [176, 132, 16] },
+    teal: { dark: [64, 212, 198], light: [26, 140, 132] },
     grey: { dark: [205, 214, 235], light: [70, 80, 100] },
   },
 };
-let LOOK = { enrich: "default", delta: "default", energy: "default", comp: "default", flux: "default" };
+let LOOK = { enrich: "default", delta: "default", energy: "default", comp: "default", flux: "default", metSize: "100", rxnSize: "100", metShape: "circle", rxnShape: "diamond" };
 let RAMP = SCALES.enrich.default;
 let D_UP = SCALES.delta.default.up, D_DOWN = SCALES.delta.default.down;
 const D_SAME = [124, 138, 170];
 let G_DOWN = SCALES.energy.default.down, G_UP = SCALES.energy.default.up;
+let MET_SCALE = 1, RXN_SCALE = 1, MET_SHAPE = "circle", RXN_SHAPE = "diamond";
 
 function applyLook() {
   const pick = (k) => SCALES[k][LOOK[k]] ?? SCALES[k].default;
   RAMP = pick("enrich");
   ({ up: D_UP, down: D_DOWN } = pick("delta"));
   ({ up: G_UP, down: G_DOWN } = pick("energy"));
+  MET_SCALE = Math.max(0.1, Math.min(10, (+LOOK.metSize || 100) / 100));
+  RXN_SCALE = Math.max(0.1, Math.min(10, (+LOOK.rxnSize || 100) / 100));
+  MET_SHAPE = NODE_SHAPES.includes(LOOK.metShape) ? LOOK.metShape : "circle";
+  RXN_SHAPE = NODE_SHAPES.includes(LOOK.rxnShape) ? LOOK.rxnShape : "diamond";
   const base = THEMES[themeName] || THEMES.dark, fl = pick("flux")?.[themeName === "light" ? "light" : "dark"];
   if (fl) {
     const mix = (a, b, k) => a.map((x, i) => Math.round(x + (b[i] - x) * k));
@@ -98,6 +121,68 @@ function applyLook() {
   } else TH = base;
   const comp = pick("comp")?.[themeName === "light" ? "light" : "dark"];
   Object.assign(COMP_COLORS, comp || (themeName === "light" ? COMP_LIGHT : COMP_DARK));
+}
+
+/** Current node marker size multipliers & shapes (for legends, previews & tests). */
+export const nodeStyle = () => ({ metScale: MET_SCALE, rxnScale: RXN_SCALE, metShape: MET_SHAPE, rxnShape: RXN_SHAPE });
+
+/** Trace a closed geometric marker path onto a 2D Canvas or Canvas2Svg context. */
+export function nodeShapePath(ctx, shape, cx, cy, r) {
+  ctx.beginPath();
+  if (shape === "diamond") {
+    ctx.moveTo(cx, cy - r); ctx.lineTo(cx + r, cy); ctx.lineTo(cx, cy + r); ctx.lineTo(cx - r, cy); ctx.closePath();
+  } else if (shape === "square") {
+    const h = r * 0.86;
+    ctx.rect(cx - h, cy - h, 2 * h, 2 * h);
+  } else if (shape === "triangle") {
+    const rr = r * 1.18;
+    for (let k = 0; k < 3; k++) {
+      const a = -Math.PI / 2 + (k * 2 * Math.PI) / 3;
+      const x = cx + Math.cos(a) * rr, y = cy + Math.sin(a) * rr + r * 0.14;
+      if (k) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+    }
+    ctx.closePath();
+  } else if (shape === "hexagon") {
+    const rr = r * 1.06;
+    for (let k = 0; k < 6; k++) {
+      const a = -Math.PI / 6 + (k * Math.PI) / 3;
+      const x = cx + Math.cos(a) * rr, y = cy + Math.sin(a) * rr;
+      if (k) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+    }
+    ctx.closePath();
+  } else if (shape === "star") {
+    const rOut = r * 1.24, rIn = r * 0.52;
+    for (let k = 0; k < 10; k++) {
+      const a = -Math.PI / 2 + (k * Math.PI) / 5;
+      const rr = k % 2 ? rIn : rOut;
+      const x = cx + Math.cos(a) * rr, y = cy + Math.sin(a) * rr + r * 0.06;
+      if (k) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+    }
+    ctx.closePath();
+  } else {
+    ctx.arc(cx, cy, r, 0, 6.2832);
+  }
+}
+
+/** Tiny inline SVG icon of a node marker shape (for Appearance previews & legends). */
+export function nodeShapeSvg(shape, fill = "currentColor", stroke = "none", size = 14) {
+  const c = size / 2, r = size * 0.36;
+  const st = stroke && stroke !== "none" ? ` stroke="${stroke}" stroke-width="1.3"` : "";
+  if (shape === "diamond") return `<svg width="${size}" height="${size}" aria-hidden="true"><polygon points="${c},${c - r} ${c + r},${c} ${c},${c + r} ${c - r},${c}" fill="${fill}"${st}/></svg>`;
+  if (shape === "square") { const h = r * 0.86; return `<svg width="${size}" height="${size}" aria-hidden="true"><rect x="${c - h}" y="${c - h}" width="${2 * h}" height="${2 * h}" fill="${fill}"${st}/></svg>`; }
+  if (shape === "triangle") {
+    const pts = [0, 1, 2].map((k) => { const a = -Math.PI / 2 + (k * 2 * Math.PI) / 3; return `${(c + Math.cos(a) * r * 1.15).toFixed(1)},${(c + Math.sin(a) * r * 1.15 + r * 0.14).toFixed(1)}`; }).join(" ");
+    return `<svg width="${size}" height="${size}" aria-hidden="true"><polygon points="${pts}" fill="${fill}"${st}/></svg>`;
+  }
+  if (shape === "hexagon") {
+    const pts = [0, 1, 2, 3, 4, 5].map((k) => { const a = -Math.PI / 6 + (k * Math.PI) / 3; return `${(c + Math.cos(a) * r * 1.06).toFixed(1)},${(c + Math.sin(a) * r * 1.06).toFixed(1)}`; }).join(" ");
+    return `<svg width="${size}" height="${size}" aria-hidden="true"><polygon points="${pts}" fill="${fill}"${st}/></svg>`;
+  }
+  if (shape === "star") {
+    const pts = Array.from({ length: 10 }, (_, k) => { const a = -Math.PI / 2 + (k * Math.PI) / 5, rr = k % 2 ? r * 0.52 : r * 1.22; return `${(c + Math.cos(a) * rr).toFixed(1)},${(c + Math.sin(a) * rr + r * 0.06).toFixed(1)}`; }).join(" ");
+    return `<svg width="${size}" height="${size}" aria-hidden="true"><polygon points="${pts}" fill="${fill}"${st}/></svg>`;
+  }
+  return `<svg width="${size}" height="${size}" aria-hidden="true"><circle cx="${c}" cy="${c}" r="${r}" fill="${fill}"${st}/></svg>`;
 }
 
 /** Switch the neutral colours of every map (and COMP_COLORS) to "dark" or "light". */
@@ -581,8 +666,8 @@ export class MapView {
   _radius(n) {
     const z = this.cam.z, k = Math.min(1.9, Math.max(0.45, Math.sqrt(z)));
     if (n.type === 2) return Math.max(3.5, n.r * UNIT * z);
-    if (n.type === 0) return (n.s > 0 ? 4.5 + 8 * n.s : 3.4) * k;
-    return (n.s > 0 ? 3.2 + 3 * n.s : 2.4) * k;
+    if (n.type === 0) return (n.s > 0 ? 4.5 + 8 * n.s : 3.4) * k * MET_SCALE;
+    return (n.s > 0 ? 3.2 + 3 * n.s : 2.4) * k * RXN_SCALE;
   }
 
   _hit(mx, my, touch = false) {
@@ -795,7 +880,7 @@ export class MapView {
             g.addColorStop(0, deltaColor(n.poolScore, 0.45)); g.addColorStop(1, glowStop1);
             ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx[i], sy[i], gr, 0, 6.283); ctx.fill();
           }
-          ctx.beginPath(); ctx.arc(sx[i], sy[i], hit ? r + 1.2 : r, 0, 6.283);
+          nodeShapePath(ctx, MET_SHAPE, sx[i], sy[i], hit ? r + 1.2 : r);
           ctx.globalAlpha = a * (hit ? 1 : 0.38);
           ctx.fillStyle = col; ctx.fill();
           ctx.lineWidth = hit ? 2.2 : 1;
@@ -819,7 +904,7 @@ export class MapView {
             g.addColorStop(0, deltaColor(n.rpScore, 0.42)); g.addColorStop(1, glowStop1);
             ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx[i], sy[i], gr, 0, 6.283); ctx.fill();
           }
-          ctx.beginPath(); ctx.arc(sx[i], sy[i], hit ? r + 1.1 : r, 0, 6.283);
+          nodeShapePath(ctx, MET_SHAPE, sx[i], sy[i], hit ? r + 1.1 : r);
           ctx.globalAlpha = a * (hit ? 1 : 0.38);
           ctx.fillStyle = col; ctx.fill();
           ctx.lineWidth = hit ? 2.1 : 1;
@@ -838,7 +923,7 @@ export class MapView {
         } else if (this.mtbOn) {
           const meas = Number.isFinite(n.mtbFc);
           const col = meas ? deltaColor(Math.max(-1, Math.min(1, n.mtbFc / 2))) : TH.metOff;
-          ctx.beginPath(); ctx.arc(sx[i], sy[i], r, 0, 6.283);
+          nodeShapePath(ctx, MET_SHAPE, sx[i], sy[i], r);
           ctx.globalAlpha = a * (meas ? 1 : 0.42);
           ctx.fillStyle = col; ctx.fill();
           ctx.lineWidth = meas ? 2.2 : 1;
@@ -866,12 +951,12 @@ export class MapView {
           }
         } else if (this.isLens) {
           // Reaction-focused lenses (RNA-seq enzymes, Thermo coherence, FVA): keep metabolites calm & neutral
-          ctx.beginPath(); ctx.arc(sx[i], sy[i], r, 0, 6.283);
+          nodeShapePath(ctx, MET_SHAPE, sx[i], sy[i], r);
           ctx.globalAlpha = a * (n.s ? 0.58 : 0.36);
           ctx.fillStyle = TH.metOff; ctx.fill();
           ctx.lineWidth = 1.2; ctx.strokeStyle = compColor(n.comp); ctx.stroke();
         } else {
-          ctx.beginPath(); ctx.arc(sx[i], sy[i], r, 0, 6.283);
+          nodeShapePath(ctx, MET_SHAPE, sx[i], sy[i], r);
           ctx.fillStyle = n.s ? (this.dlabel || this.change ? this._dc(n.de) : this.tracerOn ? enrichColor(n.e) : TH.metOn) : TH.metOff;
           ctx.fill();
           ctx.lineWidth = n.s ? 2 : 1.2;
@@ -885,43 +970,44 @@ export class MapView {
           ctx.lineWidth = 2.4; ctx.globalAlpha = a; ctx.stroke();
         }
       } else {
-        ctx.save(); ctx.translate(sx[i], sy[i]); ctx.rotate(Math.PI / 4);
+        const rr = r * 1.42;
         const hasRna = this.rnaOn && Number.isFinite(n.rnaFc);
         const rnaCol = hasRna ? deltaColor(Math.max(-1, Math.min(1, n.rnaFc / 2))) : null;
         if (this.thermoOn) {
           const hit = !!n.thStatus;
           ctx.globalAlpha = a * (hit ? 1 : 0.32);
           ctx.fillStyle = hit ? thColor(n.thStatus) : TH.rxnOff;
-          ctx.fillRect(-r, -r, 2 * r, 2 * r);
+          nodeShapePath(ctx, RXN_SHAPE, sx[i], sy[i], rr); ctx.fill();
         } else if (this.flexOn) {
           const hit = !!(n.fx && n.fx !== "zero");
           ctx.globalAlpha = a * (hit ? 1 : 0.32);
           ctx.fillStyle = hit ? flexColor(n.fx) : TH.rxnOff;
-          ctx.fillRect(-r, -r, 2 * r, 2 * r);
+          nodeShapePath(ctx, RXN_SHAPE, sx[i], sy[i], rr); ctx.fill();
         } else if (this.poolsOn || this.rnaPoolsOn) {
-          // Metabolite-focused lenses: reactions stay quiet neutral diamonds (KOs still highlighted via ring below)
+          // Metabolite-focused lenses: reactions stay quiet neutral markers (KOs still highlighted via ring below)
           ctx.globalAlpha = a * (n.s ? 0.55 : 0.3);
           ctx.fillStyle = n.s ? TH.rxnTransport : TH.rxnOff;
-          ctx.fillRect(-r, -r, 2 * r, 2 * r);
+          nodeShapePath(ctx, RXN_SHAPE, sx[i], sy[i], rr); ctx.fill();
         } else {
           ctx.fillStyle = this.mode === "delta" ? this._dc(n.lost ? -1 : n.d, n.s ? 1 : 0.7) : hasRna ? rnaCol : n.s ? (n.transport ? TH.rxnTransport : TH.rxnOn) : TH.rxnOff;
           if (n.blk && !n.s && !hasRna) ctx.fillStyle = TH.blocked;
           if (this.change && n.ck === "off") { // active only in A: hollow
-            ctx.fillStyle = TH.halo; ctx.fillRect(-r, -r, 2 * r, 2 * r);
-            ctx.strokeStyle = this._dc(-1); ctx.lineWidth = 1.8; ctx.strokeRect(-r, -r, 2 * r, 2 * r);
+            nodeShapePath(ctx, RXN_SHAPE, sx[i], sy[i], rr);
+            ctx.fillStyle = TH.halo; ctx.fill();
+            ctx.strokeStyle = this._dc(-1); ctx.lineWidth = 1.8; ctx.stroke();
           } else if (this.mtbOn && !n.mtbObs) { // not observable on both sides by the metabolomics panel
             ctx.globalAlpha = a * (hasRna ? 0.88 : 0.55);
-            ctx.fillStyle = hasRna ? rnaCol : TH.halo; ctx.fillRect(-r, -r, 2 * r, 2 * r);
+            nodeShapePath(ctx, RXN_SHAPE, sx[i], sy[i], rr);
+            ctx.fillStyle = hasRna ? rnaCol : TH.halo; ctx.fill();
             ctx.strokeStyle = hasRna && n.rnaSig ? TH.selected : TH.rxnOff; ctx.lineWidth = 1.2; ctx.setLineDash([2.5, 2]);
-            ctx.strokeRect(-r, -r, 2 * r, 2 * r); ctx.setLineDash([]);
+            ctx.stroke(); ctx.setLineDash([]);
           } else {
-            ctx.fillRect(-r, -r, 2 * r, 2 * r);
+            nodeShapePath(ctx, RXN_SHAPE, sx[i], sy[i], rr); ctx.fill();
             if (hasRna && n.rnaSig && this.mode !== "delta") {
-              ctx.strokeStyle = TH.selected; ctx.lineWidth = 1.3; ctx.strokeRect(-r, -r, 2 * r, 2 * r);
+              ctx.strokeStyle = TH.selected; ctx.lineWidth = 1.3; ctx.stroke();
             }
           }
         }
-        ctx.restore();
         if (this.thermoOn && (n.thStatus === "reversalRisk" || n.thStatus === "opposes")) {
           ctx.globalAlpha = a;
           ctx.beginPath(); ctx.arc(sx[i], sy[i], r * 1.5 + 3.5, 0, 6.283);

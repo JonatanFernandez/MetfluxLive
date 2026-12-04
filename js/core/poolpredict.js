@@ -179,11 +179,19 @@ export function solveMomaSlack(highs, net, meta, vRef, lbB, ubB, opts = {}) {
  */
 export function solveMdf(highs, net, meta, v, thermo, opts = {}) {
   const t0 = performance.now();
-  const { minFlux = 1e-6, cMin = 1e-3, cMax = 10.0, cBase = 0.1, relaxTol = 0.5, useSd = true, limit = 30 } = opts;
+  const { minFlux = 1e-6, cMin = 1e-3, cMax = 10.0, cBase = 0.1, relaxTol = 0.5, useSd = true, limit = 30, pinnedMm = null } = opts;
   if (!thermo || !v) return { ok: false, reason: "no_thermo", ms: 0, rows: [], allByBase: [] };
 
+  const pinMap = pinnedMm?.length ? new Map(pinnedMm) : null;
   const xMinDef = Math.log(cMin), xMaxDef = Math.log(cMax), xBaseDef = Math.log(cBase);
   const boundsFor = (b) => {
+    const pin = pinMap?.get(b);
+    if (pin > 0) {
+      // Measured absolute molar concentration: tighten to [0.5x, 2x] around measurement (prevents noise infeasibility)
+      const lo = Math.log(Math.max(1e-5, pin * 0.5));
+      const hi = Math.log(Math.min(200, pin * 2.0));
+      return { lo, hi, ref: Math.log(pin), cof: false, pinned: true };
+    }
     const nm = (meta.baseNames[b] || "").trim();
     const hit = COFACTOR_BOUNDS_MM.find(([rx]) => rx.test(nm));
     if (hit) {
