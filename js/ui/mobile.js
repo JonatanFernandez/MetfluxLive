@@ -20,7 +20,7 @@ const MORE = [
   ["m.gMode", ["modeToggle"]],
   ["m.gMap", ["optInactive", "optBlocked", "optParticles", "optAdaptive"]],
   ["m.gTools", ["tourBtn", "methodsBtn", "docsBtn", "editBtn", "importBtn", "exportBtn"]],
-  ["m.gLook", ["themeBtn", "lookBtn", "langSel"]],
+  ["m.gLook", ["themeBtn", "lookBox", "langSel"]],
 ];
 const SHEETS = { left: "m.setup", right: "m.results", mMore: "m.more" };
 

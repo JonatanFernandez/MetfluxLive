@@ -3601,6 +3601,40 @@ function setTheme(name, redraw = true) {
   applyFrame(); renderDetails();
 }
 
+async function clearAppCache() {
+  const keys = [];
+  let bytes = 0;
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith("metflux.")) {
+        keys.push(k);
+        bytes += (k.length + (localStorage.getItem(k)?.length || 0)) * 2;
+      }
+    }
+  } catch { /* storage unavailable */ }
+  const kb = bytes < 10240 ? (bytes / 1024).toFixed(1) : String(Math.round(bytes / 1024));
+  const msg = keys.length ? t("h.clearCacheConfirm", { n: keys.length, kb }) : t("h.clearCacheConfirmEmpty");
+  if (!confirm(msg)) return;
+  try { for (const k of keys) localStorage.removeItem(k); } catch { /* ignore */ }
+  try {
+    const skeys = [];
+    for (let i = 0; i < sessionStorage.length; i++) {
+      const k = sessionStorage.key(i);
+      if (k && k.startsWith("metflux.")) skeys.push(k);
+    }
+    for (const k of skeys) sessionStorage.removeItem(k);
+  } catch { /* ignore */ }
+  try {
+    if ("caches" in window && caches?.keys) {
+      const clear = caches.keys().then((ks) => Promise.all(ks.map((k) => caches.delete(k))));
+      await Promise.race([clear, new Promise((r) => setTimeout(r, 400))]);
+    }
+  } catch { /* ignore */ }
+  if (location.search || location.hash) location.replace(location.href.split(/[?#]/)[0]);
+  else location.reload();
+}
+
 function poolPredValid() {
   const w = S.poolPred;
   if (!w || !w.res || w.result !== S.result || w.frameIdx !== S.frameIdx || w.compare !== S.compare) return null;
@@ -3975,20 +4009,26 @@ function deleteMedium() {
 }
 
 // ------------------------------------------------------- collapsible panel ----
+function setFold(sec, folded, save = false) {
+  if (!sec) return;
+  sec.classList.toggle("folded", folded);
+  sec.querySelector("h2")?.setAttribute("aria-expanded", String(!folded));
+  if (save) {
+    const openIds = [...document.querySelectorAll("section.fold:not(.folded)")].map((x) => x.id);
+    try { localStorage.setItem("metflux.openFolds", JSON.stringify(openIds)); } catch { /* ignore */ }
+  }
+}
+
 function bindFolds() {
-  let folded = [];
-  try { folded = JSON.parse(localStorage.getItem("metflux.folded") || "[]"); } catch { /* storage unavailable */ }
-  if (!Array.isArray(folded)) folded = [];
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem("metflux.openFolds") || "null"); } catch { /* storage unavailable */ }
+  const openSet = Array.isArray(saved) ? new Set(saved) : null;
   document.querySelectorAll("section.fold").forEach((sec) => {
     const h = sec.querySelector("h2");
-    const set = (on) => { sec.classList.toggle("folded", on); h.setAttribute("aria-expanded", String(!on)); };
-    const toggle = () => {
-      set(!sec.classList.contains("folded"));
-      const ids = [...document.querySelectorAll("section.fold.folded")].map((x) => x.id);
-      try { localStorage.setItem("metflux.folded", JSON.stringify(ids)); } catch { /* ignore */ }
-    };
+    const toggle = () => setFold(sec, !sec.classList.contains("folded"), true);
     h.tabIndex = 0; h.setAttribute("role", "button"); h.dataset.i18nTitle = "h.fold";
-    set(folded.includes(sec.id));
+    // Simulate / Compare / Interpret sections start collapsed by default; user-opened sections are remembered.
+    setFold(sec, openSet ? !openSet.has(sec.id) : sec.hasAttribute("data-task"));
     h.addEventListener("click", (ev) => { if (!ev.target.closest("button")) toggle(); });
     h.addEventListener("keydown", (ev) => { if (ev.target === h && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); toggle(); } });
   });
@@ -7178,14 +7218,14 @@ function renderDetails() {
         if (isMobile()) hideSheet();
       } else if (act === "simulate") {
         setTask("sim");
-        $("secMedium")?.classList.remove("folded");
-        $("secPerturb")?.classList.remove("folded");
+        setFold($("secMedium"), false);
+        setFold($("secPerturb"), false);
         if (isMobile()) showSheet("left");
         $("secPerturb")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
         setTimeout(() => $("addPerturb")?.focus(), 180);
       } else if (act === "interpret") {
         setTask("data");
-        for (const id of ["secExo", "secMtb", "secRna"]) $(id)?.classList.remove("folded");
+        for (const id of ["secExo", "secMtb", "secRna"]) setFold($(id), false);
         if (isMobile()) showSheet("left");
         $("left")?.scrollTo({ top: 0, behavior: "smooth" });
       } else if (act === "demos") {
@@ -7737,6 +7777,11 @@ function bindUi() {
   $("regFile").onchange = (ev) => { const f = ev.target.files[0]; if (f) f.text().then((x) => { $("regText").value = x; regRun(); }); };
   $("regRun").onclick = regRun;
   $("exoOpen").onclick = () => openExoDialog("table");
+  $("measGotoExo").onclick = () => {
+    setTask("data");
+    setFold($("secExo"), false);
+    $("secExo")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  };
   if ($("shOpen")) $("shOpen").onclick = () => openExoDialog("seahorse");
   if ($("exoTabTable")) $("exoTabTable").onclick = () => setExoTab("table");
   if ($("exoTabSeahorse")) $("exoTabSeahorse").onclick = () => setExoTab("seahorse");
@@ -7793,6 +7838,7 @@ function bindUi() {
     if (S.view.kind === "global") map.setScene(globalScene(), true);
     applyFrame(); renderDetails();
   });
+  $("resetAppBtn").onclick = clearAppCache;
   $("objPreset").onchange = (ev) => pickObjective(ev.target.value);
   $("secPreset").onchange = (ev) => pickSecondary(ev.target.value);
   $("secFrac").oninput = (ev) => { $("secFracVal").textContent = ev.target.value + " %"; };

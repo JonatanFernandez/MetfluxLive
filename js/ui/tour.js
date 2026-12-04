@@ -198,7 +198,7 @@ export function startTour(customSteps, opts = {}) {
     }
     const el = s.sel ? visibleEl(s.sel) : null;
     if (el) {
-      const sec = el.closest("section.fold"); if (sec?.classList.contains("folded")) sec.classList.remove("folded");
+      const sec = el.closest("section.fold"); if (sec?.classList.contains("folded")) { sec.classList.remove("folded"); sec.querySelector("h2")?.setAttribute("aria-expanded", "true"); }
       const det = el.closest("details"); if (det && !det.open) det.open = true;
       el.scrollIntoView({ block: "nearest", inline: "nearest" });
     }

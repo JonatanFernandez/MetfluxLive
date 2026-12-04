@@ -54,6 +54,13 @@ button.theme { display: grid; place-items: center; padding: 4px 7px; }
 button.theme svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 button.theme .moon { fill: currentColor; stroke: none; }
 :root:not([data-theme="light"]) button.theme .sun, :root[data-theme="light"] button.theme .moon { display: none; }
+/* Appearance palette + clear local app cache, joined into one pill with a vertical divider */
+.lookbox { display: flex; align-items: stretch; flex: none; }
+.lookbox button.icon { display: grid; place-items: center; padding: 5px 8px; min-width: 0; }
+.lookbox #lookBtn { border-radius: 8px 0 0 8px; }
+.lookbox #resetAppBtn { border-radius: 0 8px 8px 0; margin-left: -1px; color: var(--muted); }
+.lookbox #lookBtn:hover { position: relative; z-index: 1; }
+.lookbox #resetAppBtn:hover { position: relative; z-index: 1; color: var(--danger); border-color: var(--danger); }
 .brand { font-size: 17px; letter-spacing: .2px; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .brand b { color: var(--accent); }
 .logo { width: 22px; height: 22px; flex: none; overflow: visible; }
@@ -408,7 +415,7 @@ dialog.editor input[type=number] { width: 100%; text-align: left; }
 #topbar.compact4 .tb-center, #topbar.compact4 .tb-side { gap: 6px; }
 #topbar.compact5 { gap: 8px; padding: 8px 10px; }
 #topbar.compact5 #methodsBtn { display: none; }
-#topbar.compact5 .tb-side.right > .iconized, #topbar.compact5 #themeBtn, #topbar.compact5 #lookBtn { padding: 5px 7px; min-width: 0; }
+#topbar.compact5 .tb-side.right > .iconized, #topbar.compact5 #themeBtn, #topbar.compact5 #lookBtn, #topbar.compact5 #resetAppBtn { padding: 5px 6px; min-width: 0; }
 #topbar.compact6 #modelSelect { max-width: 92px; }
 #topbar.compact6 #langSel { max-width: 56px; }
 /* a narrow map: the view options go to a second row under back/forward and the path */
