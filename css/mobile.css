@@ -23,16 +23,20 @@ body.mobile #autoBtn span { display: none; }
 body.mobile #runBtn { padding: 6px 10px; }
 
 /* map overlays */
-body.mobile #navBar { top: 8px; left: 8px; max-width: calc(100% - 16px); }
-body.mobile #viewOpts { top: 44px; left: 8px; right: 8px; max-width: none; flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; scrollbar-width: none; }
+body.mobile #stageTop { top: 8px; left: 8px; right: 8px; gap: 5px; }
+body.mobile #stageLeft, body.mobile #stageRight { max-width: 100%; width: 100%; align-items: flex-start; margin-left: 0; }
+body.mobile #viewOpts { width: 100%; max-width: none; flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; scrollbar-width: none; }
 body.mobile #viewOpts::-webkit-scrollbar { display: none; }
 body.mobile #viewOpts select { font-size: 13px; flex: 0 0 auto; }
+body.mobile #mapFocusBar { width: 100%; flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; padding: 4px 8px; scrollbar-width: none; }
+body.mobile #mapFocusBar::-webkit-scrollbar { display: none; }
+body.mobile #mapFocusBar .mfb-ctl { flex: 0 0 auto; }
+body.mobile #mapFocusBar select { font-size: 13px; max-width: 160px; }
 body.mobile #fitBtn { flex: 0 0 auto; min-width: 34px; min-height: 30px; }
-body.mobile #legendBox { left: 8px; right: 8px; bottom: calc(var(--tabs-h) + var(--safe-b) + 8px); max-width: none; }
+body.mobile #legendBox { left: 8px; right: auto; bottom: calc(var(--tabs-h) + var(--safe-b) + 8px); max-width: calc(100% - 16px); align-items: flex-start; }
 body.mobile #legend { max-height: 30dvh; overflow: auto; }
 body.mobile #legendBox:not(.open) #legend { display: none; }
-body.mobile #legendBox .qty { padding: 4px 8px; }
-body.mobile #legendBox .m-leg { display: inline-block;  border: 1px solid var(--line); background: none; color: var(--muted); border-radius: 12px; padding: 2px 8px; font: inherit; font-size: 11.5px; }
+body.mobile #legendBox .m-leg { display: inline-block; border: 1px solid var(--line); background: var(--overlay); color: var(--muted); border-radius: 14px; padding: 4px 10px; font: inherit; font-size: 12px; backdrop-filter: blur(6px); }
 body.mobile #legendBox.open .m-leg { color: var(--text); border-color: var(--accent); }
 body.mobile #timeline { left: 8px; right: 8px; bottom: calc(var(--tabs-h) + var(--safe-b) + 52px); }
 body.mobile #statusBox { right: 8px; bottom: calc(var(--tabs-h) + var(--safe-b) + 50px); max-width: 70%; font-size: 12px; }
@@ -99,6 +103,5 @@ body.mobile aside input[type=search], body.mobile aside input[type=text], body.m
 body.mobile aside section { scroll-margin-top: 96px; }
 body.mobile .task-tabs { top: 44px; z-index: 2; padding: 6px 10px; }
 body.mobile .task-tabs button { min-height: 34px; font-size: 12.5px; }
-body.mobile .cmp-views { top: 84px; }
 body.mobile .cmp-views button { padding: 5px 10px; }
 body.mobile .cmp-views button span { max-width: 9ch; }

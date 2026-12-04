@@ -21,7 +21,7 @@ const THEMES = {
     inactiveEdge: "rgba(125,145,190,0.13)", structEdge: "rgba(125,145,190,0.10)", guide: "rgba(125,145,190,0.25)", guideText: "rgba(147,162,198,0.9)",
     metOn: "#1d3350", metOff: "#141c30", rxnOn: "#e8eefc", rxnTransport: "#9fb4d8", rxnOff: "#2a3552",
     labelOn: "#eef3ff", labelOff: "rgba(170,185,215,0.6)", rxnLabelOn: "#b8c6e6", rxnLabelOff: "rgba(140,155,190,0.5)", groupLabelOff: "rgba(165,180,212,0.62)",
-    hover: "rgba(255,255,255,0.55)", extHi: "#ffbe3c", extHiGlow: "rgba(255,190,60,0.44)", selected: "#ffffff", pulse: [255, 255, 255], gene: "#b48cff", regUp: "#3ddc97", regDown: "#ffa03c", ko: "#ff5d6c", blocked: "#6b768f", flexFix: "#5fd38d", flexOpt: "#ffbe3c", rev: "#e15bd8",
+    hover: "rgba(255,255,255,0.55)", extHi: "#ffbe3c", extHiGlow: "rgba(255,190,60,0.44)", selected: "#ffffff", pulse: [255, 255, 255], gene: "#b48cff", regUp: "#3ddc97", regDown: "#ffa03c", ko: "#ff5d6c", blocked: "#6b768f", flexFix: "#5fd38d", flexReq: "#4cc9f0", flexOpt: "#ffbe3c", rev: "#e15bd8", skelEdge: [135, 152, 190],
     groupOff: "#151d33", groupRing: "rgba(235,242,255,0.9)", groupRingOff: "rgba(130,148,190,0.45)", groupListOnly: "rgba(160,175,210,0.45)",
     groupFill: (s) => `rgb(${28 + 30 * s},${60 + 90 * s},${92 + 110 * s})`, unknown: [70, 80, 108],
   },
@@ -30,7 +30,7 @@ const THEMES = {
     inactiveEdge: "rgba(90,105,140,0.18)", structEdge: "rgba(90,105,140,0.13)", guide: "rgba(90,105,140,0.3)", guideText: "rgba(95,108,135,0.95)",
     metOn: "#d3e3f0", metOff: "#eef1f6", rxnOn: "#3a4560", rxnTransport: "#7f8fb2", rxnOff: "#c9d0dd",
     labelOn: "#263046", labelOff: "rgba(90,102,128,0.65)", rxnLabelOn: "#4a5672", rxnLabelOff: "rgba(110,122,148,0.55)", groupLabelOff: "rgba(95,108,135,0.7)",
-    hover: "rgba(40,50,70,0.45)", extHi: "#d97706", extHiGlow: "rgba(217,119,6,0.34)", selected: "#283044", pulse: [40, 60, 90], gene: "#8d68d6", regUp: "#0e8f63", regDown: "#b55309", ko: "#d04452", blocked: "#9aa3b4", flexFix: "#2f8a52", flexOpt: "#b26f0e", rev: "#b0309f",
+    hover: "rgba(40,50,70,0.45)", extHi: "#d97706", extHiGlow: "rgba(217,119,6,0.34)", selected: "#283044", pulse: [40, 60, 90], gene: "#8d68d6", regUp: "#0e8f63", regDown: "#b55309", ko: "#d04452", blocked: "#9aa3b4", flexFix: "#2f8a52", flexReq: "#2b7caa", flexOpt: "#b26f0e", rev: "#b0309f", skelEdge: [110, 124, 154],
     groupOff: "#e6eaf1", groupRing: "rgba(45,62,92,0.75)", groupRingOff: "rgba(120,134,165,0.45)", groupListOnly: "rgba(120,134,165,0.45)",
     groupFill: (s) => `rgb(${222 - 150 * s},${234 - 100 * s},${244 - 60 * s})`, unknown: [196, 202, 214],
   },
@@ -130,10 +130,17 @@ export function enrichColor(e, alpha = 1) {
   return `rgba(${c[0]},${c[1]},${c[2]},${alpha})`;
 }
 
-/** Colour that marks a reaction running the other way in B ("A → B" view). */
+/** Colour that marks a reaction running the other way in B ("B vs A" view). */
 export const revColor = () => TH.rev;
 /** The two regulon ring colours, for the legend. */
 export const regColors = () => ({ up: TH.regUp, down: TH.regDown, mixed: TH.gene });
+/** Theme-adapted semantic colours for all map layers & legends. */
+export const layerColors = () => ({
+  ok: TH.regUp, warn: TH.flexOpt, bad: TH.ko, rev: TH.rev, muted: TH.blocked, gene: TH.gene,
+  flexFix: TH.flexFix, flexReq: TH.flexReq, flexOpt: TH.flexOpt, flexLoop: TH.ko,
+  flux: `rgb(${TH.flux.join(",")})`, skel: `rgb(${TH.skelEdge.join(",")})`,
+  down: `rgb(${D_DOWN.join(",")})`, up: `rgb(${D_UP.join(",")})`,
+});
 
 // flux change against the reference: blue (down) - slate (same) - orange (up) by default
 export function deltaColor(d, alpha = 1) {
@@ -171,6 +178,8 @@ export class MapView {
     this.options = { particles: true, inactive: true, blocked: true };
     this.tracerOn = false;
     this.mode = "flux"; // flux | tracer | delta
+    this.layer = "flux"; // flux | pools | dg | flex | mtb | rna | rnaPools | multiomics | thermoCoh
+    this.isLens = false;
     this.masked = false;
     this.time = 0;
     this._bind();
@@ -251,16 +260,23 @@ export class MapView {
    */
   setData(d) {
     const sc = this.scene;
+    this.layer = d.layer || (d.dG || d.energy ? "dg" : "flux");
+    this.isLens = this.layer !== "flux" && this.layer !== "dg";
     // "dlabel" (label difference against a compared scenario) is drawn with the delta colours
-    this.dlabel = d.mode === "dlabel";
+    this.dlabel = !this.isLens && d.mode === "dlabel";
     // free energy (dG'm per reaction, or per group) is drawn with the delta machinery and its own palette
-    this.energy = !!(d.dG || d.energy);
-    // "change" (A → B view): colour = change of size, width = |B − A|, reversals / on / off marked apart (core/change.js)
-    this.change = d.mode === "change" && !this.energy && !this.dlabel;
-    this.mtbOn = !!(d.mtb || d.mtbGlobal);
-    this.rnaOn = !!(d.rna || d.rnaGlobal);
-    this.mode = this.dlabel || this.energy || this.change ? "delta" : d.mode || "flux";
-    this.tracerOn = this.mode === "tracer";
+    this.energy = this.layer === "dg" || !!(d.dG || d.energy);
+    // "change" (B vs A view): colour = change of size, width = |B − A|, reversals / on / off marked apart (core/change.js)
+    this.change = !this.isLens && d.mode === "change" && !this.energy && !this.dlabel;
+    this.mtbOn = (this.layer === "mtb" || this.layer === "multiomics") && !!(d.mtb || d.mtbGlobal);
+    this.rnaOn = (this.layer === "rna" || this.layer === "multiomics") && !!(d.rna || d.rnaGlobal);
+    this.poolsOn = this.layer === "pools" && !!(d.poolsSub || d.poolsGlobal);
+    this.rnaPoolsOn = this.layer === "rnaPools" && !!(d.rnaPoolsSub || d.rnaPoolsGlobal);
+    this.multiOn = this.layer === "multiomics" && !!(d.multiSub || d.multiGlobal);
+    this.thermoOn = this.layer === "thermoCoh" && !!(d.thermoSub || d.thermoGlobal);
+    this.flexOn = this.layer === "flex" && !!(d.flex || d.flexGlobal);
+    this.mode = this.isLens ? "flux" : (this.dlabel || this.energy || this.change ? "delta" : d.mode || "flux");
+    this.tracerOn = !this.isLens && this.mode === "tracer";
     this.masked = !!(d.mask || d.gHas);
     const logScale = (x, max, dec = 4, floor = 0.04) => (x > 0 && max > 0 ? Math.min(1, Math.max(floor, 1 + Math.log10(x / max) / dec)) : 0);
     const rel = (a, b) => { const m = Math.max(a, b); return m > 0 ? (a - b) / m : 0; };
@@ -282,7 +298,12 @@ export class MapView {
       }
       let tmax = 0;
       for (const n of sc.nodes) if (n.type === 0 && d.turnover) tmax = Math.max(tmax, d.turnover[n.ref], chg && d.refTurnover ? d.refTurnover[n.ref] : 0);
-      const mtb = d.mtb || null, rna = d.rna || null;
+      const mtb = this.mtbOn ? (d.mtb || null) : null;
+      const rna = this.rnaOn ? (d.rna || null) : null;
+      const ps = this.poolsOn ? (d.poolsSub || null) : null;
+      const rps = this.rnaPoolsOn ? (d.rnaPoolsSub || null) : null;
+      const ms = this.multiOn ? (d.multiSub || null) : null;
+      const ths = this.thermoOn ? (d.thermoSub || null) : null;
       for (const n of sc.nodes) {
         if (n.type === 0) {
           n.flux = d.turnover ? d.turnover[n.ref] : 0; n.s = logScale(n.flux, tmax);
@@ -297,6 +318,17 @@ export class MapView {
           const fc = mtb ? mtb.fcByMet.get(n.ref) : undefined;
           n.mtbFc = fc !== undefined ? fc : NaN;
           n.mtbSig = !!(mtb && mtb.sigMets.has(n.ref));
+          const psc = ps ? ps.scoreByMet.get(n.ref) : undefined;
+          n.poolScore = psc !== undefined ? psc : NaN;
+          n.poolSrc = ps ? ps.srcByMet.get(n.ref) || null : null;
+          n.poolTop = !!(ps && ps.topMets.has(n.ref));
+          const rpsc = rps ? rps.scoreByMet.get(n.ref) : undefined;
+          n.rpScore = rpsc !== undefined ? rpsc : NaN;
+          n.rpPinch = !!(rps && rps.pinchMets.has(n.ref));
+          n.rpMed = !!(rps && rps.mediumMets.has(n.ref));
+          n.rpTop = !!(rps && rps.topMets.has(n.ref));
+          n.moStatus = ms ? ms.statusByMet.get(n.ref) || null : null;
+          n.moTop = !!(ms && ms.topMets.has(n.ref));
         } else {
           n.flux = d.qflux ? d.qflux[n.ref] : d.v ? Math.abs(d.v[n.ref]) : 0; n.s = logScale(n.flux, max); n.dir = d.v ? Math.sign(d.v[n.ref]) : 0;
           const f0 = ref ? Math.abs(ref[n.ref]) : n.flux;
@@ -318,9 +350,10 @@ export class MapView {
           n.rnaFc = rfc !== undefined ? rfc : NaN;
           n.rnaSig = !!(rna && rna.sigRxns.has(n.ref));
           n.rnaIso = !!(rna && rna.isoRxns.has(n.ref));
+          n.thStatus = ths ? ths.statusByRxn.get(n.ref) || null : null;
         }
       }
-      if (d.dG) { // reactions coloured by dG'm in the direction they run: -40 kJ/mol and below is full red
+      if (this.energy && d.dG) { // reactions coloured by dG'm in the direction they run: -40 kJ/mol and below is full red
         for (const n of sc.nodes) {
           if (n.type !== 1) continue;
           const g = d.dG[n.ref], run = d.v && d.v[n.ref] ? Math.sign(d.v[n.ref]) * g : g;
@@ -354,15 +387,29 @@ export class MapView {
     } else if (sc.kind === "global") {
       let max = 0;
       for (const n of sc.nodes) { n.flux = d.gFlux ? d.gFlux[n.ref] : 0; if (n.flux > max) max = n.flux; }
-      const mg = d.mtbGlobal || null, rg = d.rnaGlobal || null;
+      const mg = this.mtbOn ? (d.mtbGlobal || null) : null;
+      const rg = this.rnaOn ? (d.rnaGlobal || null) : null;
+      const pg = this.poolsOn ? (d.poolsGlobal || null) : null;
+      const rpg = this.rnaPoolsOn ? (d.rnaPoolsGlobal || null) : null;
+      const mog = this.multiOn ? (d.multiGlobal || null) : null;
+      const thg = this.thermoOn ? (d.thermoGlobal || null) : null;
+      const fxg = this.flexOn ? (d.flexGlobal || null) : null;
       for (const n of sc.nodes) {
-        n.s = logScale(n.flux, max); n.e = d.gE ? d.gE[n.ref] : 0; n.d = d.energy ? d.energy[n.ref] : d.gD ? d.gD[n.ref] : 0;
+        n.s = logScale(n.flux, max); n.e = d.gE ? d.gE[n.ref] : 0; n.d = this.energy && d.energy ? d.energy[n.ref] : d.gD ? d.gD[n.ref] : 0;
         n.hidden = !!d.gHas && !d.gHas[n.ref];
         n.mtbFc = mg ? mg.medFc[n.ref] : NaN;
         n.mtbObs = !!(mg && mg.hasObs[n.ref]);
         n.mtbTop = !!(mg && mg.hasTop[n.ref]);
         n.rnaFc = rg ? rg.medFc[n.ref] : NaN;
         n.rnaN = rg ? rg.count[n.ref] : 0;
+        n.poolScore = pg ? pg.scoreByG[n.ref] : NaN;
+        n.poolSrc = pg ? pg.srcByG[n.ref] : null;
+        n.rpScore = rpg ? rpg.scoreByG[n.ref] : NaN;
+        n.rpPinch = !!(rpg && rpg.pinchByG[n.ref]);
+        n.moContra = !!(mog && mog.hasContra[n.ref]);
+        n.moConfirm = !!(mog && mog.hasConfirm[n.ref]);
+        n.thStatus = thg ? thg.statusByG[n.ref] : null;
+        n.flexHit = !!(fxg && fxg.ss === n.ss);
       }
       const byRef = new Map(sc.nodes.map((n, i) => [n.ref, i]));
       const fmax = d.flows && d.flows.length ? d.flows[0].flow : 0;
@@ -380,6 +427,8 @@ export class MapView {
     if (this.marks && this.marks.has(n.ref)) return true;
     if (this.mtbOn && (n.mtbObs || n.mtbTop)) return true;
     if (this.rnaOn && Number.isFinite(n.rnaFc) && Math.abs(n.rnaFc) >= 0.35) return true;
+    if (this.thermoOn && n.thStatus) return true;
+    if (this.flexOn && n.fx && n.fx !== "zero") return true;
     return n.impossible ? this.options.blocked : this.options.inactive;
   }
 
@@ -389,12 +438,18 @@ export class MapView {
     if (this.scene.kind === "global") {
       return this.options.inactive || n.s > 0 || this.masked
         || (this.mtbOn && Number.isFinite(n.mtbFc))
-        || (this.rnaOn && Number.isFinite(n.rnaFc));
+        || (this.rnaOn && Number.isFinite(n.rnaFc))
+        || (this.poolsOn && Number.isFinite(n.poolScore))
+        || (this.rnaPoolsOn && Number.isFinite(n.rpScore))
+        || (this.thermoOn && !!n.thStatus)
+        || (this.flexOn && n.flexHit);
     }
     if (this.scene.kind !== "sub" || this.masked || n.s > 0) return true;
     if (n.type === 1) return this._rxnVis(n);
     if (n.sup) return true; // nutrients present in the medium / injected sources stay visible even if unconsumed
     if (this.mtbOn && (Number.isFinite(n.mtbFc) || n.mtbObs || n.mtbTop)) return true;
+    if (this.poolsOn && Number.isFinite(n.poolScore)) return true;
+    if (this.rnaPoolsOn && Number.isFinite(n.rpScore)) return true;
     if (n._rxns && n._rxns.length) return n._rxns.some((r) => this._rxnVis(r));
     return this.options.inactive;
   }
@@ -596,6 +651,7 @@ export class MapView {
   _dc(d, alpha) { return this.energy ? energyColor(d, alpha) : deltaColor(d, alpha); }
 
   _edgeColor(e, alpha) {
+    if (this.isLens) return `rgba(${TH.skelEdge[0]},${TH.skelEdge[1]},${TH.skelEdge[2]},${alpha * 0.55})`;
     if (this.mode === "delta") return this._dc(e.d, alpha);
     if (this.tracerOn) return enrichColor(e.e, alpha);
     return `rgba(${TH.flux[0]},${TH.flux[1]},${TH.flux[2]},${alpha})`;
@@ -713,18 +769,73 @@ export class MapView {
       ctx.lineTo(tx - Math.cos(ang - 0.45) * ah, ty - Math.sin(ang - 0.45) * ah);
       ctx.lineTo(tx - Math.cos(ang + 0.45) * ah, ty - Math.sin(ang + 0.45) * ah);
       ctx.closePath(); ctx.fillStyle = this._edgeColor(e, (0.55 + 0.45 * e.s) * d); ctx.fill();
-      if (this.options.particles && d === 1 && !(this.change && (e.ck === "same" || e.ck === "zero"))) parts.push([sx[a], sy[a], cx, cy, sx[b], sy[b], e.s, e.phase, this.mode === "delta" ? this._dc(e.d, 0.9) : this.tracerOn ? enrichColor(Math.max(e.e, 0.02), 0.9) : TH.particle]);
+      if (this.options.particles && d === 1 && !(this.change && (e.ck === "same" || e.ck === "zero")) && (!this.isLens || e.s > 0.25)) {
+        const pcol = this.isLens ? `rgba(${TH.skelEdge.join(",")},0.48)` : this.mode === "delta" ? this._dc(e.d, 0.9) : this.tracerOn ? enrichColor(Math.max(e.e, 0.02), 0.9) : TH.particle;
+        parts.push([sx[a], sy[a], cx, cy, sx[b], sy[b], e.s, e.phase, pcol]);
+      }
     }
     this._drawParticles(ctx, parts);
 
     // nodes
+    const glowStop1 = TH.blend === "lighter" ? "rgba(0,0,0,0)" : "rgba(255,255,255,0)";
+    const flexColor = (cls) => (cls === "fixed" ? TH.flexFix : cls === "required" ? TH.flexReq : cls === "optional" ? TH.flexOpt : cls === "loop" ? TH.ko : TH.rxnOff);
+    const thColor = (st) => (st === "reversalRisk" ? TH.ko : st === "opposes" ? TH.flexOpt : st === "supports" ? TH.regUp : TH.rxnOff);
     for (let i = 0; i < ns.length; i++) {
       const n = ns[i];
       if (!onScreen(i) || !this._vis(n)) continue;
       const r = this._radius(n), a = dim(i);
       ctx.globalAlpha = a;
       if (n.type === 0) {
-        if (this.mtbOn) {
+        if (this.poolsOn) {
+          const hit = Number.isFinite(n.poolScore);
+          const col = hit ? deltaColor(n.poolScore) : TH.metOff;
+          if (hit && Math.abs(n.poolScore) >= 0.32) {
+            const gr = r * (1.8 + Math.abs(n.poolScore) * 0.9);
+            const g = ctx.createRadialGradient(sx[i], sy[i], r * 0.35, sx[i], sy[i], gr);
+            g.addColorStop(0, deltaColor(n.poolScore, 0.45)); g.addColorStop(1, glowStop1);
+            ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx[i], sy[i], gr, 0, 6.283); ctx.fill();
+          }
+          ctx.beginPath(); ctx.arc(sx[i], sy[i], hit ? r + 1.2 : r, 0, 6.283);
+          ctx.globalAlpha = a * (hit ? 1 : 0.38);
+          ctx.fillStyle = col; ctx.fill();
+          ctx.lineWidth = hit ? 2.2 : 1;
+          ctx.strokeStyle = compColor(n.comp);
+          ctx.globalAlpha = a * (hit ? 0.95 : 0.32); ctx.stroke();
+          if (hit && n.poolSrc === "consensus") {
+            ctx.globalAlpha = a;
+            ctx.beginPath(); ctx.arc(sx[i], sy[i], r + 4.4, 0, 6.283);
+            ctx.strokeStyle = deltaColor(n.poolScore, 0.95); ctx.lineWidth = 2.0; ctx.stroke();
+          } else if (hit && n.poolSrc === "mixed") {
+            ctx.globalAlpha = a;
+            ctx.beginPath(); ctx.arc(sx[i], sy[i], r + 4.0, 0, 6.283);
+            ctx.strokeStyle = TH.flexOpt; ctx.lineWidth = 1.8; ctx.setLineDash([3, 2.5]); ctx.stroke(); ctx.setLineDash([]);
+          }
+        } else if (this.rnaPoolsOn) {
+          const hit = Number.isFinite(n.rpScore);
+          const col = hit ? deltaColor(n.rpScore) : TH.metOff;
+          if (hit && Math.abs(n.rpScore) >= 0.25) {
+            const gr = r * (1.7 + Math.abs(n.rpScore) * 0.85);
+            const g = ctx.createRadialGradient(sx[i], sy[i], r * 0.35, sx[i], sy[i], gr);
+            g.addColorStop(0, deltaColor(n.rpScore, 0.42)); g.addColorStop(1, glowStop1);
+            ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx[i], sy[i], gr, 0, 6.283); ctx.fill();
+          }
+          ctx.beginPath(); ctx.arc(sx[i], sy[i], hit ? r + 1.1 : r, 0, 6.283);
+          ctx.globalAlpha = a * (hit ? 1 : 0.38);
+          ctx.fillStyle = col; ctx.fill();
+          ctx.lineWidth = hit ? 2.1 : 1;
+          ctx.strokeStyle = compColor(n.comp);
+          ctx.globalAlpha = a * (hit ? 0.95 : 0.32); ctx.stroke();
+          if (hit && n.rpPinch) {
+            ctx.globalAlpha = a;
+            ctx.beginPath(); ctx.arc(sx[i], sy[i], r + 4.4, 0, 6.283);
+            ctx.strokeStyle = TH.flexOpt; ctx.lineWidth = 2.3; ctx.stroke();
+          }
+          if (hit && n.rpMed) {
+            ctx.globalAlpha = a * 0.9;
+            ctx.beginPath(); ctx.arc(sx[i], sy[i], r + (n.rpPinch ? 7.4 : 4.2), 0, 6.283);
+            ctx.strokeStyle = TH.regUp; ctx.lineWidth = 1.6; ctx.setLineDash([3, 2.5]); ctx.stroke(); ctx.setLineDash([]);
+          }
+        } else if (this.mtbOn) {
           const meas = Number.isFinite(n.mtbFc);
           const col = meas ? deltaColor(Math.max(-1, Math.min(1, n.mtbFc / 2))) : TH.metOff;
           ctx.beginPath(); ctx.arc(sx[i], sy[i], r, 0, 6.283);
@@ -734,12 +845,31 @@ export class MapView {
           ctx.strokeStyle = compColor(n.comp);
           if (n.unc) ctx.setLineDash([3, 2.5]);
           ctx.globalAlpha = a * (meas ? 1 : 0.35); ctx.stroke(); ctx.setLineDash([]);
-          if (meas && n.mtbSig) { // statistically significant metabolite change (q < 0.05)
+          if (this.multiOn && n.moStatus && n.moStatus !== "unmeasured") {
+            // Scorecard concordance halo: confirmed (green), contradicted (magenta/red), buffered (amber dashed)
+            ctx.globalAlpha = a;
+            ctx.beginPath(); ctx.arc(sx[i], sy[i], r + 4.2, 0, 6.283);
+            if (n.moStatus === "confirmed") {
+              ctx.strokeStyle = TH.regUp; ctx.lineWidth = 2.4; ctx.stroke();
+            } else if (n.moStatus === "contradicted") {
+              ctx.strokeStyle = TH.rev; ctx.lineWidth = 2.8; ctx.stroke();
+              ctx.beginPath(); ctx.arc(sx[i], sy[i], r + 7.2, 0, 6.283);
+              ctx.strokeStyle = TH.ko; ctx.lineWidth = 1.4; ctx.stroke();
+            } else if (n.moStatus === "buffered") {
+              ctx.strokeStyle = TH.flexOpt; ctx.lineWidth = 1.8; ctx.setLineDash([3, 2.5]); ctx.stroke(); ctx.setLineDash([]);
+            }
+          } else if (meas && n.mtbSig) { // statistically significant metabolite change (q < 0.05)
             ctx.beginPath(); ctx.arc(sx[i], sy[i], r + 3.2, 0, 6.283);
             ctx.globalAlpha = a;
             ctx.strokeStyle = deltaColor(Math.max(-1, Math.min(1, n.mtbFc / 2)), 0.92);
             ctx.lineWidth = 1.8; ctx.stroke();
           }
+        } else if (this.isLens) {
+          // Reaction-focused lenses (RNA-seq enzymes, Thermo coherence, FVA): keep metabolites calm & neutral
+          ctx.beginPath(); ctx.arc(sx[i], sy[i], r, 0, 6.283);
+          ctx.globalAlpha = a * (n.s ? 0.58 : 0.36);
+          ctx.fillStyle = TH.metOff; ctx.fill();
+          ctx.lineWidth = 1.2; ctx.strokeStyle = compColor(n.comp); ctx.stroke();
         } else {
           ctx.beginPath(); ctx.arc(sx[i], sy[i], r, 0, 6.283);
           ctx.fillStyle = n.s ? (this.dlabel || this.change ? this._dc(n.de) : this.tracerOn ? enrichColor(n.e) : TH.metOn) : TH.metOff;
@@ -758,23 +888,51 @@ export class MapView {
         ctx.save(); ctx.translate(sx[i], sy[i]); ctx.rotate(Math.PI / 4);
         const hasRna = this.rnaOn && Number.isFinite(n.rnaFc);
         const rnaCol = hasRna ? deltaColor(Math.max(-1, Math.min(1, n.rnaFc / 2))) : null;
-        ctx.fillStyle = this.mode === "delta" ? this._dc(n.lost ? -1 : n.d, n.s ? 1 : 0.7) : hasRna ? rnaCol : n.s ? (n.transport ? TH.rxnTransport : TH.rxnOn) : TH.rxnOff;
-        if (n.blk && !n.s && !hasRna) ctx.fillStyle = TH.blocked;
-        if (this.change && n.ck === "off") { // active only in A: hollow
-          ctx.fillStyle = TH.halo; ctx.fillRect(-r, -r, 2 * r, 2 * r);
-          ctx.strokeStyle = this._dc(-1); ctx.lineWidth = 1.8; ctx.strokeRect(-r, -r, 2 * r, 2 * r);
-        } else if (this.mtbOn && !n.mtbObs) { // not observable on both sides by the metabolomics panel
-          ctx.globalAlpha = a * (hasRna ? 0.88 : 0.55);
-          ctx.fillStyle = hasRna ? rnaCol : TH.halo; ctx.fillRect(-r, -r, 2 * r, 2 * r);
-          ctx.strokeStyle = hasRna && n.rnaSig ? TH.selected : TH.rxnOff; ctx.lineWidth = 1.2; ctx.setLineDash([2.5, 2]);
-          ctx.strokeRect(-r, -r, 2 * r, 2 * r); ctx.setLineDash([]);
-        } else {
+        if (this.thermoOn) {
+          const hit = !!n.thStatus;
+          ctx.globalAlpha = a * (hit ? 1 : 0.32);
+          ctx.fillStyle = hit ? thColor(n.thStatus) : TH.rxnOff;
           ctx.fillRect(-r, -r, 2 * r, 2 * r);
-          if (hasRna && n.rnaSig && this.mode !== "delta") {
-            ctx.strokeStyle = TH.selected; ctx.lineWidth = 1.3; ctx.strokeRect(-r, -r, 2 * r, 2 * r);
+        } else if (this.flexOn) {
+          const hit = !!(n.fx && n.fx !== "zero");
+          ctx.globalAlpha = a * (hit ? 1 : 0.32);
+          ctx.fillStyle = hit ? flexColor(n.fx) : TH.rxnOff;
+          ctx.fillRect(-r, -r, 2 * r, 2 * r);
+        } else if (this.poolsOn || this.rnaPoolsOn) {
+          // Metabolite-focused lenses: reactions stay quiet neutral diamonds (KOs still highlighted via ring below)
+          ctx.globalAlpha = a * (n.s ? 0.55 : 0.3);
+          ctx.fillStyle = n.s ? TH.rxnTransport : TH.rxnOff;
+          ctx.fillRect(-r, -r, 2 * r, 2 * r);
+        } else {
+          ctx.fillStyle = this.mode === "delta" ? this._dc(n.lost ? -1 : n.d, n.s ? 1 : 0.7) : hasRna ? rnaCol : n.s ? (n.transport ? TH.rxnTransport : TH.rxnOn) : TH.rxnOff;
+          if (n.blk && !n.s && !hasRna) ctx.fillStyle = TH.blocked;
+          if (this.change && n.ck === "off") { // active only in A: hollow
+            ctx.fillStyle = TH.halo; ctx.fillRect(-r, -r, 2 * r, 2 * r);
+            ctx.strokeStyle = this._dc(-1); ctx.lineWidth = 1.8; ctx.strokeRect(-r, -r, 2 * r, 2 * r);
+          } else if (this.mtbOn && !n.mtbObs) { // not observable on both sides by the metabolomics panel
+            ctx.globalAlpha = a * (hasRna ? 0.88 : 0.55);
+            ctx.fillStyle = hasRna ? rnaCol : TH.halo; ctx.fillRect(-r, -r, 2 * r, 2 * r);
+            ctx.strokeStyle = hasRna && n.rnaSig ? TH.selected : TH.rxnOff; ctx.lineWidth = 1.2; ctx.setLineDash([2.5, 2]);
+            ctx.strokeRect(-r, -r, 2 * r, 2 * r); ctx.setLineDash([]);
+          } else {
+            ctx.fillRect(-r, -r, 2 * r, 2 * r);
+            if (hasRna && n.rnaSig && this.mode !== "delta") {
+              ctx.strokeStyle = TH.selected; ctx.lineWidth = 1.3; ctx.strokeRect(-r, -r, 2 * r, 2 * r);
+            }
           }
         }
         ctx.restore();
+        if (this.thermoOn && (n.thStatus === "reversalRisk" || n.thStatus === "opposes")) {
+          ctx.globalAlpha = a;
+          ctx.beginPath(); ctx.arc(sx[i], sy[i], r * 1.5 + 3.5, 0, 6.283);
+          ctx.strokeStyle = thColor(n.thStatus); ctx.lineWidth = n.thStatus === "reversalRisk" ? 2.5 : 1.9; ctx.stroke();
+          if (n.thStatus === "reversalRisk") {
+            const fs = Math.round(Math.max(11, r * 2.1));
+            ctx.font = `700 ${fs}px Inter, "Segoe UI", system-ui, sans-serif`; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+            ctx.lineWidth = 3; ctx.strokeStyle = TH.halo; ctx.strokeText("⇄", sx[i] + r * 1.5 + 5, sy[i] - r * 1.1);
+            ctx.fillStyle = TH.ko; ctx.fillText("⇄", sx[i] + r * 1.5 + 5, sy[i] - r * 1.1);
+          }
+        }
         if (this.rnaOn && n.rnaIso) { // divergent OR-branch isoenzyme switch
           ctx.beginPath(); ctx.arc(sx[i], sy[i], r * 1.5 + 3.5, 0, 6.283);
           ctx.strokeStyle = TH.rev; ctx.lineWidth = 1.8; ctx.setLineDash([3, 2]); ctx.stroke(); ctx.setLineDash([]);
@@ -799,14 +957,14 @@ export class MapView {
           ctx.beginPath(); ctx.arc(sx[i], sy[i], r * 1.5 + 5, 0, 6.283);
           ctx.strokeStyle = TH.gene; ctx.lineWidth = 1.6; ctx.setLineDash([4, 3]); ctx.stroke(); ctx.setLineDash([]);
         }
-        if (n.fx && n.fx !== "zero") { // flux flexibility: solid = determined, dotted = optional, red dotted = loop
+        if (!this.isLens && n.fx && n.fx !== "zero") { // FVA ring overlay in flux view when FVA is active
           ctx.beginPath(); ctx.arc(sx[i], sy[i], r * 1.5 + 6, 0, 6.283);
-          ctx.strokeStyle = n.fx === "loop" ? TH.ko : n.fx === "optional" ? TH.flexOpt : TH.flexFix;
+          ctx.strokeStyle = flexColor(n.fx);
           ctx.lineWidth = n.fx === "fixed" ? 2.4 : 1.6;
           if (n.fx === "optional" || n.fx === "loop") ctx.setLineDash([2, 3]);
           ctx.stroke(); ctx.setLineDash([]);
         }
-        if (n.blk) { // not detected in the cell type: grey dashed ring
+        if (n.blk && !this.isLens) { // not detected in the cell type: grey dashed ring
           ctx.beginPath(); ctx.arc(sx[i], sy[i], r * 1.5 + 3, 0, 6.283);
           ctx.strokeStyle = TH.blocked; ctx.lineWidth = 1.5; ctx.setLineDash([3, 3]); ctx.stroke(); ctx.setLineDash([]);
         }
@@ -830,7 +988,8 @@ export class MapView {
           }
           ctx.globalAlpha = prevA;
         }
-        if (n.pert !== undefined) { // knocked out / knocked down
+        if (n.pert !== undefined) { // knocked out / knocked down — always visible so causal perturbations stand out
+          ctx.globalAlpha = a;
           ctx.beginPath(); ctx.arc(sx[i], sy[i], r * 1.5 + 3, 0, 6.283);
           ctx.strokeStyle = TH.ko; ctx.lineWidth = 2; if (n.pert > 0) ctx.setLineDash([4, 3]);
           ctx.stroke(); ctx.setLineDash([]);
@@ -840,23 +999,30 @@ export class MapView {
     }
     this._rings(ctx, sx, sy);
 
-    // labels: selection first, then by flux
+    // labels: selection first, then active-layer highlights, then by flux
     const boxes = [];
     if (sc.regions) this._regionLabels(ctx, boxes);   // compartment names first, so nodes yield to them
     const order = sc.labelOrder || (sc.labelOrder = ns.map((_, i) => i));
     order.sort((p, q) => ns[q].flux - ns[p].flux);
     const maxLabels = Math.round((this.w * this.h) / 9000);
     let drawn = 0;
+    const isLensHit = (n) =>
+      (this.poolsOn && Number.isFinite(n.poolScore))
+      || (this.rnaPoolsOn && Number.isFinite(n.rpScore))
+      || (this.mtbOn && (Number.isFinite(n.mtbFc) || n.mtbTop))
+      || (this.multiOn && !!n.moStatus)
+      || (this.thermoOn && (n.thStatus === "reversalRisk" || n.thStatus === "opposes"))
+      || (this.rnaOn && Number.isFinite(n.rnaFc) && n.rnaSig);
     const want = (i) => {
       const n = ns[i];
       if (!onScreen(i) || !this._vis(n)) return false;
       if (near.has(i) || n.ghost || (this.mtbOn && n.mtbTop)) return true;
-      if (n.type === 0) return z > 0.75 || (this.mtbOn && Number.isFinite(n.mtbFc) && z > 0.5) || (n.s > 0 && drawn < 28);
-      return z > 1.7;
+      if (n.type === 0) return z > 0.75 || (isLensHit(n) && z > 0.48) || (n.s > 0 && drawn < 28);
+      return z > 1.7 || (this.thermoOn && (n.thStatus === "reversalRisk" || n.thStatus === "opposes") && z > 0.7);
     };
     const drawLabel = (i) => {
       const n = ns[i], r = this._radius(n);
-      const active = n.s > 0 || (this.mtbOn && (Number.isFinite(n.mtbFc) || n.mtbTop)), hl = near.has(i);
+      const active = n.s > 0 || isLensHit(n), hl = near.has(i);
       const size = n.type === 0 ? (hl ? 12.5 : 11) : 9.5;
       const col = n.type === 0 ? (active || hl ? TH.labelOn : TH.labelOff) : (active || hl ? TH.rxnLabelOn : TH.rxnLabelOff);
       if (this._label(ctx, n.label, sx[i], sy[i] + r + size * 0.75, size, col, boxes)) drawn++;
@@ -870,7 +1036,13 @@ export class MapView {
     const partialMarks = markedInScene > 0 && markedInScene < rxnCount;
     for (const i of near) if (this._vis(ns[i])) drawLabel(i);
     ns.forEach((n, i) => {
-      const prio = n.ghost || n.endpoint || (this.mtbOn && n.mtbTop) || (partialMarks && n.type === 1 && this.marks.has(n.ref));
+      const prio = n.ghost || n.endpoint
+        || (this.mtbOn && n.mtbTop)
+        || (this.poolsOn && n.poolTop)
+        || (this.rnaPoolsOn && (n.rpPinch || n.rpTop))
+        || (this.multiOn && n.moTop)
+        || (this.thermoOn && (n.thStatus === "reversalRisk" || n.thStatus === "opposes"))
+        || (partialMarks && n.type === 1 && this.marks.has(n.ref));
       if (prio && !near.has(i) && this._vis(n) && onScreen(i)) drawLabel(i);
     });
     for (const i of order) { if (drawn >= maxLabels) break; if (!near.has(i) && want(i)) drawLabel(i); }
@@ -1106,7 +1278,9 @@ export class MapView {
       ctx.beginPath(); ctx.moveTo(sx[f.a], sy[f.a]); ctx.quadraticCurveTo(cx, cy, sx[f.b], sy[f.b]);
       ctx.strokeStyle = isExtEdge ? TH.extHi : this._edgeColor(f, (0.16 + 0.6 * f.s) * d);
       ctx.lineWidth = baseW + (isExtEdge ? 2.4 : 0); ctx.lineCap = "round"; ctx.stroke();
-      if (this.options.particles && d === 1 && (f.s > 0.25 || isExtEdge)) parts.push([sx[f.a], sy[f.a], cx, cy, sx[f.b], sy[f.b], f.s, f.phase, isExtEdge ? TH.extHi : this.mode === "delta" ? this._dc(f.d, 0.9) : this.tracerOn ? enrichColor(Math.max(f.e, 0.02), 0.9) : TH.particle]);
+      if (this.options.particles && d === 1 && (f.s > 0.25 || isExtEdge) && (!this.isLens || isExtEdge)) {
+        parts.push([sx[f.a], sy[f.a], cx, cy, sx[f.b], sy[f.b], f.s, f.phase, isExtEdge ? TH.extHi : this.mode === "delta" ? this._dc(f.d, 0.9) : this.tracerOn ? enrichColor(Math.max(f.e, 0.02), 0.9) : TH.particle]);
+      }
     }
     if (extEdge && !drewExtEdge && ns[extEdge[0]] && ns[extEdge[1]]) {
       const stub = { a: extEdge[0], b: extEdge[1] };
@@ -1118,17 +1292,91 @@ export class MapView {
     }
     this._drawParticles(ctx, parts);
     const hasFocus = sel >= 0 || !!extNodes;
+    const glowStop1 = TH.blend === "lighter" ? "rgba(0,0,0,0)" : "rgba(255,255,255,0)";
+    const thColor = (st) => (st === "reversalRisk" ? TH.ko : st === "opposes" ? TH.flexOpt : st === "supports" ? TH.regUp : TH.groupOff);
     for (let i = 0; i < ns.length; i++) {
       const n = ns[i], r = this._radius(n), a = hasFocus && !near.has(i) ? 0.3 : 1;
       if (!this._vis(n) && !(hasFocus && near.has(i))) continue;
       const delta = this.mode === "delta";
       ctx.globalAlpha = a;
-      if (this.mtbOn) {
+      if (this.poolsOn) {
+        const hit = Number.isFinite(n.poolScore);
+        if (hit && Math.abs(n.poolScore) > 0.12) {
+          const g = ctx.createRadialGradient(sx[i], sy[i], r * 0.4, sx[i], sy[i], r * (1.5 + Math.abs(n.poolScore)));
+          g.addColorStop(0, deltaColor(n.poolScore, 0.48)); g.addColorStop(1, glowStop1);
+          ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx[i], sy[i], r * (1.5 + Math.abs(n.poolScore)), 0, 6.283); ctx.fill();
+        }
+        ctx.beginPath(); ctx.arc(sx[i], sy[i], r, 0, 6.283);
+        ctx.globalAlpha = a * (hit ? 1 : 0.42);
+        ctx.fillStyle = hit ? deltaColor(n.poolScore) : TH.groupOff;
+        ctx.fill();
+        ctx.lineWidth = hit ? 2 : 1.2;
+        ctx.strokeStyle = hit ? TH.groupRing : TH.groupRingOff;
+        if (!hit) ctx.setLineDash([4, 3]);
+        ctx.stroke(); ctx.setLineDash([]);
+        if (hit && n.poolSrc === "consensus") {
+          ctx.globalAlpha = a;
+          ctx.beginPath(); ctx.arc(sx[i], sy[i], r + 3.8, 0, 6.283);
+          ctx.strokeStyle = deltaColor(n.poolScore, 0.95); ctx.lineWidth = 2.4; ctx.stroke();
+        } else if (hit && n.poolSrc === "mixed") {
+          ctx.globalAlpha = a;
+          ctx.beginPath(); ctx.arc(sx[i], sy[i], r + 3.6, 0, 6.283);
+          ctx.strokeStyle = TH.flexOpt; ctx.lineWidth = 2.0; ctx.setLineDash([4, 3]); ctx.stroke(); ctx.setLineDash([]);
+        }
+      } else if (this.rnaPoolsOn) {
+        const hit = Number.isFinite(n.rpScore);
+        if (hit && Math.abs(n.rpScore) > 0.12) {
+          const g = ctx.createRadialGradient(sx[i], sy[i], r * 0.4, sx[i], sy[i], r * (1.5 + Math.abs(n.rpScore)));
+          g.addColorStop(0, deltaColor(n.rpScore, 0.45)); g.addColorStop(1, glowStop1);
+          ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx[i], sy[i], r * (1.5 + Math.abs(n.rpScore)), 0, 6.283); ctx.fill();
+        }
+        ctx.beginPath(); ctx.arc(sx[i], sy[i], r, 0, 6.283);
+        ctx.globalAlpha = a * (hit ? 1 : 0.42);
+        ctx.fillStyle = hit ? deltaColor(n.rpScore) : TH.groupOff;
+        ctx.fill();
+        ctx.lineWidth = hit ? 1.9 : 1.2;
+        ctx.strokeStyle = hit ? TH.groupRing : TH.groupRingOff;
+        if (!hit) ctx.setLineDash([4, 3]);
+        ctx.stroke(); ctx.setLineDash([]);
+        if (hit && n.rpPinch) {
+          ctx.globalAlpha = a;
+          ctx.beginPath(); ctx.arc(sx[i], sy[i], r + 4, 0, 6.283);
+          ctx.strokeStyle = TH.flexOpt; ctx.lineWidth = 2.6; ctx.stroke();
+        }
+      } else if (this.thermoOn) {
+        const hit = !!n.thStatus;
+        const col = thColor(n.thStatus);
+        if (hit && n.thStatus !== "supports") {
+          const g = ctx.createRadialGradient(sx[i], sy[i], r * 0.4, sx[i], sy[i], r * 2.1);
+          g.addColorStop(0, hexA(col, 0.45)); g.addColorStop(1, glowStop1);
+          ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx[i], sy[i], r * 2.1, 0, 6.283); ctx.fill();
+        }
+        ctx.beginPath(); ctx.arc(sx[i], sy[i], r, 0, 6.283);
+        ctx.globalAlpha = a * (hit ? 1 : 0.42);
+        ctx.fillStyle = col; ctx.fill();
+        ctx.lineWidth = hit ? 2 : 1.2;
+        ctx.strokeStyle = hit ? TH.groupRing : TH.groupRingOff;
+        if (!hit) ctx.setLineDash([4, 3]);
+        ctx.stroke(); ctx.setLineDash([]);
+      } else if (this.flexOn) {
+        const hit = !!n.flexHit;
+        if (hit) {
+          const g = ctx.createRadialGradient(sx[i], sy[i], r * 0.4, sx[i], sy[i], r * 2.2);
+          g.addColorStop(0, hexA(TH.flexFix, 0.48)); g.addColorStop(1, glowStop1);
+          ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx[i], sy[i], r * 2.2, 0, 6.283); ctx.fill();
+        }
+        ctx.beginPath(); ctx.arc(sx[i], sy[i], r, 0, 6.283);
+        ctx.globalAlpha = a * (hit ? 1 : 0.42);
+        ctx.fillStyle = hit ? TH.flexFix : TH.groupOff; ctx.fill();
+        ctx.lineWidth = hit ? 2.2 : 1.2;
+        ctx.strokeStyle = hit ? TH.groupRing : TH.groupRingOff;
+        ctx.stroke();
+      } else if (this.mtbOn) {
         const meas = Number.isFinite(n.mtbFc);
         const dc = meas ? Math.max(-1, Math.min(1, n.mtbFc / 2)) : 0;
         if (meas && Math.abs(dc) > 0.08) {
           const g = ctx.createRadialGradient(sx[i], sy[i], r * 0.4, sx[i], sy[i], r * (1.5 + Math.abs(dc)));
-          g.addColorStop(0, deltaColor(dc, 0.45)); g.addColorStop(1, TH.blend === "lighter" ? "rgba(0,0,0,0)" : "rgba(255,255,255,0)");
+          g.addColorStop(0, deltaColor(dc, 0.45)); g.addColorStop(1, glowStop1);
           ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx[i], sy[i], r * (1.5 + Math.abs(dc)), 0, 6.283); ctx.fill();
         }
         ctx.beginPath(); ctx.arc(sx[i], sy[i], r, 0, 6.283);
@@ -1145,7 +1393,11 @@ export class MapView {
           ctx.beginPath(); ctx.arc(sx[i], sy[i], r + 3.2, 0, 6.283);
           ctx.strokeStyle = deltaColor(rdc); ctx.lineWidth = 2.4; ctx.stroke();
         }
-        if (n.mtbTop) { // pathway contains a candidate bottleneck step
+        if (this.multiOn && (n.moContra || n.moConfirm)) { // post-transcriptional discrepancy or confirmed scorecard hit
+          ctx.globalAlpha = a;
+          ctx.beginPath(); ctx.arc(sx[i], sy[i], r + (this.rnaOn && Number.isFinite(n.rnaFc) ? 6.5 : 4), 0, 6.283);
+          ctx.strokeStyle = n.moContra ? TH.rev : TH.regUp; ctx.lineWidth = 2.6; ctx.stroke();
+        } else if (n.mtbTop) { // pathway contains a candidate bottleneck step
           ctx.globalAlpha = a;
           ctx.beginPath(); ctx.arc(sx[i], sy[i], r + (this.rnaOn && Number.isFinite(n.rnaFc) ? 6.5 : 4), 0, 6.283);
           ctx.strokeStyle = TH.flexOpt; ctx.lineWidth = 2.6; ctx.stroke();
@@ -1155,7 +1407,7 @@ export class MapView {
         const rdc = meas ? Math.max(-1, Math.min(1, n.rnaFc / 1.5)) : 0;
         if (meas && Math.abs(rdc) > 0.1) {
           const g = ctx.createRadialGradient(sx[i], sy[i], r * 0.4, sx[i], sy[i], r * (1.45 + Math.abs(rdc)));
-          g.addColorStop(0, deltaColor(rdc, 0.42)); g.addColorStop(1, TH.blend === "lighter" ? "rgba(0,0,0,0)" : "rgba(255,255,255,0)");
+          g.addColorStop(0, deltaColor(rdc, 0.42)); g.addColorStop(1, glowStop1);
           ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx[i], sy[i], r * (1.45 + Math.abs(rdc)), 0, 6.283); ctx.fill();
         }
         ctx.beginPath(); ctx.arc(sx[i], sy[i], r, 0, 6.283);
@@ -1170,7 +1422,7 @@ export class MapView {
         if (n.s > 0) {
           const g = ctx.createRadialGradient(sx[i], sy[i], r * 0.4, sx[i], sy[i], r * (1.5 + n.s));
           const col = delta ? this._dc(n.d, 0.45 * n.s) : this.tracerOn ? enrichColor(n.e, 0.5 * n.s) : `rgba(${TH.flux.join(",")},${0.42 * n.s})`;
-          g.addColorStop(0, col); g.addColorStop(1, TH.blend === "lighter" ? "rgba(0,0,0,0)" : "rgba(255,255,255,0)");
+          g.addColorStop(0, col); g.addColorStop(1, glowStop1);
           ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx[i], sy[i], r * (1.5 + n.s), 0, 6.283); ctx.fill();
         }
         ctx.beginPath(); ctx.arc(sx[i], sy[i], r, 0, 6.283);

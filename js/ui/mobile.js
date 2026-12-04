@@ -87,11 +87,11 @@ function build() {
     dragToClose(head, id);
   }
 
-  // the legend takes room on a phone: it opens with a button next to the line selector
+  // the legend takes room on a phone: it opens with a compact toggle pill at the bottom-left
   const leg = document.createElement("button");
   leg.type = "button"; leg.className = "m-leg"; leg.dataset.i18n = "m.legend"; leg.textContent = t("m.legend");
   leg.onclick = (ev) => { ev.preventDefault(); $("legendBox").classList.toggle("open"); };
-  $("legendBox").querySelector(".qty")?.appendChild(leg);
+  $("legendBox")?.prepend(leg);
 
   const full = $("mFull");
   full.onclick = () => {

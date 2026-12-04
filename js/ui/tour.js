@@ -27,7 +27,7 @@ export const TOUR_STEPS = [
   { id: "map", sel: "#map", task: "sim" },
   { id: "nav", sel: "#navBar", task: "sim" },
   { id: "view", sel: "#viewOpts", task: "sim" },
-  { id: "lines", sel: "#legendBox", task: "sim" },
+  { id: "lines", sel: "#mapFocusBar", task: "sim" },
   { id: "details", sel: "#details", task: "sim" },
   // Tab 2: Compare (inputs alternating with results)
   { id: "compare", sel: "#secCompare", task: "cmp" },
@@ -66,7 +66,7 @@ export const TOUR_STEPS_MOBILE = [
   { id: "gestures", sel: "#map", sheet: "" },
   { id: "nav", sel: "#navBar", sheet: "" },
   { id: "view", sel: "#viewOpts", sheet: "" },
-  { id: "lines", sel: "#legendBox .qty", sheet: "" },
+  { id: "lines", sel: "#mapFocusBar", sheet: "" },
   { id: "details", sel: "#details", sheet: "right" },
   { id: "compare", sel: "#secCompare", sheet: "left", task: "cmp" },
   { id: "diffScreens", sel: "#secDiffScreens", sheet: "left", task: "cmp" },

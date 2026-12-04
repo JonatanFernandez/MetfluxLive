@@ -326,42 +326,70 @@
 
     <section id="stage">
       <canvas id="map"></canvas>
-      <div id="navBar"><button id="navBack" class="navbtn" disabled data-i18n-title="nav.back" data-i18n-aria="nav.back">‹</button><button id="navFwd" class="navbtn" disabled data-i18n-title="nav.fwd" data-i18n-aria="nav.fwd">›</button><nav id="crumbs"></nav></div>
-      <div id="membWrap" class="memb-wrap" hidden>
-        <button id="membBtn" type="button" class="memb-pill"></button>
-        <div id="membMenu" class="memb-menu" hidden role="menu"></div>
+      <div id="stageTop">
+        <div id="stageLeft">
+          <div id="navBar"><button id="navBack" class="navbtn" disabled data-i18n-title="nav.back" data-i18n-aria="nav.back">‹</button><button id="navFwd" class="navbtn" disabled data-i18n-title="nav.fwd" data-i18n-aria="nav.fwd">›</button><nav id="crumbs"></nav></div>
+          <div id="membWrap" class="memb-wrap" hidden>
+            <button id="membBtn" type="button" class="memb-pill"></button>
+            <div id="membMenu" class="memb-menu" hidden role="menu"></div>
+          </div>
+          <div id="badges"><span id="editBadge" class="badge-chip edit" hidden></span><span id="compareBadge" class="badge-chip cmp" hidden data-i18n-title="cmp.badgeTitle"></span></div>
+        </div>
+        <div id="stageRight">
+          <div id="viewOpts">
+            <select id="groupSel" data-i18n-title="h.groupTitle">
+              <option value="cell" data-i18n="group.cell" selected></option>
+              <option value="cascade" data-i18n="group.cascade"></option>
+              <option value="pathway" data-i18n="group.pathway"></option>
+            </select>
+            <select id="filterSel" data-i18n-title="h.filterTitle">
+              <option value="all" data-i18n="filter.all"></option>
+              <option value="label" data-i18n="filter.label"></option>
+              <option value="delta" data-i18n="filter.delta"></option>
+              <option value="rev" data-i18n="filter.rev"></option>
+              <option value="dlabel" data-i18n="filter.dlabel"></option>
+            </select>
+            <label class="check" data-i18n-title="h.inactiveTitle"><input id="optInactive" type="checkbox" checked> <span data-i18n="h.inactive"></span></label>
+            <label class="check" data-i18n-title="h.blockedTitle"><input id="optBlocked" type="checkbox" checked> <span data-i18n="h.blocked"></span></label>
+            <label class="check"><input id="optParticles" type="checkbox" checked> <span data-i18n="h.particles"></span></label>
+            <label class="check" data-i18n-title="h.adaptiveTitle"><input id="optAdaptive" type="checkbox"> <span data-i18n="h.adaptive"></span></label>
+            <button id="fitBtn" class="icon" data-i18n-title="h.fit">⤢</button>
+          </div>
+          <div id="mapFocusBar">
+            <label class="mfb-ctl" data-i18n-title="qty.title">
+              <span class="mfb-lbl" data-i18n="qty.label"></span>
+              <select id="qtySel">
+                <optgroup data-i18n-label="qty.gAtoms"><option value="carbon" data-i18n="qty.carbon"></option><option value="nitrogen" data-i18n="qty.nitrogen"></option></optgroup>
+                <optgroup data-i18n-label="qty.gRedox"><option value="redox" data-i18n="qty.redox"></option><option value="nadh" data-i18n="qty.nadh"></option><option value="nadph" data-i18n="qty.nadph"></option><option value="qh2" data-i18n="qty.qh2"></option></optgroup>
+                <optgroup data-i18n-label="qty.gEnergy"><option value="atp" data-i18n="qty.atp"></option></optgroup>
+              </select>
+              <a class="qhelp" data-docs="carbonflow" target="_blank" data-i18n-title="qty.help">?</a>
+            </label>
+            <span class="mfb-sep" aria-hidden="true"></span>
+            <label class="mfb-ctl mfb-view" data-i18n-title="layer.title">
+              <span class="mfb-lbl" data-i18n="layer.label"></span>
+              <select id="layerSel">
+                <optgroup data-i18n-label="layer.gSim">
+                  <option value="flux" data-i18n="layer.flux" selected></option>
+                  <option value="pools" data-i18n="layer.pools"></option>
+                  <option value="dg" data-i18n="layer.dg"></option>
+                  <option value="flex" data-i18n="layer.flex"></option>
+                </optgroup>
+                <optgroup data-i18n-label="layer.gOmics">
+                  <option value="mtb" data-i18n="layer.mtb"></option>
+                  <option value="rna" data-i18n="layer.rna"></option>
+                  <option value="rnaPools" data-i18n="layer.rnaPools"></option>
+                  <option value="multiomics" data-i18n="layer.multiomics"></option>
+                  <option value="thermoCoh" data-i18n="layer.thermoCoh"></option>
+                </optgroup>
+              </select>
+            </label>
+          </div>
+          <div id="cmpViews" class="cmp-views" role="radiogroup" data-i18n-aria="cmpv.group" hidden><button type="button" role="radio" data-v="a"></button><button type="button" role="radio" data-v="b"></button><button type="button" role="radio" data-v="ab"></button></div>
+        </div>
       </div>
       <div id="ctxMenu" class="ctxmenu" hidden role="menu"></div>
-      <div id="cmpViews" class="cmp-views" role="radiogroup" data-i18n-aria="cmpv.group" hidden><button type="button" role="radio" data-v="a"></button><button type="button" role="radio" data-v="b"></button><button type="button" role="radio" data-v="ab"></button></div>
-      <div id="badges"><span id="editBadge" class="badge-chip edit" hidden></span><span id="compareBadge" class="badge-chip cmp" hidden data-i18n-title="cmp.badgeTitle"></span></div>
-      <div id="viewOpts">
-        <select id="groupSel" data-i18n-title="h.groupTitle">
-          <option value="cell" data-i18n="group.cell" selected></option>
-          <option value="cascade" data-i18n="group.cascade"></option>
-          <option value="pathway" data-i18n="group.pathway"></option>
-        </select>
-        <select id="filterSel" data-i18n-title="h.filterTitle">
-          <option value="all" data-i18n="filter.all"></option>
-          <option value="label" data-i18n="filter.label"></option>
-          <option value="delta" data-i18n="filter.delta"></option>
-          <option value="rev" data-i18n="filter.rev"></option>
-          <option value="dlabel" data-i18n="filter.dlabel"></option>
-        </select>
-        <label class="check" data-i18n-title="h.inactiveTitle"><input id="optInactive" type="checkbox" checked> <span data-i18n="h.inactive"></span></label>
-        <label class="check" data-i18n-title="h.blockedTitle"><input id="optBlocked" type="checkbox" checked> <span data-i18n="h.blocked"></span></label>
-        <label class="check"><input id="optParticles" type="checkbox" checked> <span data-i18n="h.particles"></span></label>
-        <label class="check" data-i18n-title="h.adaptiveTitle"><input id="optAdaptive" type="checkbox"> <span data-i18n="h.adaptive"></span></label>
-        <button id="fitBtn" class="icon" data-i18n-title="h.fit">⤢</button>
-      </div>
       <div id="legendBox">
-        <label class="qty"><span data-i18n="qty.label"></span>
-          <select id="qtySel">
-            <optgroup data-i18n-label="qty.gAtoms"><option value="carbon" data-i18n="qty.carbon"></option><option value="nitrogen" data-i18n="qty.nitrogen"></option></optgroup>
-            <optgroup data-i18n-label="qty.gRedox"><option value="redox" data-i18n="qty.redox"></option><option value="nadh" data-i18n="qty.nadh"></option><option value="nadph" data-i18n="qty.nadph"></option><option value="qh2" data-i18n="qty.qh2"></option></optgroup>
-            <optgroup data-i18n-label="qty.gEnergy"><option value="atp" data-i18n="qty.atp"></option><option value="dg" data-i18n="qty.dg"></option></optgroup>
-          </select>
-          <a class="qhelp" data-docs="carbonflow" target="_blank" data-i18n-title="qty.help">?</a>
-        </label>
         <div id="legend"></div>
       </div>
       <div id="timeline" hidden>
