@@ -1,5 +1,6 @@
 // Simulation orchestration: medium -> bounds -> FBA (worker) -> isotope propagation.
 import { packNetwork } from "./core/fba.js";
+import { packPoolMeta } from "./core/poolpredict.js";
 import { applyMedium, findExchanges, uptakeCapacity, UNLIMITED } from "./core/medium.js";
 import { TRACE_SECRETION, FREE_SECRETION, atpMaintenanceRxn } from "./core/measured.js";
 import { CONTEXT_PENALTY } from "./core/contexts.js";
@@ -166,6 +167,37 @@ export class Simulator {
   async fitExchanges(params) {
     await this.ready;
     return this._call({ type: "fit", params });
+  }
+
+  /**
+   * Predict intracellular metabolite accumulations & depletions via MOMA-slack (S·v = δ),
+   * two-pass thermodynamic MDF, or both (including A -> B differential MDF when vRef is supplied).
+   */
+  async predictPools(cfg, supplies, { mode = "none", v, vRef = null, thermo = null, currency = null, concOverride = null, opts = {} } = {}) {
+    if (!mode || mode === "none" || !v) return null;
+    await this.ready;
+    let lbB = null, ubB = null;
+    if ((mode === "moma" || mode === "both") && vRef) {
+      const { medium } = this._supplies(supplies, concOverride);
+      const bnd = applyMedium(this.model, this.exchanges, medium, this.baseLb, this.baseUb);
+      lbB = bnd.lb; ubB = bnd.ub;
+      const measured = cfg.measured?.items?.length || cfg.measured?.ngam > 0 ? cfg.measured : null;
+      if (measured && !cfg.relaxed) this._applyMeasured(measured, medium, lbB, ubB, null, false, cfg.objective, cfg.secondary?.rxn);
+      const ctx = cfg.context;
+      if (ctx && ctx.mode !== "penalty") for (const j of ctx.block) { lbB[j] = 0; ubB[j] = 0; }
+      if (cfg.perturb?.length) {
+        const pertCaps = this._caps(cfg.perturb, vRef);
+        for (const [j, cap] of pertCaps) {
+          ubB[j] = Math.min(ubB[j], cap); lbB[j] = Math.max(lbB[j], -cap);
+          if (lbB[j] > ubB[j]) lbB[j] = ubB[j] = cap === 0 ? 0 : Math.sign(lbB[j]) * cap;
+        }
+      }
+    }
+    if (!this._poolMeta) this._poolMeta = packPoolMeta(this.model, currency);
+    return this._call({
+      type: "pools",
+      params: { mode, meta: this._poolMeta, v, vRef, lbB, ubB, thermo, opts },
+    });
   }
 
   /**

@@ -415,6 +415,30 @@ export const DATASETS = [
       c.reg.scorecard.rows.map((m) => [m.name, m.formula, m.hmdb, m.kegg, m.direction > 0 ? "accumulate" : "deplete", m.push, m.pinch ? "yes" : "no", m.inMedium ? "yes" : "no", Number.isFinite(m.obsFc) ? m.obsFc : "", Number.isFinite(m.obsQ) ? m.obsQ : "", m.status, m.drivers.map((d) => `${d.gene}(${d.fc > 0 ? "+" : ""}${d.fc.toFixed(2)})`).join(";"), m.tfs.join(";")])),
   },
   {
+    id: "poolPredictions", kind: "table", file: "pool_predictions.csv", anytime: true,
+    when: (c) => !!(c.pools && (c.pools.combined?.length || c.pools.moma?.rows?.length || c.pools.mdfDiff?.length || c.pools.mdf?.rows?.length)),
+    build: (c) => {
+      const p = c.pools;
+      if (p.hasRef && p.mode === "both" && p.combined?.length) {
+        return csv(["metabolite", "moma_delta_mmol_gDW_h", "mdf_delta_log2", "direction", "source"],
+          p.combined.map((r) => [r.name, r.delta, r.dMdf, r.direction > 0 ? "up" : "down", r.source]));
+      }
+      if (p.hasRef && p.mode === "moma" && p.moma?.rows?.length) {
+        return csv(["metabolite", "compartment", "moma_delta_mmol_gDW_h", "prediction"],
+          p.moma.rows.map((r) => [r.name, r.comp, r.delta, r.delta > 0 ? "accumulate" : "deplete"]));
+      }
+      if (p.hasRef && p.mode === "mdf" && p.mdfDiff?.length) {
+        return csv(["metabolite", "c_A_mM", "c_B_mM", "mdf_delta_log2", "direction"],
+          p.mdfDiff.map((r) => [r.name, r.cMmA, r.cMmB, r.dLog2, r.dLog2 > 0 ? "higher_in_B" : "lower_in_B"]));
+      }
+      if (p.mdf?.rows?.length) {
+        return csv(["metabolite", "predicted_conc_mM", "pressure_log2_vs_0.1mM", "direction"],
+          p.mdf.rows.map((r) => [r.name, r.cMm, r.log2Dev, r.log2Dev > 0 ? "forced_high" : "forced_low"]));
+      }
+      return null;
+    },
+  },
+  {
     id: "tfTable", kind: "table", file: "tf_activities.csv", anytime: true, when: (c) => !!c.reg?.tfs?.length,
     build: (c) => {
       const r = c.reg, joint = r.joint || new Map(), fx = r.flux;
@@ -500,6 +524,7 @@ const README = {
   "physiological_sensors.csv": "Canonical physiological ratio shifts (energy, cytosolic/mitochondrial redox, oxidative stress, methylation, TCA anaplerosis) reported as Δlog2 and fold change.",
   "thermo_fba_coherence.csv": "Comparison of reaction free-energy shifts Δ(ΔG') oriented along active FBA fluxes: distinguishes reactions where mass action opposes current FBA direction (possible reversal) from steps with strengthened forward drive.",
   "rna_vs_metabolomics_scorecard.csv": "Cross-check of RNA-seq-predicted testable metabolites against observed intracellular metabolomics fold changes (confirmed, contradicted, buffered, or unmeasured).",
+  "pool_predictions.csv": "Predicted intracellular metabolite accumulations/depletions via MOMA-slack (S·v = δ), thermodynamic MDF concentration pressures, or their combined A -> B differential consensus.",
   "tf_activities.csv": "Transcription factors ranked by ULM activity, with their targets, the three-step chains and, when a flux change was supplied, how many of their enzymes move the way they predict. `joint_p` is filled only when the flux came from measured exchange rates; otherwise `joint_declined_because` says why no p-value is honest.",
   "tf_targets.csv": "One row per regulator and metabolic target gene: the sign of the edge, the direction that predicts for the enzyme, the measured mRNA change and, when available, whether the reaction flux agreed.",
   "tf_marked_regulon.csv": "Every reaction of the regulon highlighted on the map, which way its regulator pushes it, and the target genes responsible with their sign.",

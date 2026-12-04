@@ -43,6 +43,8 @@ import { buildRegulonScene, buildFocusScene } from "./scenes/regulon.js";
 import { findMetabolicPaths, suggestElementForBase } from "./core/pathfind.js";
 import { buildPathQueryScene } from "./scenes/pathquery.js";
 import { RXN_TAGS, classifyReaction, buildReactionTagIndex } from "./core/rxntags.js";
+import { pathwayExternalLinks } from "./core/pathwaylinks.js";
+import { geneExternalLinks, formatGprHtml } from "./core/genelinks.js";
 
 const SESSION_FORMAT = "metfluxlive-session";
 
@@ -52,9 +54,10 @@ const S = {
   context: { id: null, mode: "complex" }, ctxData: null, ctxBlock: null, ctxIndex: null, ctxRescuedRna: new Set(), // cell-type context (genes off)
   supplies: [], perturb: [], events: [], measured: { set: "nci60", tol: DEFAULT_TOL, items: [], ngam: 0, edited: false }, cfg: { objective: 0, maximize: true, parsimonious: true },
   mode: "steady", result: null, frameIdx: 0, stale: false,
+  poolMode: "none", poolPred: null, poolBusy: false, poolSeq: 0, // MOMA-slack / MDF accumulation-depletion predictor
   auto: { steady: true, dynamic: false }, // re-run automatically after a change, per mode
   grouping: "cell", filter: "all", cmpView: "b", quantity: "carbon", // what the lines between groups carry
-  view: { kind: "global", ss: -1 }, sel: null, runSeq: 0, playing: null,
+  view: { kind: "global", ss: -1 }, sel: null, detFold: new Set(), runSeq: 0, playing: null,
   scenes: {}, subScenes: new Map(), cell: undefined, statusFn: null,
   base: null, edits: [], edited: null, editMode: false, // model editor: published model + edit operations
   scenarios: [], compare: null, // comparison mode: saved scenarios, id of the one compared with
@@ -95,8 +98,9 @@ async function boot() {
   window.__metflux = { S, get map() { return map; } }; // for diagnostics and automated tests
   map = new MapView($("map"), { onSelect: onMapSelect, onOpen: onMapOpen, onHover: onMapHover, onContext: openCtxMenu, onNav: navGo });
   editor = createEditor({ S, setEdits, gotoReaction, gotoMet, refreshDetails: renderDetails });
-  compare = createCompare({ S, capture, opsKey, load: (sc) => loadScenario(sc), show: showScenario, redraw: () => { applyFrame(); renderDetails(); }, mediumName, frame });
+  compare = createCompare({ S, capture, opsKey, load: (sc) => loadScenario(sc), show: showScenario, redraw: () => { applyFrame(); renderDetails(); if (S.poolMode !== "none") runPoolPred(); }, mediumName, frame });
   bindUi();
+  syncModeUi();
   editor.bind();
   let models;
   try {
@@ -152,9 +156,9 @@ async function loadModel(slug, opts = {}) {
   };
   try {
     const optional = (f) => fetch(`data/${slug}/${f}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-    const [model, structures, atommaps, layout, thermo, ctxData] = await Promise.all([get("model.json"), get("structures.json"), get("atommaps.json"), get("layout.json"), optional("thermo.json"), loadContexts(slug)]);
+    const [model, structures, atommaps, layout, thermo, geneInfo, ctxData] = await Promise.all([get("model.json"), get("structures.json"), get("atommaps.json"), get("layout.json"), optional("thermo.json"), optional("gene_info.json"), loadContexts(slug)]);
     model.meta = { ...model.meta, slug };
-    Object.assign(S, { slug, base: { model, structures, atommaps, layout, thermo }, result: null, sel: null, frameIdx: 0 });
+    Object.assign(S, { slug, base: { model, structures, atommaps, layout, thermo, geneInfo: geneInfo?.genes || null }, result: null, sel: null, frameIdx: 0 });
     S._membFam = S._ssComps = null;   // these index subsystems of the model being replaced
     S.ctxData = ctxData || { meta: {}, taskNames: [], contexts: [], byId: new Map() };
     mergeUserContexts(slug);
@@ -414,11 +418,28 @@ async function showScenario(sc) {
   return true;
 }
 
+function syncModeUi() {
+  const isDyn = S.mode === "dynamic";
+  $("modeToggle").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x.dataset.mode === S.mode));
+  // Keep mode-specific sections visible everywhere, greyed out with a clear switch hint when inactive
+  for (const id of ["dynSection", "secEvents"]) {
+    const el = $(id);
+    if (!el) continue;
+    el.classList.toggle("mode-disabled", !isDyn);
+    el.querySelectorAll('.mode-only[data-only="dynamic"]').forEach((b) => { b.hidden = isDyn; });
+  }
+  for (const id of ["simScreens", "secDiffScreens", "secDesign"]) {
+    const el = $(id);
+    if (!el) continue;
+    el.classList.toggle("mode-disabled", isDyn);
+    el.querySelectorAll('.mode-only[data-only="steady"]').forEach((b) => { b.hidden = !isDyn; });
+  }
+}
+
 function setMode(mode, rerun = true) {
   S.mode = mode;
   renderAuto();
-  $("modeToggle").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x.dataset.mode === mode));
-  $("dynSection").hidden = $("secEvents").hidden = mode !== "dynamic";
+  syncModeUi();
   if (!rerun) return;
   if (S.auto[mode]) run();
   else { S.stale = true; clearTimeout(autoTimer); setStatus(() => t("status.changed")); $("runBtn").classList.add("pending"); }
@@ -945,26 +966,37 @@ function membraneHtml(base, soloSs = -1) {
     // one pathway, not split by name, drawn in the compartments its reactions actually occupy
     const own = [];
     S.model.rxns.forEach((r, j) => { if (!r.removed && r.ss === soloSs) own.push(j); });
-    return head + `<p class="hint">${t("memb.cardSolo", { comps: compsUsedBy(soloSs).all.map(compName).join(", ") })}</p>`
-      + scopeCards(own, frame())
-      + pathwayInsightsHtml(own, soloSs)
-      + `<h4>${t("memb.other")}</h4><div class="reg-list">`
+    const props = `<p class="hint" style="margin-top:0">${t("memb.cardSolo", { comps: compsUsedBy(soloSs).all.map(compName).join(", ") })}</p>`
+      + pathwayLinksHtml(base)
+      + pathwayKnownTfsHtml(own);
+    const acts = `<h4>${t("memb.other")}</h4><div class="reg-list">`
       + `<div class="reg-row flat" data-go="part:${soloSs}"><span class="nm">${t("memb.plain")}</span>`
       + `<span class="val">${own.length}</span></div></div>`
-      + flexHtml(soloSs, own)
+      + flexHtml(soloSs, own);
+    const res = scopeCards(own, frame())
+      + pathwayResultsHtml(own, soloSs)
       + neighborsHtml(soloSs, false);
+    return head
+      + detSec("sub.props", "det.properties", props)
+      + detSec("sub.actions", "det.actions", acts)
+      + detSec("sub.results", "det.results", res);
   }
   const rxns = [];
   for (const p of fam) S.model.rxns.forEach((r, j) => { if (!r.removed && r.ss === p.ss) rxns.push(j); });
-  return `<div class="kind">${t("memb.kind")}</div><h3>${esc(base)}</h3>`
-    + `<p class="hint">${t("memb.card", { n: fam.length, comps: fam.map((p) => compName(p.comp)).join(", ") })}</p>`
-    + scopeCards(rxns, frame())
-    + pathwayInsightsHtml(rxns, -1)
-    + `<h4>${t("memb.focusHead")}</h4><div class="reg-list">`
+  const props = `<p class="hint" style="margin-top:0">${t("memb.card", { n: fam.length, comps: fam.map((p) => compName(p.comp)).join(", ") })}</p>`
+    + pathwayLinksHtml(base)
+    + pathwayKnownTfsHtml(rxns);
+  const acts = `<h4>${t("memb.focusHead")}</h4><div class="reg-list">`
     + fam.map((p) => `<div class="reg-row flat" data-go="part:${p.ss}"><span class="nm">${esc(S.model.subsystems[p.ss])}</span>`
         + `<span class="val">${rxns.filter((j) => S.model.rxns[j].ss === p.ss).length}</span></div>`).join("")
-    + `</div>`
+    + `</div>`;
+  const res = scopeCards(rxns, frame())
+    + pathwayResultsHtml(rxns, -1)
     + neighborsHtml(fam.map((p) => p.ss), false);
+  return head
+    + detSec("sub.props", "det.properties", props)
+    + detSec("sub.actions", "det.actions", acts)
+    + detSec("sub.results", "det.results", res);
 }
 
 /** Open the membrane view of the family a subsystem belongs to. */
@@ -1301,6 +1333,20 @@ function demoApi() {
     compare: async (id) => {
       const target = id === "last" ? lastScId : id;
       if (target !== undefined) compare.setCompare(target);
+      await settle();
+    },
+    poolMode: async (mode) => {
+      const m = mode || "none";
+      S.poolMode = m;
+      if ($("poolMode")) $("poolMode").value = m;
+      if (m === "none") {
+        S.poolPred = null; S.poolBusy = false;
+        if ($("poolNote")) $("poolNote").textContent = "";
+        renderDetails();
+      } else {
+        S.sel = null;
+        await runPoolPred();
+      }
       await settle();
     },
     open: async (which) => {
@@ -2983,7 +3029,7 @@ function renderCmpViews(f) {
   box.hidden = !on;
   if (!on) return;
   const nm = cmpNames(f), v = S.cmpView;
-  const lab = { a: `<b>A</b> <span>${esc(nm.a)}</span>`, b: `<b>B</b> <span>${esc(nm.b)}</span>`, ab: `<b>A → B</b>` };
+  const lab = { a: `<b>A</b> <span>${esc(nm.a)}</span>`, b: `<b>B</b> <span>${esc(nm.b)}</span>`, ab: `<b>B vs A</b>` };
   const tip = { a: t("cmpv.aTitle", { name: nm.a }), b: t("cmpv.bTitle", { name: nm.b }), ab: t("cmpv.abTitle", { a: nm.a, b: nm.b }) };
   box.querySelectorAll("button").forEach((b) => {
     const k = b.dataset.v;
@@ -3135,6 +3181,7 @@ async function run() {
     setupTimeline();
     if (S.view?.kind === "focus" && S.view.center?.type === "pathquery" && PQ.fromBase >= 0 && PQ.toBase >= 0) runPathQuery(true);
     else { applyFrame(); applyGhosts(true); renderDetails(); }
+    if (S.poolMode !== "none" && last.status === "optimal") runPoolPred();
     if (mode === "dynamic" && res.frames.length > 1) { S.frameIdx = 0; $("timeSlider").value = 0; applyFrame(); startPlay(); }
   } catch (err) {
     if (err === SUPERSEDED) return;
@@ -5274,6 +5321,243 @@ function rnaOverviewHtml(f) {
   return h;
 }
 
+let poolTimer = null;
+function schedulePoolPred() {
+  clearTimeout(poolTimer);
+  if (S.poolMode === "none") return;
+  poolTimer = setTimeout(runPoolPred, 180);
+}
+
+async function runPoolPred() {
+  const mode = S.poolMode;
+  const note = $("poolNote");
+  if (!mode || mode === "none") {
+    S.poolPred = null; S.poolBusy = false;
+    if (note) note.textContent = "";
+    renderDetails();
+    return;
+  }
+  const f = frame();
+  if (!S.sim || !f || f.status !== "optimal") {
+    S.poolPred = null; S.poolBusy = false;
+    if (note) note.textContent = "";
+    return;
+  }
+  const seq = ++S.poolSeq;
+  S.poolBusy = true;
+  if (note) note.textContent = t("pool.computing");
+  renderDetails();
+  try {
+    const res = await S.sim.predictPools(runCfg(), S.supplies, {
+      mode,
+      v: f.v,
+      vRef: f.ref?.v || null,
+      thermo: S.base?.thermo?.rxns || null,
+      currency: S.index?.currency || null,
+      concOverride: f.conc || null,
+    });
+    if (seq !== S.poolSeq) return;
+    const refLabel = f.ref ? (f.ref.scen ? `${compare.shownName()} vs ${f.ref.scen.name}` : t("pool.refPert")) : null;
+    S.poolPred = { res, mode, result: S.result, frameIdx: S.frameIdx, compare: S.compare, refLabel };
+    S.poolBusy = false;
+    if (note) {
+      if (mode === "moma" && !res?.hasRef) note.textContent = t("pool.needRef");
+      else if ((mode === "mdf" || mode === "both") && !S.base?.thermo?.rxns) note.textContent = t("pool.noThermo");
+      else note.textContent = t("pool.doneNote", { ms: Math.round(res?.ms || 0) });
+    }
+    renderDetails();
+  } catch (err) {
+    if (seq !== S.poolSeq) return;
+    S.poolBusy = false; S.poolPred = null;
+    if (note) note.textContent = String(err?.message || err);
+    renderDetails();
+  }
+}
+
+function poolSummaryHtml(f) {
+  if (S.poolMode === "none") return "";
+  if (S.poolBusy) return `<div id="poolSummary"><h4>${t("pool.ovTitle")}</h4><p class="hint">${t("pool.computing")}</p></div>`;
+  const wrap = S.poolPred;
+  if (!wrap || !wrap.res || wrap.result !== S.result || wrap.frameIdx !== S.frameIdx || wrap.compare !== S.compare) return "";
+  const p = wrap.res;
+  const fmtConc = (c) => (c >= 1 ? `${c.toFixed(2)} mM` : c >= 0.01 ? `${c.toFixed(3)} mM` : `${(c * 1000).toFixed(1)} µM`);
+  const metCell = (r) => (r.met >= 0 ? `<span class="linkish" data-go="met:${r.met}">${esc(r.name)}</span>` : esc(r.name));
+  const dirPill = (sgn, upKey, downKey) => `<span class="mo-tag ${sgn > 0 ? "ok" : "bad"}">${sgn > 0 ? "&uarr; " : "&darr; "}${esc(t(sgn > 0 ? upKey : downKey))}</span>`;
+
+  let h = `<div id="poolSummary"><h4>${t("pool.ovTitle")}${small(esc(t("pool.m" + p.mode[0].toUpperCase() + p.mode.slice(1))))}</h4>`;
+  let hasData = false;
+
+  // --- Differential A -> B section (Compare scenario or Knockout perturbation) ---
+  if (p.hasRef) {
+    const hdr = wrap.refLabel ? ` (${esc(wrap.refLabel)})` : "";
+    if (p.mode === "both") {
+      if (p.combined?.length) {
+        hasData = true;
+        h += `<details class="rna-sec" open><summary>${t("pool.diffBothTitle")}${hdr} (${p.combined.length})</summary>`
+          + `<p class="hint" style="margin:2px 0 5px">${t("pool.diffBothHint")}</p>`
+          + `<table class="mo-tbl"><thead><tr><th>${t("rna.scThMet")}</th><th class="num">&delta; MOMA</th><th class="num">&Delta;MDF</th><th>${t("pool.thSource")}</th></tr></thead><tbody>`
+          + p.combined.slice(0, 12).map((r) => {
+              const sCls = r.source === "consensus" ? "ok" : r.source === "mixed" ? "warn" : r.source === "moma" ? "unm" : "flat";
+              const mTxt = Math.abs(r.delta) >= 1e-5 ? `${r.delta > 0 ? "+" : ""}${r.delta.toFixed(3)}` : "—";
+              const tTxt = Math.abs(r.dMdf) >= 0.35 ? `${r.dMdf > 0 ? "+" : ""}${r.dMdf.toFixed(1)}` : "—";
+              return `<tr><td>${metCell(r)}</td><td class="num">${mTxt}</td><td class="num">${tTxt}</td>`
+                + `<td><span class="mo-tag ${sCls}">${esc(t("pool.src." + r.source))}</span></td></tr>`;
+            }).join("")
+          + `</tbody></table></details>`;
+      } else if (p.moma?.noActiveShock) {
+        h += `<div class="note">${t("pool.noShock")}</div>`;
+      }
+    } else if (p.mode === "moma") {
+      if (p.moma?.noActiveShock) {
+        h += `<div class="note">${t("pool.noShock")}</div>`;
+      } else if (p.moma?.rows?.length) {
+        hasData = true;
+        h += `<details class="rna-sec" open><summary>${t("pool.diffMomaTitle")}${hdr} (${p.moma.rows.length})</summary>`
+          + `<p class="hint" style="margin:2px 0 5px">${t("pool.diffMomaHint")}</p>`
+          + `<table class="mo-tbl"><thead><tr><th>${t("rna.scThMet")}</th><th class="num">&delta;</th><th>${t("pool.thPred")}</th></tr></thead><tbody>`
+          + p.moma.rows.slice(0, 12).map((r) =>
+              `<tr><td>${metCell(r)}</td><td class="num">${r.delta > 0 ? "+" : ""}${r.delta.toFixed(3)}</td><td>${dirPill(r.delta, "pool.accum", "pool.depl")}</td></tr>`
+            ).join("")
+          + `</tbody></table></details>`;
+      }
+    } else if (p.mode === "mdf" && p.mdfDiff?.length) {
+      hasData = true;
+      h += `<details class="rna-sec" open><summary>${t("pool.diffMdfTitle")}${hdr} (${p.mdfDiff.length})</summary>`
+        + `<p class="hint" style="margin:2px 0 5px">${t("pool.diffMdfHint")}</p>`
+        + `<table class="mo-tbl"><thead><tr><th>${t("rna.scThMet")}</th><th class="num">&Delta;log2</th><th>${t("pool.thShift")}</th></tr></thead><tbody>`
+        + p.mdfDiff.slice(0, 12).map((r) =>
+            `<tr><td>${metCell(r)}</td><td class="num">${r.dLog2 > 0 ? "+" : ""}${r.dLog2.toFixed(1)}</td><td>${dirPill(r.dLog2, "pool.higher", "pool.lower")}</td></tr>`
+          ).join("")
+        + `</tbody></table></details>`;
+    }
+  } else if (p.mode === "moma") {
+    h += `<div class="note">${t("pool.needRef")}</div>`;
+  } else if (p.mode === "both") {
+    h += `<p class="hint" style="margin:2px 0 5px">${t("pool.bothNeedRefHint")}</p>`;
+  }
+
+  // --- Standard single-state MDF report (always shown in mdf / both) ---
+  if (p.mdf?.ok && p.mdf.rows?.length) {
+    hasData = true;
+    const openAttr = p.hasRef ? "" : " open";
+    h += `<details class="rna-sec"${openAttr}><summary>${t("pool.mdfTitle")} (${p.mdf.rows.length} · B* = ${p.mdf.Bstar.toFixed(2)} kJ/mol)</summary>`
+      + `<p class="hint" style="margin:2px 0 5px">${t("pool.mdfHint", { n: p.mdf.nRxns, out: p.mdf.nOutliers })}</p>`
+      + `<table class="mo-tbl"><thead><tr><th>${t("rna.scThMet")}</th><th class="num">${t("pool.thConc")}</th><th>${t("pool.thPressure")}</th></tr></thead><tbody>`
+      + p.mdf.rows.slice(0, 12).map((r) =>
+          `<tr><td>${metCell(r)}</td><td class="num">${fmtConc(r.cMm)}</td><td>${dirPill(r.log2Dev, "pool.high", "pool.low")}</td></tr>`
+        ).join("")
+      + `</tbody></table></details>`;
+  } else if ((p.mode === "mdf" || p.mode === "both") && !S.base?.thermo?.rxns) {
+    h += `<div class="note">${t("pool.noThermo")}</div>`;
+  }
+
+  if (hasData) {
+    h += `<div class="actions" style="margin-top:6px"><button type="button" class="link" id="poolExportCsv">⬇ ${esc(t("pool.exportCsv"))}</button></div>`;
+  }
+  return h + `</div>`;
+}
+
+/** Explicit pool accumulation / depletion card shown inside a clicked metabolite's detail panel. */
+function poolMetHtml(m) {
+  if (S.poolMode === "none") return "";
+  if (S.poolBusy) return `<div class="pool-met-card"><div class="pool-met-head"><b>${t("pool.ovTitle")}</b></div><p class="meta">${t("pool.computing")}</p></div>`;
+  const wrap = S.poolPred;
+  if (!wrap || !wrap.res || wrap.result !== S.result || wrap.frameIdx !== S.frameIdx || wrap.compare !== S.compare) return "";
+  const p = wrap.res, met = S.model.mets[m], base = met.b;
+  const fmtConc = (c) => (c >= 1 ? `${c.toFixed(2)} mM` : c >= 0.01 ? `${c.toFixed(3)} mM` : `${(c * 1000).toFixed(1)} µM`);
+
+  // Look up compartment-specific and base-level MOMA-slack δ
+  const momaMet = p.moma?.byMet?.find(([mi]) => mi === m)?.[1] ?? 0;
+  const momaBase = p.moma?.byBase?.find(([b]) => b === base)?.[1] ?? (p.moma?.rows?.find((r) => r.base === base)?.delta ?? 0);
+  const delta = Math.abs(momaMet) >= 1e-6 ? momaMet : momaBase;
+  const otherCompMoma = Math.abs(momaMet) < 1e-6 && Math.abs(momaBase) >= 1e-5;
+
+  // Look up MDF concentration in B (current) and A (ref)
+  const mdfB = p.mdf?.byBase?.find(([b]) => b === base) || null;
+  const mdfA = p.mdfRef?.byBase?.find(([b]) => b === base) || null;
+  const dMdf = p.hasRef && (mdfB || mdfA) ? ((mdfB ? mdfB[2] : 0) - (mdfA ? mdfA[2] : 0)) : 0;
+
+  const sM = p.hasRef && Math.abs(delta) >= 1e-5 ? Math.sign(delta) : 0;
+  const sT = p.hasRef && Math.abs(dMdf) >= 0.35 ? Math.sign(dMdf) : 0;
+  const sSingle = !p.hasRef && mdfB && Math.abs(mdfB[2]) >= 0.25 ? Math.sign(mdfB[2]) : 0;
+
+  let badge = `<span class="mo-tag flat">${esc(t("pool.met.neutral"))}</span>`;
+  if (p.hasRef && (sM || sT)) {
+    const dir = sM || sT;
+    const cls = sM && sT && sM !== sT ? "warn" : dir > 0 ? "ok" : "bad";
+    const lbl = sM && sT && sM !== sT
+      ? t("pool.src.mixed")
+      : `${dir > 0 ? "↑ " : "↓ "}${t(sM ? (dir > 0 ? "pool.accum" : "pool.depl") : (dir > 0 ? "pool.higher" : "pool.lower"))}`;
+    badge = `<span class="mo-tag ${cls}">${esc(lbl)}</span>`;
+  } else if (sSingle) {
+    badge = `<span class="mo-tag ${sSingle > 0 ? "ok" : "bad"}">${sSingle > 0 ? "↑ " : "↓ "}${esc(t(sSingle > 0 ? "pool.high" : "pool.low"))}</span>`;
+  }
+
+  const lines = [];
+  if (p.hasRef && (p.mode === "moma" || p.mode === "both")) {
+    if (sM) {
+      const sign = delta > 0 ? "+" : "";
+      const key = otherCompMoma
+        ? (delta > 0 ? "pool.met.momaOtherUp" : "pool.met.momaOtherDown")
+        : (delta > 0 ? "pool.met.momaUp" : "pool.met.momaDown");
+      lines.push(t(key, { d: `${sign}${delta.toFixed(3)}`, comp: esc(compName(met.c)) }));
+    } else if (p.moma?.noActiveShock) {
+      lines.push(t("pool.noShock"));
+    } else {
+      lines.push(t("pool.met.momaZero"));
+    }
+  }
+  if (p.hasRef && (p.mode === "mdf" || p.mode === "both") && p.mdf?.ok && p.mdfRef?.ok) {
+    if (sT) {
+      const cA = fmtConc(mdfA ? mdfA[1] : 0.1), cB = fmtConc(mdfB ? mdfB[1] : 0.1);
+      lines.push(t(dMdf > 0 ? "pool.met.dMdfUp" : "pool.met.dMdfDown", { d: `${dMdf > 0 ? "+" : ""}${dMdf.toFixed(1)}`, cB, cA }));
+    } else {
+      lines.push(t("pool.met.dMdfZero"));
+    }
+  }
+  if ((p.mode === "mdf" || p.mode === "both") && p.mdf?.ok) {
+    if (mdfB) {
+      const cB = fmtConc(mdfB[1]), dev = mdfB[2];
+      const key = dev >= 0.25 ? "pool.met.mdfHigh" : dev <= -0.25 ? "pool.met.mdfLow" : "pool.met.mdfNeutral";
+      lines.push(t(key, { c: cB, d: `${dev > 0 ? "+" : ""}${dev.toFixed(1)}`, b: p.mdf.Bstar.toFixed(2) }));
+    } else {
+      lines.push(t("pool.met.mdfUnconstrained"));
+    }
+  }
+
+  const ctx = wrap.refLabel ? ` · ${esc(wrap.refLabel)}` : "";
+  return `<div class="pool-met-card"><div class="pool-met-head"><b>${t("pool.ovTitle")}${ctx}</b>${badge}</div>`
+    + (lines.length ? `<ul class="pool-met-lines">${lines.map((l) => `<li>${l}</li>`).join("")}</ul>` : "")
+    + `</div>`;
+}
+
+function downloadPoolPredCsv() {
+  const p = S.poolPred?.res;
+  if (!p) return;
+  const q = (s) => `"${String(s ?? "").replace(/"/g, '""')}"`;
+  const lines = [];
+  if (p.hasRef && p.mode === "both" && p.combined?.length) {
+    lines.push(["metabolite", "moma_delta_mmol_gDW_h", "mdf_delta_log2", "direction", "source"].join(","));
+    for (const r of p.combined) lines.push([q(r.name), r.delta.toFixed(5), r.dMdf.toFixed(3), r.direction > 0 ? "up" : "down", r.source].join(","));
+  } else if (p.hasRef && p.mode === "moma" && p.moma?.rows?.length) {
+    lines.push(["metabolite", "compartment", "moma_delta_mmol_gDW_h", "prediction"].join(","));
+    for (const r of p.moma.rows) lines.push([q(r.name), q(r.comp), r.delta.toFixed(5), r.delta > 0 ? "accumulate" : "deplete"].join(","));
+  } else if (p.hasRef && p.mode === "mdf" && p.mdfDiff?.length) {
+    lines.push(["metabolite", "c_A_mM", "c_B_mM", "mdf_delta_log2", "direction"].join(","));
+    for (const r of p.mdfDiff) lines.push([q(r.name), r.cMmA.toFixed(4), r.cMmB.toFixed(4), r.dLog2.toFixed(3), r.dLog2 > 0 ? "higher_in_B" : "lower_in_B"].join(","));
+  } else if (p.mdf?.rows?.length) {
+    lines.push(["metabolite", "predicted_conc_mM", "pressure_log2_vs_0.1mM", "direction"].join(","));
+    for (const r of p.mdf.rows) lines.push([q(r.name), r.cMm.toFixed(4), r.log2Dev.toFixed(3), r.log2Dev > 0 ? "forced_high" : "forced_low"].join(","));
+  }
+  if (lines.length < 2) return;
+  const blob = new Blob([lines.join("\n") + "\n"], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `metflux_pool_predictions_${S.slug || "model"}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+}
+
 /** Compact intracellular metabolomics summary (physiological sensors + thermo-FBA coherence) in the right sidebar. */
 function mtbOverviewHtml(f) {
   if (!MTB.result) return "";
@@ -5469,6 +5753,7 @@ function summaryHtml() {
   }
   if (REG.rnaSummary) h += rnaOverviewHtml(f);
   if (MTB.result) h += mtbOverviewHtml(f);
+  if (S.poolMode !== "none") h += poolSummaryHtml(f);
   if (S.result.evList?.length) {
     h += `<h4>${t("sum.events")}</h4><div class="evlist">${S.result.evList.map((ev) => `<div class="${f.t > ev.t ? "done" : ""}">${esc(ev.type === "medium" ? t("sum.evMedium", { t: fmtTime(ev.t), name: mediumName(ev.mediumId) }) : t("sum.evAdd", { t: fmtTime(ev.t), c: ev.conc, name: eventName(ev) }))}</div>`).join("")}</div>`;
   }
@@ -5524,43 +5809,35 @@ function concChart() {
     <div class="meta">${items.map((o, i) => `<span style="color:${colors[i]}">■</span> ${esc(S.model.bases[S.model.mets[o.met].b].n)}`).join(" &nbsp; ")}<br>${t(S.result.evList?.length ? "sum.logAxisEv" : "sum.logAxis", { a: fmtTime(frames[0].t), b: fmtTime(frames[n - 1].t) })}</div>`;
 }
 
+/** Collapsible section inside metabolite / reaction detail cards (remembers folded state across selections). */
+const detSec = (id, titleKey, body, badge = "") => {
+  if (!body) return "";
+  const open = S.detFold.has(id) ? "" : " open";
+  return `<details class="det-sec" data-detsec="${id}"${open}><summary><span>${esc(t(titleKey))}</span>${badge ? `<span class="det-sec-badge">${badge}</span>` : ""}</summary><div class="det-sec-body">${body}</div></details>`;
+};
+
 function metHtml(m) {
   const { model, index } = S, met = model.mets[m], base = model.bases[met.b], f = frame();
   const st = S.structures[base.id];
   const ids = [["KEGG", base.kegg, "https://www.kegg.jp/entry/"], ["HMDB", base.hmdb, "https://hmdb.ca/metabolites/"], ["ChEBI", base.chebi, "https://www.ebi.ac.uk/chebi/searchId.do?chebiId="]]
     .filter((x) => x[1]).map(([k, v, url]) => `<a href="${url}${encodeURIComponent(v)}" target="_blank" rel="noopener">${k} ${esc(v)}</a>`).join(" · ");
-  let h = `<div class="kind">${t("met.kind")}</div><h3>${esc(base.n)}</h3>
-    <div class="meta">${esc(base.f || t("met.noFormula"))} · ${esc(met.id)}${ids ? "<br>" + ids : ""}</div>
-    <div class="tabs">${index.metsOfBase[met.b].filter((x) => !model.mets[x].removed).map((x) => `<button class="${x === m ? "on" : ""}" data-go="met:${x}">${esc(compName(model.mets[x].c))}</button>`).join("")}</div>`;
-  if (MTB.result?.fcByBase.has(met.b)) {
-    const fc = MTB.result.fcByBase.get(met.b), q = MTB.result.qByBase.get(met.b) ?? 1;
-    const qs = q < 1e-4 ? q.toExponential(0) : q.toFixed(3);
-    h += `<div class="note">${t("mtb.metLine", { fc: `${fc > 0 ? "+" : ""}${fc.toFixed(2)}`, fold: `×${Math.pow(2, fc).toFixed(2)}`, q: qs })} <button type="button" class="link" data-act="mtbTraceMet">${esc(t("mtb.designTracerMet"))}</button></div>`;
-  }
+
+  // ---- Header (always visible) ----
+  let h = `<div class="kind">${t("met.kind")}</div><h3>${esc(base.n)}</h3>`;
   if (met.user || base.user) h += `<div class="note edtag">${t(base.user ? "ed.tagNewMet" : "ed.tagNewComp")}</div>`;
+  h += `<div class="tabs">${index.metsOfBase[met.b].filter((x) => !model.mets[x].removed).map((x) => `<button class="${x === m ? "on" : ""}" data-go="met:${x}">${esc(compName(model.mets[x].c))}</button>`).join("")}</div>`;
+
+  // ---- 1. Properties (inherent / descriptive) ----
+  let props = `<div class="meta">${esc(base.f || t("met.noFormula"))} · ${esc(met.id)}${ids ? "<br>" + ids : ""}</div>`;
   if (st) {
-    const en = f?.e ? S.sim.tracer.atomsEnrichment({ e: f.e }, m) : null;
-    h += `<div class="molbox" id="detMol"></div>`;
-    if (en) h += `<div class="meta">${t("met.meanEnrich", { x: `<b style="color:var(--hot)">${(100 * f.metE[m]).toFixed(1)} %</b>` })}</div>`;
-    if (f?.uncertain?.[m]) h += `<div class="note">${t("met.uncertain")}</div>`;
+    props += `<div class="molbox" id="detMol"></div>`;
+    if (f?.uncertain?.[m]) props += `<div class="note">${t("met.uncertain")}</div>`;
   } else {
-    h += `<div class="note">${t("met.noStruct")}${f?.metE ? t("met.noStructLabel", { x: (100 * f.metE[m]).toFixed(1) }) : ""}.</div>`;
-  }
-  if (f?.e) h += `<h4>${t("mid.title")}${small(t("mid.unit"))}</h4><div id="detMid"></div>`;
-  else {
-    // without a tracer: what a mass spectrometer would see anyway, from natural isotope abundance
-    const nat = naturalMid(base.f);
-    if (nat) h += `<h4>${t("mid.title")}${small(t("mid.natural"))}</h4>${midBars(nat.dist, 1)}<div class="meta" style="margin-top:6px">${t("mid.naturalCaption", { f: esc(base.f) })}${nat.ignored.length ? " " + t("mid.naturalIgnored", { els: esc(nat.ignored.join(", ")) }) : ""}</div>`;
+    props += `<div class="note">${t("met.noStruct")}${f?.metE ? t("met.noStructLabel", { x: (100 * f.metE[m]).toFixed(1) }) : ""}.</div>`;
   }
   const D = depths(), d = D.depth[m];
-  h += `<div class="meta">${index.currency[met.b] ? t("met.depthCur") : d < 0 ? t("met.depthNone") : d === 0 ? t("met.depth0") : t("met.depth", { d, p: Math.round((100 * d) / Math.max(1, D.max)) })}</div>`;
-  if (f?.metValue && f.status === "optimal") h += `<div class="meta" title="${esc(t("met.valueTitle"))}">${t("met.value", { x: `<b>${fmtFlux(f.metValue[m])}</b>` })}</div>`;
-  const ppMet = S.supplies.find((it) => S.model.mets[it.met].b === met.b && S.sim.exchanges.has(it.met))?.met; // its medium form
-  const ppCached = ppMet !== undefined && S.phasePlaneCache?.result === S.result && S.phasePlaneCache.frameIdx === S.frameIdx ? (S.phasePlaneCache.map.get(ppMet) || "") : "";
-  h += `<div class="actions"><button data-act="supply">${t("met.addSupply")}</button><button data-act="label">${t("met.label")}</button><button data-act="pathFrom" title="${esc(t("pq.btnTitle"))}">${t("pq.fromHere")}</button>${ppMet !== undefined ? `<button data-act="phase" title="${esc(t("pp.title"))}">${t("pp.button")}</button>` : ""}</div><div id="ppOut">${ppCached}</div>`;
-  if (S.editMode) h += `<div class="actions edit"><button data-act="newRxnMet">${t("ed.act.newRxnMet")}</button><button data-act="newComp">${t("ed.act.newComp")}</button><button data-act="removeMet" class="danger">${t("ed.act.removeMet")}</button></div>`;
-  if (f?.ref?.scen) h += `<div id="detCmp"></div>`;
-  // Known regulators of the enzymes that make or use this metabolite: curated network, nothing uploaded.
+  props += `<div class="meta">${index.currency[met.b] ? t("met.depthCur") : d < 0 ? t("met.depthNone") : d === 0 ? t("met.depth0") : t("met.depth", { d, p: Math.round((100 * d) / Math.max(1, D.max)) })}</div>`;
+  // Known regulators of enzymes touching this metabolite (curated network, inherent to the model)
   if (!(REG.result && f?.v) && REG.index) {
     const byTf = new Map();
     for (let p = index.rxnStart[m]; p < index.rxnStart[m + 1]; p++) {
@@ -5575,17 +5852,43 @@ function metHtml(m) {
     }
     const items = [...byTf.values()].sort((a, b) => b.n - a.n).slice(0, 8);
     if (items.length) {
-      h += `<h4>${t("reg.metKnownTitle")}</h4><div class="rna-chips">`
+      props += `<h4>${t("reg.metKnownTitle")}</h4><div class="rna-chips">`
         + items.map((x) => `<span class="rna-chip known" data-marktf="${esc(x.tf)}" title="${esc(t("reg.metKnownTip", { n: x.n }) + " — " + t("reg.clickMarkTf"))}">${esc(x.tf)} ${x.sign > 0 ? "+" : x.sign < 0 ? "&minus;" : "&plusmn;"}</span>`).join("")
         + `</div>` + unlockHint("rna");
     }
   }
+  // Natural-abundance isotopologues (when no tracer is active: an inherent property of the chemical formula)
+  if (!f?.e) {
+    const nat = naturalMid(base.f);
+    if (nat) props += `<h4>${t("mid.title")}${small(t("mid.natural"))}</h4>${midBars(nat.dist, 1)}<div class="meta" style="margin-top:6px">${t("mid.naturalCaption", { f: esc(base.f) })}${nat.ignored.length ? " " + t("mid.naturalIgnored", { els: esc(nat.ignored.join(", ")) }) : ""}</div>`;
+  }
+
+  // ---- 2. Actions ----
+  const ppMet = S.supplies.find((it) => S.model.mets[it.met].b === met.b && S.sim.exchanges.has(it.met))?.met; // its medium form
+  const ppCached = ppMet !== undefined && S.phasePlaneCache?.result === S.result && S.phasePlaneCache.frameIdx === S.frameIdx ? (S.phasePlaneCache.map.get(ppMet) || "") : "";
+  let acts = `<div class="actions"><button data-act="supply">${t("met.addSupply")}</button><button data-act="label">${t("met.label")}</button><button data-act="pathFrom" title="${esc(t("pq.btnTitle"))}">${t("pq.fromHere")}</button>${ppMet !== undefined ? `<button data-act="phase" title="${esc(t("pp.title"))}">${t("pp.button")}</button>` : ""}</div><div id="ppOut">${ppCached}</div>`;
+  if (S.editMode) acts += `<div class="actions edit"><button data-act="newRxnMet">${t("ed.act.newRxnMet")}</button><button data-act="newComp">${t("ed.act.newComp")}</button><button data-act="removeMet" class="danger">${t("ed.act.removeMet")}</button></div>`;
+
+  // ---- 3. Results (simulation & loaded omics) ----
+  let res = "";
+  if (f?.e) {
+    if (st && f.metE) res += `<div class="meta">${t("met.meanEnrich", { x: `<b style="color:var(--hot)">${(100 * f.metE[m]).toFixed(1)} %</b>` })}</div>`;
+    res += `<h4>${t("mid.title")}${small(t("mid.unit"))}</h4><div id="detMid"></div>`;
+  }
+  if (MTB.result?.fcByBase.has(met.b)) {
+    const fc = MTB.result.fcByBase.get(met.b), q = MTB.result.qByBase.get(met.b) ?? 1;
+    const qs = q < 1e-4 ? q.toExponential(0) : q.toFixed(3);
+    res += `<div class="note">${t("mtb.metLine", { fc: `${fc > 0 ? "+" : ""}${fc.toFixed(2)}`, fold: `×${Math.pow(2, fc).toFixed(2)}`, q: qs })} <button type="button" class="link" data-act="mtbTraceMet">${esc(t("mtb.designTracerMet"))}</button></div>`;
+  }
+  res += poolMetHtml(m);
+  if (f?.ref?.scen) res += `<div id="detCmp"></div>`;
+  if (f?.metValue && f.status === "optimal") res += `<div class="meta" style="margin-top:6px" title="${esc(t("met.valueTitle"))}">${t("met.value", { x: `<b>${fmtFlux(f.metValue[m])}</b>` })}</div>`;
   if (REG.result && f?.v) {
     const mr = metaboliteRegulators(model, REG.result, REG.rnaSummary, f.v, m, regProcessOpts());
     if (mr.items.length) {
       const scopeTag = mr.scope === "base" ? t("reg.metAllComp") : compName(met.c);
       const spec = mr.scope === "base" ? { kind: "met", base: met.b } : { kind: "met", met: m };
-      h += `<h4>${t("reg.metTitle")}${small(esc(scopeTag))}</h4><div class="reg-list">`
+      res += `<h4>${t("reg.metTitle")}${small(esc(scopeTag))}</h4><div class="reg-list">`
         + mr.items.map((it) => {
           const dirCls = it.netPush > 0.01 ? "reg-up" : it.netPush < -0.01 ? "reg-down" : "reg-mixed";
           const arrow = it.netPush > 0.01 ? "&uarr;" : it.netPush < -0.01 ? "&darr;" : "&middot;";
@@ -5613,13 +5916,17 @@ function metHtml(m) {
   }
   const top = (arr, color) => { arr.sort((a, b) => b[1] - a[1]); const mx = arr.length ? arr[0][1] : 1; return bars(arr.slice(0, 10).map(([n, v, k]) => [n, fmtFlux(v), k, v / mx]), color); };
   if (prod.length || cons.length) {
-    h += `<h4>${t("met.producedBy")}</h4>${top(prod, "#5fd38d") || '<p class="meta">—</p>'}<h4>${t("met.consumedBy")}</h4>${top(cons, "#4cc9f0") || '<p class="meta">—</p>'}`;
+    res += `<h4>${t("met.producedBy")}</h4>${top(prod, "#5fd38d") || '<p class="meta">—</p>'}<h4>${t("met.consumedBy")}</h4>${top(cons, "#4cc9f0") || '<p class="meta">—</p>'}`;
   } else {
     const n = index.rxnStart[m + 1] - index.rxnStart[m];
-    h += `<h4>${t("met.rxns", { n })}${small(t("met.noFlux"))}</h4>` +
+    res += `<h4>${t("met.rxns", { n })}${small(t("met.noFlux"))}</h4>` +
       Array.from(index.rxnList.subarray(index.rxnStart[m], index.rxnStart[m + 1])).filter((j) => !model.rxns[j].removed).slice(0, 12).map((j) => `<div class="bar-row" data-go="rxn:${j}"><span class="nm">${esc(model.rxns[j].n)}</span><span class="val">${model.rxns[j].id}</span></div>`).join("");
   }
-  return h;
+
+  return h
+    + detSec("met.props", "det.properties", props)
+    + detSec("met.actions", "det.actions", acts)
+    + detSec("met.results", "det.results", res);
 }
 
 const sampler = (f) => f.sampler || (f.sampler = new IsotopologueSampler(S.sim.tracer, S.index, f.v, f.inputs, f.e, f.elements));
@@ -5732,26 +6039,36 @@ function fillMid(box, f, m) {
   if (S.result.midCache?.has(Math.min(S.frameIdx, S.result.frames.length - 1) + ":" + m)) paint(); else setTimeout(paint, 30);
 }
 
-/** dG'm line of the reaction card: value, uncertainty and, when it runs, the direction it runs in. */
-function dgHtml(j, v) {
+/** Inherent standard dG'm line of the reaction card (Properties). */
+function dgPropHtml(j) {
   const D = S.flowData, r = S.model.rxns[j];
   if (!D.hasDG || r.m.length < 2) return "";
   const g = D.dG[j];
   if (!Number.isFinite(g)) return `<dt>ΔG′<sub>m</sub></dt><dd>${t(r.user ? "dg.noneUser" : "dg.none")}</dd>`;
-  const sd = D.dGsd[j], run = v ? Math.sign(v) * g : null;
+  const sd = D.dGsd[j];
   let h = `${g > 0 ? "+" : ""}${g.toFixed(1)} ± ${sd.toFixed(1)} kJ/mol${small(t("dg.forward"))}`;
-  if (run !== null) h += `<br>${t(run > 5 ? "dg.runUp" : run < -5 ? "dg.runDown" : "dg.runEq", { x: (run > 0 ? "+" : "") + run.toFixed(1), w: fmtFlux(-v * g) })}`;
   if (sd > 20) h += `<br><span style="color:var(--muted)">${t("dg.uncertain")}</span>`;
-  // impossible directions: more than +100 kJ/mol even at the low end of the estimate, which no concentrations
-  // can overcome. Either the only direction the model allows (written backwards or with a wrong stoichiometry in the source
-  // model, or written with free FAD as the acceptor), or the direction the flux takes.
   const only = r.lb >= 0 && r.ub > 0 ? 1 : r.ub <= 0 && r.lb < 0 ? -1 : 0, bad = (s) => s * g - 2 * sd > IMPOSSIBLE_DG;
-  const warn = (k, s) => `<br><span class="err">⚠ ${t(k, { x: "+" + (s * g).toFixed(0) })}</span>`;
   if (only && bad(only)) {
     const names = new Set(r.m.map((m) => S.model.bases[S.model.mets[m].b].n));
-    h += warn(names.has("FAD") && names.has("FADH2") ? "dg.impossibleFad" : "dg.impossible", only);
-  } else if (run !== null && bad(Math.sign(v))) h += warn("dg.runImpossible", Math.sign(v));
+    h += `<br><span class="err">⚠ ${t(names.has("FAD") && names.has("FADH2") ? "dg.impossibleFad" : "dg.impossible", { x: "+" + (only * g).toFixed(0) })}</span>`;
+  }
   return `<dt>ΔG′<sub>m</sub></dt><dd>${h}</dd>`;
+}
+
+/** Simulation-dependent thermodynamic driving force along the active flux v (Results). */
+function dgRunHtml(j, v) {
+  const D = S.flowData, r = S.model.rxns[j];
+  if (!D.hasDG || r.m.length < 2 || !v) return "";
+  const g = D.dG[j];
+  if (!Number.isFinite(g)) return "";
+  const sd = D.dGsd[j], run = Math.sign(v) * g;
+  let h = t(run > 5 ? "dg.runUp" : run < -5 ? "dg.runDown" : "dg.runEq", { x: (run > 0 ? "+" : "") + run.toFixed(1), w: fmtFlux(-v * g) });
+  const only = r.lb >= 0 && r.ub > 0 ? 1 : r.ub <= 0 && r.lb < 0 ? -1 : 0;
+  if (!only && Math.sign(v) * g - 2 * sd > IMPOSSIBLE_DG) {
+    h += `<br><span class="err">⚠ ${t("dg.runImpossible", { x: "+" + (Math.sign(v) * g).toFixed(0) })}</span>`;
+  }
+  return `<dt>${t("dg.activeLabel")}</dt><dd>${h}</dd>`;
 }
 
 function rxnHtml(j) {
@@ -5759,7 +6076,8 @@ function rxnHtml(j) {
   const am = S.atommaps[r.id];
   const side = (sign) => r.m.map((m, q) => (r.c[q] * sign > 0 ? `${Math.abs(r.c[q]) !== 1 ? +Math.abs(r.c[q]).toPrecision(3) + " " : ""}<span class="linkish" data-go="met:${m}">${esc(index.metName(m))}</span>` : null)).filter(Boolean).join(" + ");
   const rev = r.lb < 0 && r.ub > 0;
-  const eq = v < 0 ? `${side(1)} → ${side(-1)}` : `${side(-1)} ${rev && !v ? "⇌" : "→"} ${side(1)}`;
+  const eqModel = `${side(-1)} ${rev ? "⇌" : "→"} ${side(1)}`;
+  const eqRev = `${side(1)} → ${side(-1)}`;
   let mapTxt = t("rxn.mapNone");
   if (r.m.length < 2) mapTxt = t("rxn.mapExchange");
   else if (am) {
@@ -5776,7 +6094,6 @@ function rxnHtml(j) {
     const ctx = currentContext(), genes = offGenesOf(r.g, offGenes(ctx, S.base.model.genes));
     note += `<div class="note ctxnote">${t(S.context.mode === "penalty" ? "ctx.rxnPenal" : "ctx.rxnBlocked", { ctx: esc(ctx.name), genes: esc(genes.join(", ")) })}</div>`;
   } else if (S.ctxBlock && S.context.mode === "complex" && r.g) {
-    // kept by the majority rule although some subunits (or mitochondrially encoded genes) are not detected
     const ctx = currentContext(), genes = offGenesOf(r.g, offGenes(ctx, S.base.model.genes));
     if (genes.length) note += `<div class="note ctxnote">${t("ctx.rxnKept", { ctx: esc(ctx.name), genes: esc(genes.join(", ")) })}</div>`;
   }
@@ -5792,10 +6109,6 @@ function rxnHtml(j) {
   }
   let rnaKv = "";
   const rnaInfo = REG.rnaSummary?.rxnInfo?.get(j);
-  // Who is known to regulate this reaction, from the regulon file alone. RNA-seq is not required for this:
-  // it is what the curated network says, and it is available as soon as the model is. When RNA-seq IS
-  // loaded, the factors it found active are shown first and with their measured direction; the rest stay,
-  // marked only with the sign of the edge, because an edge sign is not a direction of change.
   const active = REG.result ? activeTfsForReaction(REG.result, j) : [];
   const activeByTf = new Map(active.map((x) => [x.tf, x]));
   const known = regulatorsOfReaction(REG.index, S.model, j);
@@ -5803,9 +6116,6 @@ function rxnHtml(j) {
     .sort((a, b) => (b.live ? Math.abs(b.live.zRna) + 1e6 : 0) - (a.live ? Math.abs(a.live.zRna) + 1e6 : 0)
       || b.genes.length - a.genes.length)
     .slice(0, 8);
-  // Two lines rather than one chip per row: which factors push this step up, and which hold it down. The
-  // +/- on each chip is redundant with the line it sits on, and that redundancy is deliberate -- the chips
-  // are also read one at a time, from their tooltips.
   const chipOf = (x) => {
     const d = x.live ? x.live.dir : 0;
     const c = x.live ? (d > 0 ? " up" : d < 0 ? " down" : "") : " known";
@@ -5837,9 +6147,6 @@ function rxnHtml(j) {
   }
   const tfKv = tfChipsHtml ? `<dt>${t("rna.rxnTfs")}</dt><dd>${tfChipsHtml}</dd>` : "";
   const tag = r.user ? t("ed.tagNewRxn") : r.edited ? t("ed.tagEditedRxn") : "";
-  // When clicking a borrowed bridging transporter on a membrane map that represents multiple equivalent
-  // transport reactions (e.g. antiporters/symporters moving the same metabolite across that membrane),
-  // list all of them ordered by active flux so the user can inspect or knock out any variant in one click.
   const altNode = (map.scene?.membrane || map.scene?.pathQuery)
     ? map.scene.nodes.find((n) => n.type === 1 && n.altTrans?.length > 1 && n.altTrans.includes(j))
     : null;
@@ -5865,26 +6172,49 @@ function rxnHtml(j) {
   const tagsHtml = rTags.length
     ? `<div class="rxn-tags">${rTags.map((id) => `<button type="button" class="rtag-chip g-${RTAG_GROUP.get(id) || "other"}" data-rxntag="${id}" title="${esc(t("rtag.findTip", { name: t("rtag." + id) }))}">${esc(t("rtag." + id))}</button>`).join("")}</div>`
     : "";
-  return `<div class="kind">${t("rxn.kind")}</div><h3>${esc(r.n)}</h3>${tag ? `<div class="note edtag">${tag}</div>` : ""}
-    <div class="meta">${r.id} · <span class="linkish" data-go="sub:${r.ss}">${esc(model.subsystems[r.ss])}</span></div>
-    ${tagsHtml}
-    <div class="cards"><div class="card"><div class="lbl">${t("rxn.flux")}</div><div class="big">${fmtFlux(v)}<small>mmol/gDW/h</small></div>${f?.ref ? `<div class="delta">${f.ref.scen ? esc(f.ref.scen.name) : t("rxn.ref")}: ${fmtFlux(f.ref.v[j])}</div>` : ""}</div>
-    <div class="card"><div class="lbl">${t("rxn.bounds")}</div><div style="margin-top:6px">${fmtFlux(r.lb)} … ${fmtFlux(r.ub)}<br><span style="color:var(--muted);font-size:12px">${t(rev ? "rxn.reversible" : "rxn.irreversible")}</span></div></div></div>
-    ${note}<div class="eq">${eq}</div>
+
+  // ---- Header (always visible) ----
+  const head = `<div class="kind">${t("rxn.kind")}</div><h3>${esc(r.n)}</h3>${tag ? `<div class="note edtag">${tag}</div>` : ""}
+    <div class="meta">${r.id} · <span class="linkish" data-go="sub:${r.ss}">${esc(model.subsystems[r.ss])}</span></div>${tagsHtml}`;
+
+  // ---- 1. Properties (inherent to the model) ----
+  const props = `<div class="eq">${eqModel}</div>
     <dl class="kv">
-      ${r.g ? `<dt>${t("rxn.genes")}</dt><dd>${esc(r.g)}</dd>` : ""}
+      <dt>${t("rxn.bounds")}</dt><dd>${fmtFlux(r.lb)} … ${fmtFlux(r.ub)} <span style="color:var(--muted)">(${t(rev ? "rxn.reversible" : "rxn.irreversible")})</span></dd>
+      ${r.g ? `<dt>${t("rxn.genes")}</dt><dd>${formatGprHtml(r.g, esc)}</dd>` : ""}
       ${r.ec ? `<dt>EC</dt><dd>${esc(r.ec.join(", "))}</dd>` : ""}
       ${r.kegg ? `<dt>KEGG</dt><dd><a href="https://www.kegg.jp/entry/${encodeURIComponent(r.kegg)}" target="_blank" rel="noopener">${esc(r.kegg)}</a></dd>` : ""}
       ${r.rhea ? `<dt>Rhea</dt><dd>${esc(r.rhea)}</dd>` : ""}
       <dt>${t("rxn.atommap")}</dt><dd>${mapTxt}</dd>
-      ${dgHtml(j, v)}
-      ${mtbKv}
-      ${rnaKv}
-      ${tfKv}
-    </dl>
-    <div class="actions"><button data-act="perturb">${t("pert.button")}</button><button data-act="objective">${t("rxn.useObjective")}</button><button data-act="fva" title="${t("rxn.fvaTitle")}">${t("rxn.fva")}</button></div><div id="fvaOut">${renderRxnFvaHtml(rxnFvaFor(j))}</div>
-    ${altHtml}
-    ${S.editMode ? `<div class="actions edit"><button data-act="editRxn">${t(r.user ? "ed.act.editAdded" : "ed.act.editRxn")}</button><button data-act="copyRxn">${t("ed.act.copyRxn")}</button><button data-act="removeRxn" class="danger">${t(r.user ? "ed.act.dropRxn" : "ed.act.removeRxn")}</button></div>` : ""}`;
+      ${dgPropHtml(j)}
+      ${!REG.result ? tfKv : ""}
+    </dl>`;
+
+  // ---- 2. Actions ----
+  const acts = `<div class="actions"><button data-act="perturb">${t("pert.button")}</button><button data-act="objective">${t("rxn.useObjective")}</button><button data-act="fva" title="${t("rxn.fvaTitle")}">${t("rxn.fva")}</button></div><div id="fvaOut">${renderRxnFvaHtml(rxnFvaFor(j))}</div>`
+    + (S.editMode ? `<div class="actions edit"><button data-act="editRxn">${t(r.user ? "ed.act.editAdded" : "ed.act.editRxn")}</button><button data-act="copyRxn">${t("ed.act.copyRxn")}</button><button data-act="removeRxn" class="danger">${t(r.user ? "ed.act.dropRxn" : "ed.act.removeRxn")}</button></div>` : "");
+
+  // ---- 3. Results (simulation & loaded omics) ----
+  const dirTag = v > 1e-9
+    ? `<span class="mo-tag ok" style="margin-left:6px">&rarr; ${esc(t("rxn.dirFwd"))}</span>`
+    : v < -1e-9
+      ? `<span class="mo-tag warn" style="margin-left:6px">&larr; ${esc(t("rxn.dirRev"))}</span>`
+      : `<span class="mo-tag flat" style="margin-left:6px">&middot; ${esc(t("rxn.dirZero"))}</span>`;
+  const revBox = v < -1e-9
+    ? `<div class="rxn-dir-box">${t("rxn.dirRevExplain", { v: fmtFlux(v), mag: fmtFlux(Math.abs(v)) })}<div class="eq">${eqRev}</div></div>`
+    : "";
+  const dgRun = dgRunHtml(j, v);
+  const resKv = `${dgRun}${mtbKv}${rnaKv}${REG.result ? tfKv : ""}`;
+  const results = `<div class="cards"><div class="card"><div class="lbl">${t("rxn.flux")}${dirTag}</div><div class="big">${fmtFlux(v)}<small>mmol/gDW/h</small></div>${f?.ref ? `<div class="delta">${f.ref.scen ? esc(f.ref.scen.name) : t("rxn.ref")}: ${fmtFlux(f.ref.v[j])}</div>` : ""}</div></div>`
+    + revBox
+    + note
+    + (resKv ? `<dl class="kv">${resKv}</dl>` : "")
+    + altHtml;
+
+  return head
+    + detSec("rxn.props", "det.properties", props)
+    + detSec("rxn.actions", "det.actions", acts)
+    + detSec("rxn.results", "det.results", results);
 }
 
 /** Neighbouring pathways (or cell-view groups) exchanging the most flux with `targets` under the active quantity. */
@@ -5941,8 +6271,35 @@ function neighborsHtml(targets, useCell) {
   return renderList(found[0][0], found[0][1]);
 }
 
-/** Shared analytical sections for pathway, cell-group, and membrane-family cards: TFs, RNA-seq, and top-flux reactions. */
-function pathwayInsightsHtml(rxns, ss = -1) {
+/** External pathway database links (KEGG, Metabolic Atlas, Reactome / EcoCyc). */
+function pathwayLinksHtml(name) {
+  const links = pathwayExternalLinks(name, S.slug);
+  if (!links.length) return "";
+  return `<div class="meta">${t("sub.extLinks")}: `
+    + links.map((l) => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)}${l.exact ? "" : " ↗"}</a>`).join(" · ")
+    + `</div>`;
+}
+
+/** Curated TF regulators of a pathway (inherent network property, shown in Properties when no RNA-seq overrides it). */
+function pathwayKnownTfsHtml(rxns) {
+  const { model } = S, f = frame();
+  if ((REG.result && f?.v) || !REG.index) return "";
+  const byTf = new Map();
+  for (const j of rxns) for (const x of regulatorsOfReaction(REG.index, model, j)) {
+    if (!byTf.has(x.tf)) byTf.set(x.tf, { tf: x.tf, sign: x.sign, n: 0 });
+    const e = byTf.get(x.tf);
+    if (e.sign !== x.sign) e.sign = 0;
+    e.n++;
+  }
+  const items = [...byTf.values()].sort((a, b) => b.n - a.n).slice(0, 8);
+  if (!items.length) return "";
+  return `<h4>${t("reg.subKnownTfs")}</h4><div class="rna-chips">`
+    + items.map((x) => `<span class="rna-chip known" data-marktf="${esc(x.tf)}" title="${esc(t("reg.subKnownTip", { n: x.n, total: rxns.length }) + " — " + t("reg.clickMarkTf"))}">${esc(x.tf)} ${x.sign > 0 ? "+" : x.sign < 0 ? "&minus;" : "&plusmn;"}</span>`).join("")
+    + `</div>` + unlockHint("rna");
+}
+
+/** Simulation & omics results for pathway, cell-group, and membrane-family cards: active TFs, RNA-seq, and top-flux reactions. */
+function pathwayResultsHtml(rxns, ss = -1) {
   const { model } = S, f = frame();
   const rows = rxns.map((j) => [model.rxns[j].n, f ? Math.abs(f.v[j]) : 0, `rxn:${j}`]).sort((a, b) => b[1] - a[1]);
   const act = rows.filter((r) => r[1] > 0);
@@ -5968,21 +6325,6 @@ function pathwayInsightsHtml(rxns, ss = -1) {
     }
   }
   let tfSub = "";
-  if (!(REG.result && f?.v) && REG.index) {
-    const byTf = new Map();
-    for (const j of rxns) for (const x of regulatorsOfReaction(REG.index, model, j)) {
-      if (!byTf.has(x.tf)) byTf.set(x.tf, { tf: x.tf, sign: x.sign, n: 0 });
-      const e = byTf.get(x.tf);
-      if (e.sign !== x.sign) e.sign = 0;
-      e.n++;
-    }
-    const items = [...byTf.values()].sort((a, b) => b.n - a.n).slice(0, 8);
-    if (items.length) {
-      tfSub = `<h4>${t("reg.subKnownTfs")}</h4><div class="rna-chips">`
-        + items.map((x) => `<span class="rna-chip known" data-marktf="${esc(x.tf)}" title="${esc(t("reg.subKnownTip", { n: x.n, total: rxns.length }) + " — " + t("reg.clickMarkTf"))}">${esc(x.tf)} ${x.sign > 0 ? "+" : x.sign < 0 ? "&minus;" : "&plusmn;"}</span>`).join("")
-        + `</div>` + unlockHint("rna");
-    }
-  }
   if (REG.result && f?.v) {
     const pTfs = pathwayRegulators(model, REG.result, REG.rnaSummary, f.v, rxns);
     if (pTfs.length) {
@@ -6011,7 +6353,7 @@ function pathwayInsightsHtml(rxns, ss = -1) {
   return `${regBanner}${tfSub}${rnaSub}<h4>${t("sub.top")}</h4>${bars(act.slice(0, 14).map(([n, v, k]) => [n, fmtFlux(v), k, v / mx]), "#4cc9f0") || `<p class="meta">${t("sub.none")}</p>`}`;
 }
 
-/** Shared body of the pathway and cell-group panels. */
+/** Shared body of the pathway and cell-group panels: Properties · Actions · Results. */
 function rxnListHtml(kind, title, rxns, ss, canOpen, grpIdx = null) {
   const f = frame();
   const actCount = f ? rxns.filter((j) => Math.abs(f.v[j]) > 0).length : 0;
@@ -6020,13 +6362,22 @@ function rxnListHtml(kind, title, rxns, ss, canOpen, grpIdx = null) {
     ? `<div class="actions"><button data-act="open">${t("sub.open")}</button>${fam ? `<button data-act="openPlain">${t("memb.toPlainShort")}</button>` : ""}</div>`
     : (fam ? `<div class="actions"><button data-act="membrane">${fam.solo ? t("memb.openSolo") : t("memb.open", { n: fam.parts.length })}</button></div>` : "");
   const nbTarget = grpIdx !== null ? grpIdx : ss;
-  return `<div class="kind">${esc(kind)}</div><h3>${esc(title)}</h3>
-    ${scopeCards(rxns, f)}
-    <div class="meta">${t("sub.meta", { n: rxns.length, a: actCount })}${drawable(ss) ? "" : t("sub.listOnly")}</div>
-    ${openBtns}
-    ${pathwayInsightsHtml(rxns, ss)}
-    ${ss >= 0 ? flexHtml(ss, rxns) : ""}
-    ${nbTarget >= 0 ? neighborsHtml(nbTarget, grpIdx !== null) : ""}`;
+
+  const comps = ss >= 0 ? compsUsedBy(ss).all.map(compName).join(", ") : "";
+  const props = `<div class="meta">${t("sub.meta", { n: rxns.length, a: actCount })}${drawable(ss) ? "" : t("sub.listOnly")}${comps ? `<br>${t("sub.comps")}: ${esc(comps)}` : ""}</div>`
+    + pathwayLinksHtml(title)
+    + pathwayKnownTfsHtml(rxns);
+
+  const acts = `${openBtns}${ss >= 0 ? flexHtml(ss, rxns) : ""}`;
+
+  const res = scopeCards(rxns, f)
+    + pathwayResultsHtml(rxns, ss)
+    + (nbTarget >= 0 ? neighborsHtml(nbTarget, grpIdx !== null) : "");
+
+  return `<div class="kind">${esc(kind)}</div><h3>${esc(title)}</h3>`
+    + detSec("sub.props", "det.properties", props)
+    + detSec("sub.actions", "det.actions", acts)
+    + detSec("sub.results", "det.results", res);
 }
 
 // ------------------------------------------------------ flux flexibility (FVA per pathway) ----
@@ -6163,12 +6514,42 @@ function geneHtml(ref) {
   const breadth = oc && gi >= 0
     ? `<div class="meta">${t("gene.offIn", { n: oc.counts[gi], total: oc.total, pct: Math.round((100 * oc.counts[gi]) / oc.total) })}</div>`
     : "";
-  return `<div class="kind">${t("gene.kind")}</div><h3>${esc(geneSymbol(ref))}</h3><div class="meta">${g ? esc(g[2] || "") + "<br>" + esc(g[0]) : ""}</div>${ctxNote}${rnaNote}
-    <div class="actions"><button data-act="perturb">${t("pert.button")}</button></div>
-    <p class="meta">${t("gene.mapHint")}</p>
-    ${breadth}
-    <h4>${t("gene.rxns", { n: rows.length })}</h4>${bars(rows.slice(0, 40).map(([n, v, k]) => [n, fmtFlux(v), k, v / mx]), "#b48cff")}
-    ${tfBlock}`;
+
+  // Offline bundled gene metadata (chromosomal locus, aliases, subcellular location, curated diseases)
+  const gid = g ? g[0] : ref;
+  const info = S.base?.geneInfo?.[gid] || null;
+  const fullName = (g && g[2]) || info?.name || "";
+  const extLinks = geneExternalLinks(gid, sym, S.slug, info);
+  const locTxt = info?.loc ? (info.chr && !String(info.loc).toLowerCase().includes("chr") ? `${info.loc} (chr ${info.chr})` : info.loc) : (info?.chr ? `chr ${info.chr}` : "");
+  const disHtml = info?.dis?.length
+    ? `<ul class="gene-dis">${info.dis.map(([dn, mim]) => `<li>${esc(dn)}${mim ? ` <a href="https://www.omim.org/entry/${encodeURIComponent(mim)}" target="_blank" rel="noopener">OMIM:${esc(mim)}</a>` : ""}</li>`).join("")}</ul>`
+    : "";
+  const linksHtml = extLinks.length
+    ? extLinks.map((l) => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)}</a>`).join(" · ")
+    : "";
+
+  // ---- 1. Properties (inherent / biological metadata) ----
+  let props = `<div class="meta">${fullName ? `${esc(fullName)}<br>` : ""}${esc(gid)}${info?.al?.length ? ` · ${t("gene.aliases")}: ${esc(info.al.join(", "))}` : ""}</div>`;
+  const kv = [
+    locTxt ? `<dt>${t("gene.locus")}</dt><dd>${esc(locTxt)}</dd>` : "",
+    info?.sub?.length ? `<dt>${t("gene.subcell")}</dt><dd>${esc(info.sub.join("; "))}</dd>` : "",
+    disHtml ? `<dt>${t("gene.diseases")}</dt><dd>${disHtml}</dd>` : "",
+    linksHtml ? `<dt>${t("sub.extLinks")}</dt><dd>${linksHtml}</dd>` : "",
+  ].filter(Boolean).join("");
+  if (kv) props += `<dl class="kv">${kv}</dl>`;
+  props += breadth + tfBlock;
+
+  // ---- 2. Actions ----
+  const acts = `<div class="actions"><button data-act="perturb">${t("pert.button")}</button></div>`;
+
+  // ---- 3. Results (simulation & loaded omics) ----
+  const res = `${ctxNote}${rnaNote}<p class="meta" style="margin-top:0">${t("gene.mapHint")}</p>`
+    + `<h4>${t("gene.rxns", { n: rows.length })}</h4>${bars(rows.slice(0, 40).map(([n, v, k]) => [n, fmtFlux(v), k, v / mx]), "#b48cff")}`;
+
+  return `<div class="kind">${t("gene.kind")}</div><h3>${esc(geneSymbol(ref))}</h3>`
+    + detSec("gene.props", "det.properties", props)
+    + detSec("gene.actions", "det.actions", acts)
+    + detSec("gene.results", "det.results", res);
 }
 
 function renderDetails() {
@@ -6273,6 +6654,14 @@ function renderDetails() {
   });
   const expTargets = box.querySelector("#rnaExportTargets");
   if (expTargets) expTargets.onclick = downloadTestableMetabolitesCsv;
+  const poolExp = box.querySelector("#poolExportCsv");
+  if (poolExp) poolExp.onclick = downloadPoolPredCsv;
+  box.querySelectorAll("details.det-sec[data-detsec]").forEach((el) => {
+    el.addEventListener("toggle", () => {
+      const id = el.dataset.detsec;
+      if (el.open) S.detFold.delete(id); else S.detFold.add(id);
+    });
+  });
   box.querySelectorAll("[data-rxntag]").forEach((el) => {
     el.onclick = () => {
       const tag = el.dataset.rxntag;
@@ -6469,6 +6858,7 @@ function exportContext() {
       gdwPerCell: +$("exoGdw")?.value || null, unmapped: EXO.rates.filter((r) => r.met === undefined).map((r) => r.name) } : null,
     mtb: MTB.result ? { ...MTB.result, unmapped: MTB.result.unresolved || [], manual: MTB.manual || null } : null,
     reg: REG.result ? { ...REG.result, markedTf: REG.markedTf, joint: REG.joint || null, regulons: REG.data?.meta || null, scorecard: REG.scorecard || null } : null,
+    pools: S.poolPred?.res || null,
     metMap: { exo: EXO.manual ? [...EXO.manual] : [], mtb: MTB.manual ? [...MTB.manual] : [] },
     ...session, compare: compare.exportData(),
     caption: `${modelLabel} · ${mediumName(S.mediumId)} · ${S.result.frames.length > 1 ? "dynamic, t = " + fmtTime(f.t) : "steady state"}`,
@@ -6477,7 +6867,7 @@ function exportContext() {
 
 const EXP_NEEDS = { modelEdits: "edits", editLog: "edits", cmpExchanges: "compare", cmpPathways: "compare", cmpLabel: "compare", cmpMids: "compareLabel", changes: "ref", chartChanges: "ref", enrichment: "tracer", chartFate: "tracer", isotopologues: "tracer", chartMid: "tracer", midTimecourse: "metdyn", timecourse: "dynamic", timecourseLabel: "dynamic", chartTime: "dynamic",
   exoRates: "exo", exoFit: "exoFit", mtbContrast: "mtb", mtbSteps: "mtb", mtbRatios: "mtb", mtbSensors: "mtb", mtbThermo: "mtb",
-  tfTable: "reg", tfTargets: "reg", tfRegulon: "regMark", rnaScorecard: "reg", metMap: "metMap" };
+  tfTable: "reg", tfTargets: "reg", tfRegulon: "regMark", rnaScorecard: "reg", poolPredictions: "pools", metMap: "metMap" };
 
 function openExport() {
   const list = $("expList"), go = $("expGo"), f = frame();
@@ -6778,6 +7168,8 @@ function bindUi() {
   $("exoCheck").onclick = exoCheck;
   $("rnaOpen").onclick = openRnaDialog;
   $("rnaFile").onchange = (ev) => readRnaFile(ev.target.files[0]);
+  if ($("poolMode")) $("poolMode").onchange = (ev) => { S.poolMode = ev.target.value; runPoolPred(); };
+  document.querySelectorAll("[data-switchmode]").forEach((b) => { b.onclick = () => setMode(b.dataset.switchmode, true); });
   ["rnaIdCol", "rnaValCol", "rnaLog", "rnaThr"].forEach((id) => { $(id).onchange = rnaPreview; });
   $("rnaBuild").onclick = buildRnaContext;
   $("ctxMode").onchange = (ev) => setContext(S.context.id, ev.target.value);
@@ -6898,7 +7290,7 @@ function bindUi() {
   $("optAdaptive").checked = !!S.adaptive;
   $("optAdaptive").onchange = (ev) => { S.adaptive = ev.target.checked; try { localStorage.setItem("metflux.adaptive", S.adaptive ? "1" : "0"); } catch { /* ignore */ } };
   $("fitBtn").onclick = () => map.fit(true, false);
-  $("timeSlider").oninput = (ev) => { stopPlay(); S.frameIdx = +ev.target.value; applyFrame(); renderDetails(); };
+  $("timeSlider").oninput = (ev) => { stopPlay(); S.frameIdx = +ev.target.value; applyFrame(); renderDetails(); schedulePoolPred(); };
   $("playBtn").onclick = () => { if (S.playing) stopPlay(); else { if (S.frameIdx >= S.result.frames.length - 1) S.frameIdx = 0; startPlay(); } };
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { map.options.particles = false; $("optParticles").checked = false; }
 }

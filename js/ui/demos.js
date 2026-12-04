@@ -4,18 +4,20 @@
 //   2. What input format is expected (expanding the built-in format guide where applicable), and
 //   3. How to inspect the resulting outputs both inside the analysis dialog and on the map / results panel.
 //
-// The 6 examples mirror the core analysis types documented in docs.html:
-//   ko    — Knockout, scenario comparison & conditional auxotrophy/SL screens (Cardaci et al. 2015; Docs §11–12, §15.O)
+// The 8 examples mirror the core analysis types documented in docs.html:
+//   ko    — Knockout, scenario comparison, MOMA-slack + ΔMDF pools & conditional screens (Cardaci et al. 2015; Docs §8, §11–12, §15.O)
+//   pools — Single-condition thermodynamic MDF pool pressures in E. coli M9 glucose (Noor et al. 2014; Bennett et al. 2009; Docs §8)
 //   trace — 13C isotope tracing & Normoxia vs. Hypoxia MID comparison (Docs §10, §15.L)
 //   exo   — Spent-medium exometabolomics rate estimation & LP fit (Dietmair et al. 2012, Table 2; Docs §5)
 //   mtb   — Intracellular metabolomics contrast, Δ(ΔG′) & map overlay (Dietmair et al. 2012, Table S3; Docs §5)
 //   rna   — Custom cell-type context from your own RNA-seq TPM table (DepMap 26Q3 HCT116; Docs §6)
 //   reg   — Transcription-factor inference (ULM) from differential RNA-seq (Pal et al. 2020, GSE153906; Docs §5)
+//   multi — Paired multi-omics (RNA-seq + metabolomics) in anaerobic E. coli (GSE195954 + ST002076; Docs §5)
 
 // Allowed actions. test_demos.mjs checks that every demo uses only actions listed here.
 export const ACTIONS = [
   "model", "medium", "measured", "context", "objective", "perturb", "clearPerturb",
-  "tracer", "setConc", "selectMet", "run", "saveScenario", "compare",
+  "tracer", "setConc", "selectMet", "run", "saveScenario", "compare", "poolMode",
   "task", "open", "closeDialogs", "fill", "fillFrom", "click", "loadRnaText", "setOverlay", "markTopTf",
 ];
 
@@ -118,6 +120,7 @@ export const DEMOS = [
       ["perturb", "gene", "SDHB", 0],
       ["run"],
       ["compare", "last"],
+      ["poolMode", "both"],
       ["task", "cmp"],
     ],
     steps: [
@@ -128,6 +131,8 @@ export const DEMOS = [
       { id: "demo.ko.5", sel: "#cmpViews", task: "cmp", open: "" },
       { id: "demo.ko.6", sel: "#details", task: "cmp", open: "" },
       { id: "demo.ko.7", sel: "#secDiffScreens", task: "cmp", open: "" },
+      { id: "demo.ko.8", sel: "#secPools", task: "sim", open: "" },
+      { id: "demo.ko.9", sel: "#poolSummary, #details", task: "cmp", open: "" },
     ],
   },
   {
@@ -331,6 +336,30 @@ export const DEMOS = [
       { id: "demo.multi.9", sel: "#details", task: "data", open: "" },
     ],
   },
+  {
+    id: "pools",
+    docs: "pools",
+    needs: { model: "ecoli-gem" },
+    cite: "Two-pass Max-Min Driving Force (Noor et al., PLoS Comput. Biol. 2014, doi 10.1371/journal.pcbi.1003483) on E. coli iML1515 in aerobic M9 glucose; benchmarked against absolute intracellular pools (Bennett et al., Nat. Chem. Biol. 2009; Metabolomics Workbench ST002076, Spearman ρ = 0.633).",
+    actions: [
+      ["closeDialogs"],
+      ["model", "ecoli-gem"],
+      ["task", "sim"],
+      ["context", null, "complex"],
+      ["medium", "m9glc"],
+      ["measured", "none"],
+      ["objective", "biomass"],
+      ["clearPerturb"],
+      ["run"],
+      ["poolMode", "mdf"],
+    ],
+    steps: [
+      { id: "demo.pools.1", sel: "#secMedium", task: "sim", open: "" },
+      { id: "demo.pools.2", sel: "#secPools", task: "sim", open: "" },
+      { id: "demo.pools.3", sel: "#poolSummary, #details", task: "sim", open: "" },
+      { id: "demo.pools.4", sel: "#poolSummary, #details", task: "sim", open: "" },
+    ],
+  },
 ];
 
 export const demoById = (id) => DEMOS.find((d) => d.id === id);
@@ -344,6 +373,9 @@ export async function runDemo(demo, api) {
   // would have replayed on E. coli: the picker asks whether to switch organism but cannot switch it by itself.
   // When the model is already loaded this costs nothing (the handler compares the slug first).
   if (demo.needs?.model) await api.model(demo.needs.model);
+  // Reset any lingering comparison or pool predictor from a previous demo so single-condition examples stay clean.
+  if (api.compare) await api.compare(null);
+  if (api.poolMode) await api.poolMode("none");
   for (const [what, ...args] of demo.actions) {
     const fn = api[what];
     if (!fn) { api.note?.(`demo ${demo.id}: no handler for "${what}"`); continue; }

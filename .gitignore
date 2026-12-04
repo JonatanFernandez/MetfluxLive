@@ -28,3 +28,6 @@ data/mmc*.xlsx
 
 # manuscript draft (not published with the web app)
 paper/
+
+# escenas animadas en construccion (se publicaran cuando la presentacion este terminada)
+Presentation/

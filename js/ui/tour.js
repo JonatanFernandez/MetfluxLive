@@ -22,6 +22,7 @@ export const TOUR_STEPS = [
   { id: "measured", sel: "#secMeasured", task: "sim" },
   { id: "objective", sel: "#secObjective", task: "sim" },
   { id: "perturb", sel: "#secPerturb", task: "sim" },
+  { id: "pools", sel: "#secPools", task: "sim" },
   // Results of Simulate (map, controls, right-hand results panel)
   { id: "map", sel: "#map", task: "sim" },
   { id: "nav", sel: "#navBar", task: "sim" },
@@ -61,6 +62,7 @@ export const TOUR_STEPS_MOBILE = [
   { id: "measured", sel: "#secMeasured", sheet: "left", task: "sim" },
   { id: "objective", sel: "#secObjective", sheet: "left", task: "sim" },
   { id: "perturb", sel: "#secPerturb", sheet: "left", task: "sim" },
+  { id: "pools", sel: "#secPools", sheet: "left", task: "sim" },
   { id: "gestures", sel: "#map", sheet: "" },
   { id: "nav", sel: "#navBar", sheet: "" },
   { id: "view", sel: "#viewOpts", sheet: "" },

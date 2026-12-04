@@ -2,6 +2,7 @@
 import loadHighs from "../../vendor/highs/highs.mjs";
 import { FbaProblem } from "./fba.js";
 import { ExchangeFit } from "./fitexchange.js";
+import { runPoolPrediction } from "./poolpredict.js";
 
 let highsPromise = null;
 let problem = null;
@@ -38,6 +39,10 @@ self.onmessage = async (ev) => {
       // so the FBA problem is left untouched
       const res = fitter.fit(msg.params);
       self.postMessage({ id: msg.id, ok: true, result: res }, [res.v.buffer]);
+    } else if (msg.type === "pools") {
+      const highs = await runtime();
+      const res = runPoolPrediction(highs, net, msg.params);
+      self.postMessage({ id: msg.id, ok: true, result: res });
     }
   } catch (err) {
     // a failed solve can leave the LP in an undefined state: rebuild on next call

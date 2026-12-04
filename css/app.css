@@ -255,6 +255,12 @@ section.fold > h2 > button { margin-left: auto; }
 section.fold.folded > h2 { margin-bottom: 0; }
 section.fold.folded > h2::before { transform: rotate(-90deg); }
 section.fold.folded > :not(h2), section.fold.folded > h2 > button { display: none; }
+/* mode-specific sections remain visible but greyed out with a clear switch hint */
+.mode-disabled > :not(h2):not(summary):not(.mode-only) { opacity: .45; pointer-events: none; user-select: none; }
+.mode-disabled > h2, .mode-disabled > summary { opacity: .72; }
+.mode-only { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 8px; margin: 4px 0 8px; padding: 5px 8px; border-radius: 6px; background: var(--field); border: 1px dashed var(--line); font-size: 11px; color: var(--muted); }
+.mode-only button { font-size: 11px; }
+#poolNote:empty { display: none; }
 .medium-bar { margin-bottom: 6px; } .medium-bar select { min-width: 0; padding: 4px 6px; font-size: 12.5px; }
 #mediumNote { margin-bottom: 4px; } #mediumNote:empty { display: none; } #mediumNote a { color: var(--accent); }
 @media (prefers-reduced-motion: reduce) { section.fold > h2::before { transition: none; } }
@@ -755,3 +761,28 @@ details.sec2[open] > summary { color: var(--text); margin-bottom: 6px; }
 .rna-badge.pinch { background: color-mix(in srgb, var(--accent) 20%, var(--panel2)); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
 .exo-tabs { margin: 4px 0 8px; }
 .rt-list > summary::marker { color: var(--muted); }
+.pool-met-card { margin: 8px 0 10px; padding: 9px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--field); font-size: 12px; line-height: 1.45; }
+.pool-met-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 5px; }
+.pool-met-head b { font-size: 12px; }
+.pool-met-lines { margin: 0; padding-left: 15px; }
+.pool-met-lines li { margin: 2px 0; }
+.pool-met-card .meta { margin-top: 4px; font-size: 11px; }
+.det-sec { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 8px; }
+.det-sec > summary { list-style: none; display: flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; font-size: 11px; font-weight: 700; letter-spacing: .55px; text-transform: uppercase; color: var(--muted); padding: 2px 0; }
+.det-sec > summary::-webkit-details-marker { display: none; }
+.det-sec > summary::before { content: "▸"; font-size: 11px; color: var(--accent); transition: transform .15s ease; display: inline-block; width: 10px; }
+.det-sec[open] > summary::before { transform: rotate(90deg); }
+.det-sec > summary:hover { color: var(--text); }
+.det-sec-badge { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 600; }
+.det-sec-body { margin-top: 6px; }
+.det-sec-body > h4:first-child { margin-top: 4px; }
+.det-sec-body > .actions:first-child { margin-top: 2px; }
+.gpr-gene { display: inline-block; padding: 1px 6px; margin: 1px 2px; border-radius: 5px; background: var(--panel2); border: 1px solid var(--line); color: var(--accent); cursor: pointer; font-weight: 500; font-size: 12px; }
+.gpr-gene:hover { border-color: var(--accent); background: var(--hover); }
+.gpr-op { color: var(--muted); font-size: 11px; font-weight: 600; margin: 0 2px; }
+.rxn-dir-box { margin: 6px 0 8px; padding: 7px 9px; border-radius: 8px; background: rgba(255, 159, 90, .10); border: 1px solid rgba(255, 159, 90, .38); font-size: 12px; line-height: 1.45; }
+.rxn-dir-box .eq { margin: 5px 0 0; }
+.gene-dis { margin: 2px 0 0; padding-left: 16px; }
+.gene-dis li { margin: 2px 0; }
+.gene-dis a { font-size: 11px; margin-left: 4px; color: var(--muted); }
+.gene-dis a:hover { color: var(--accent); }

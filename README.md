@@ -55,10 +55,17 @@ because it uses ES modules, a Web Worker and WebAssembly). No internet connectio
   regulators, top-flux reactions, flux flexibility and proportional flux exchanged with neighbouring pathways, an
   essential-gene screen, and a comparator of two cell types in the catalogue. Docs › Flux balance analysis.
 - **Three task tabs (*Simulate · Compare · Interpret*)** — the left panel is organised into three tabs:
-  *Simulate* (medium, cell type, knockouts, tracers, model edits), *Compare* (saved scenarios, A→B flux map,
+  *Simulate* (medium, cell type, knockouts, tracers, optional pool accumulation/depletion predictor, dynamic settings & scheduled events, model edits), *Compare* (saved scenarios, A→B flux map,
   conditional nutrient auxotrophy screen, and conditional gene essentiality / synthetic lethality screen), and
   *Interpret* (exometabolomics uptake/secretion fitter, intracellular metabolomics contrast, and transcription-factor
-  regulatory inference).
+  regulatory inference). Mode-specific sections (Steady-state screens & Tracer designer, or Dynamic duration & Scheduled events) stay visible and greyed out with a one-click mode-switch link rather than disappearing.
+- **Pool accumulation & depletion predictor (*Simulate*, optional)** — off by default (`None`), with three linear,
+  kinetic-free modes solved in the Web Worker (`js/core/poolpredict.js`): **MOMA-slack** (`S·v = δ`, L1 transient
+  blockage behind active perturbed enzymes), **Thermodynamic MDF** (two-pass Max-Min Driving Force concentration
+  pressures from eQuilibrator `ΔG′m`, Noor et al. 2014), and **Combined (MOMA + MDF)**. Reports single-state
+  thermodynamic concentration pressures when simulating one condition, and differential **A → B** accumulation /
+  depletion (`δ`, `ΔMDF = log2(c_B/c_A)`, and *Consensus / Block / Thermo / Mixed* consensus table) whenever a
+  Compare scenario or knockout/knockdown is active, with CSV export (`pool_predictions.csv`). Docs › Pool accumulation and depletion.
 - **Exometabolomics & Seahorse XF importer (*Interpret*)** — paste or drop a spent-medium concentration time course (with cell
   counts or OD600) to compute specific uptake/secretion rates (mmol/gDW/h), growth rate, respiratory quotient,
   and carbon/nitrogen closure, fit them to the GEM via L1 LP consistency check (`js/core/fitexchange.js`), and
@@ -90,15 +97,16 @@ because it uses ES modules, a Web Worker and WebAssembly). No internet connectio
   *Buffered* / *Not measured*), separates **transcriptional** from **post-transcriptional / allosteric** metabolic
   bottlenecks, traces 3-step `TF → mRNA → metabolite` chains, highlights TF-regulated reactions on the map, and tests
   TF-driven enzyme scaling directly in FBA. Docs › Regulatory hypotheses.
-- **Worked examples (*Examples*)** — seven reproducible guided experiments built directly from published data and
+- **Worked examples (*Examples*)** — eight reproducible guided experiments built directly from published data and
   aligned with each analysis workflow in the Docs, each with its own step-by-step walkthrough (where to enter data,
-  required table format, and tour of the results): (1) `SDHB` knockout, A→B comparison and conditional screens
-  (Cardaci et al. 2015), (2) `[U-13C6]glucose` normoxia vs. hypoxia isotope tracing and paired citrate MIDs,
-  (3) HEK293 spent-medium exometabolomics fitting (Dietmair et al. 2012), (4) HEK293 producer vs. non-producer
-  intracellular metabolomics contrast, Δ(ΔG′) and map overlay (Dietmair et al. 2012), (5) custom cell-type context
-  from HCT116 RNA-seq TPM (DepMap 26Q3), (6) *E. coli* `ΔarcA` vs. WT differential RNA-seq TF inference
-  (Pal et al. 2020, GSE153906), and (7) paired whole-transcriptome RNA-seq and intracellular metabolomics of
-  anaerobic *E. coli* regulator knockouts (GSE195954 + ST002076).
+  required table format, and tour of the results): (1) `SDHB` knockout, A→B comparison, conditional screens and
+  **Combined MOMA-slack + ΔMDF** pool predictions (Cardaci et al. 2015), (2) `[U-13C6]glucose` normoxia vs. hypoxia
+  isotope tracing and paired citrate MIDs, (3) HEK293 spent-medium exometabolomics fitting (Dietmair et al. 2012),
+  (4) HEK293 producer vs. non-producer intracellular metabolomics contrast, Δ(ΔG′) and map overlay (Dietmair et al.
+  2012), (5) custom cell-type context from HCT116 RNA-seq TPM (DepMap 26Q3), (6) *E. coli* `ΔarcA` vs. WT
+  differential RNA-seq TF inference (Pal et al. 2020, GSE153906), (7) paired whole-transcriptome RNA-seq and
+  intracellular metabolomics of anaerobic *E. coli* regulator knockouts (GSE195954 + ST002076), and (8) single-condition
+  **Thermodynamic MDF** intracellular pool pressures in aerobic *E. coli* M9 glucose (Noor et al. 2014; Bennett et al. 2009).
 - **Moving around and appearance** — back/forward (‹ ›, Alt+←/→), right-panel `←` back button and full breadcrumb trail (restoring both map view and cached FVA / phase-plane results), one-click jumps from any regulon subroute into the full containing pathway with regulated steps highlighted, reactions of other pathways around a selected
   metabolite, a map centred on any metabolite or reaction (right-click menu, or "adaptive" on click; disabled with an explanation in fixed membrane layouts), and an
   Appearance dialog (backgrounds, accent, flux colour, colour scales, colour-blind safe compartments).
@@ -432,10 +440,18 @@ porque usa módulos ES, un Web Worker y WebAssembly). No necesita conexión.
   vecinas, un cribado de genes esenciales y un comparador de dos tipos celulares en el catálogo. Docs › Análisis
   de balance de flujos.
 - **Tres pestañas de trabajo (*Simular · Comparar · Interpretar*)** — el panel izquierdo se organiza en tres
-  pestañas: *Simular* (medio, tipo celular, knockouts, trazadores, ediciones del modelo), *Comparar* (escenarios
+  pestañas: *Simular* (medio, tipo celular, knockouts, trazadores, predictor opcional de acumulación/depleción de
+  pools, opciones dinámicas y eventos programados, ediciones del modelo), *Comparar* (escenarios
   guardados, mapa de cambio A→B, cribado condicional de auxotrofías por nutrientes y cribado condicional de
   esencialidad / letalidad sintética), e *Interpretar* (ajuste de exometabolómica, contraste de metabolómica
-  intracelular e inferencia regulatoria de factores de transcripción).
+  intracelular e inferencia regulatoria de factores de transcripción). Las secciones exclusivas de modo Estacionario o Dinámico permanecen visibles en gris con un enlace rápido para cambiar de modo en un clic.
+- **Predictor de acumulación y depleción de pools (*Simular*, opcional)** — desactivado por defecto (*Ninguno*),
+  con tres modos lineales sin parámetros cinéticos resueltos en el Web Worker (`js/core/poolpredict.js`):
+  **MOMA-slack** (`S·v = δ`, bloqueo transitorio L1 detrás de enzimas activas perturbadas), **MDF termodinámico**
+  (fuerza impulsora máx-mín en dos pasadas a partir de `ΔG′m` de eQuilibrator, Noor et al. 2014) y **Combinado
+  (MOMA + MDF)**. Muestra el informe estándar de presión de concentración en simulaciones simples, y un informe
+  diferencial **A → B** (`δ`, `ΔMDF = log2(c_B/c_A)` y tabla de consenso *Consenso / Bloqueo / Termo / Mixto*) cuando
+  hay un escenario en *Comparar* o un knockout/knockdown activo, con exportación CSV (`pool_predictions.csv`). Docs › Acumulación y depleción de pools.
 - **Importador de exometabolómica y Seahorse XF (*Interpretar*)** — pega o arrastra una serie temporal de concentraciones en
   medio gastado (con recuento celular u OD600) para calcular tasas específicas de captación/excreción
   (mmol/gDW/h), tasa de crecimiento, cociente respiratorio y cierre de carbono/nitrógeno, comprobar su
@@ -466,16 +482,17 @@ porque usa módulos ES, un Web Worker y WebAssembly). No necesita conexión.
   (*Confirmado* / *Contradicho* / *Amortiguado* / *No medido*), distingue cuellos **transcripcionales** de
   **postranscripcionales / alostéricos**, traza cadenas `TF → ARNm → metabolito`, marca regulones en el mapa y prueba
   en FBA el escalado enzimático impulsado por un TF. Docs › Hipótesis regulatorias.
-- **Ejemplos guiados (*Ejemplos*)** — siete experimentos reproducibles construidos a partir de datos publicados y
+- **Ejemplos guiados (*Ejemplos*)** — ocho experimentos reproducibles construidos a partir de datos publicados y
   alineados con cada tipo de análisis de la documentación, cada uno con su propio recorrido paso a paso (dónde
-  pegar los datos, formato exacto de tabla y tour por los resultados): (1) knockout de `SDHB`, comparación A→B y
-  cribados condicionales (Cardaci et al. 2015), (2) trazado isotópico con `[U-13C6]glucosa` en normoxia frente a
-  hipoxia y barras pareadas de citrato, (3) ajuste de exometabolómica en medio gastado de HEK293 (Dietmair et al.
-  2012), (4) contraste de metabolómica intracelular en HEK293 productora frente a parental, Δ(ΔG′) y capa en el mapa
-  (Dietmair et al. 2012), (5) tipo celular propio desde RNA-seq TPM de HCT116 (DepMap 26Q3), (6) inferencia de
-  reguladores a partir de RNA-seq diferencial en *E. coli* `ΔarcA` frente a WT (Pal et al. 2020, GSE153906), y
-  (7) RNA-seq de transcriptoma completo y metabolómica intracelular pareados en knockouts de reguladores de
-  *E. coli* anaerobia (GSE195954 + ST002076).
+  pegar los datos, formato exacto de tabla y tour por los resultados): (1) knockout de `SDHB`, comparación A→B,
+  cribados condicionales y predicción diferencial de pools **Combinado MOMA-slack + ΔMDF** (Cardaci et al. 2015),
+  (2) trazado isotópico con `[U-13C6]glucosa` en normoxia frente a hipoxia y barras pareadas de citrato, (3) ajuste
+  de exometabolómica en medio gastado de HEK293 (Dietmair et al. 2012), (4) contraste de metabolómica intracelular
+  en HEK293 productora frente a parental, Δ(ΔG′) y capa en el mapa (Dietmair et al. 2012), (5) tipo celular propio
+  desde RNA-seq TPM de HCT116 (DepMap 26Q3), (6) inferencia de reguladores a partir de RNA-seq diferencial en
+  *E. coli* `ΔarcA` frente a WT (Pal et al. 2020, GSE153906), (7) RNA-seq de transcriptoma completo y metabolómica
+  intracelular pareados en knockouts de reguladores de *E. coli* anaerobia (GSE195954 + ST002076), y (8) presiones
+  termodinámicas de pools en condición única (**MDF termodinámico**) en *E. coli* M9 glucosa aerobia (Noor et al. 2014; Bennett et al. 2009).
 - **Navegación y apariencia** — atrás/adelante (‹ ›, Alt+←/→), botón `←` y rastro completo en el panel derecho (restaurando la vista del mapa y conservando en caché los resultados de FVA y plano de fase), salto en un clic desde cualquier subruta de un regulón al pathway general con sus reacciones resaltadas, reacciones de otras rutas alrededor de un
   metabolito seleccionado, mapa centrado en cualquier metabolito o reacción (menú del clic derecho, o
   «adaptable» al hacer clic; desactivado con explicación en vistas fijas con membranas) y un diálogo de Apariencia (fondos, acento, color del flujo, escalas de color,

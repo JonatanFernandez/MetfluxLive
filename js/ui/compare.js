@@ -238,7 +238,7 @@ export function createCompare(app) {
     return rows.sort((p, q) => Math.abs(q.d) - Math.abs(p.d));
   }
 
-  const arrowRow = (label, a, b, key, share, cls = "") => `<div class="bar-row wide cmp ${cls}" data-go="${key}"><span class="nm" title="${esc(label)}">${esc(label)}</span><span class="val">${a} → ${b}</span><div class="bar"><i style="width:${Math.max(1.5, 100 * Math.abs(share))}%;background:${share >= 0 ? "#ff9f5a" : "#5a96ff"}"></i></div></div>`;
+  const arrowRow = (label, a, b, key, share, cls = "") => `<div class="bar-row wide cmp ${cls}" data-go="${key}"><span class="nm" title="${esc(label)}">${esc(label)}</span><span class="val"><b>${b}</b> vs ${a}</span><div class="bar"><i style="width:${Math.max(1.5, 100 * Math.abs(share))}%;background:${share >= 0 ? "#ff9f5a" : "#5a96ff"}"></i></div></div>`;
 
   /** Extra blocks of the summary panel while comparing. */
   function summaryHtml(f) {
@@ -291,7 +291,7 @@ export function createCompare(app) {
     const n = last + 1, every = n > 14 ? Math.ceil(n / 10) : 1;
     const col = (k) => {
       const a = da ? da[k] || 0 : 0, b = db ? db[k] || 0 : 0;
-      return `<div class="col pair" title="M+${k}: ${(100 * a).toFixed(1)} % → ${(100 * b).toFixed(1)} %"><i class="a" style="height:${(100 * a).toFixed(1)}%"></i><i class="b" style="height:${(100 * b).toFixed(1)}%"></i></div>`;
+      return `<div class="col pair" title="M+${k}: ${(100 * b).toFixed(1)} % vs ${(100 * a).toFixed(1)} %"><i class="a" style="height:${(100 * a).toFixed(1)}%"></i><i class="b" style="height:${(100 * b).toFixed(1)}%"></i></div>`;
     };
     return `<div class="mid paired">${Array.from({ length: n }, (_, k) => col(k)).join("")}</div>
       <div class="mid-axis">${Array.from({ length: n }, (_, k) => `<span>${k % every ? "" : n > 9 ? k : "M+" + k}</span>`).join("")}</div>`;
@@ -307,8 +307,8 @@ export function createCompare(app) {
     let h = `<h4>${t("cmp.metTitle", { name: esc(sc.name), cur: esc(shownName()) })}</h4>`;
     if (rm < 0) { box.innerHTML = h + `<p class="meta">${t("cmp.metMissing")}</p>`; return; }
     const turnR = (ref.v && S.index.turnover(ref.v)[m]) || 0, turn = S.index.turnover(f.v)[m];
-    h += `<div class="cards"><div class="card"><div class="lbl">${t("cmp.turnover")}</div><div style="margin-top:6px">${fmtFlux(turnR)} → <b>${fmtFlux(turn)}</b></div></div>`;
-    if (ref.metE || f.metE) h += `<div class="card"><div class="lbl">${t("cmp.enrich")}</div><div style="margin-top:6px">${(100 * eA).toFixed(1)} % → <b>${(100 * eB).toFixed(1)} %</b></div></div>`;
+    h += `<div class="cards"><div class="card" title="${esc(t("cmp.turnoverHint"))}"><div class="lbl">${t("cmp.turnover")}</div><div style="margin-top:6px"><b>${fmtFlux(turn)}</b> <span style="color:var(--muted)">vs ${fmtFlux(turnR)}</span></div><div class="meta" style="margin-top:3px;font-size:10.5px">${t("cmp.turnoverHint")}</div></div>`;
+    if (ref.metE || f.metE) h += `<div class="card"><div class="lbl">${t("cmp.enrich")}</div><div style="margin-top:6px"><b>${(100 * eB).toFixed(1)} %</b> <span style="color:var(--muted)">vs ${(100 * eA).toFixed(1)} %</span></div></div>`;
     h += `</div>`;
     box.innerHTML = h + `<div id="cmpMid"><p class="meta">${t("mid.computing")}</p></div>`;
     if (!ref.frame.e && !f.e) { box.querySelector("#cmpMid").innerHTML = `<p class="meta">${t("cmp.noLabelEither")}</p>`; return; }

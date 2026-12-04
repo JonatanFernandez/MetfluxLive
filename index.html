@@ -203,21 +203,37 @@
         <div id="perturbList"></div>
         <details id="ctxExplore" hidden><summary></summary><div id="ctxExploreBox"></div></details>
         <details id="simScreens" class="sec2"><summary data-i18n="scr.groupTitle"></summary>
+          <div class="mode-only" data-only="steady" hidden><span data-i18n="mode.onlySteady"></span> <button type="button" class="link" data-switchmode="steady" data-i18n="mode.switchSteady"></button></div>
           <div class="row"><button id="geneScreen" class="link" data-i18n="scr.button" data-i18n-title="scr.title"></button> <a class="link" data-docs="screen" target="_blank" data-i18n="obj.help"></a></div>
           <div id="screenOut"></div>
           <div class="row"><button id="nutScreen" class="link" data-i18n="nut.button" data-i18n-title="nut.title"></button> <a class="link" data-docs="screen-nutrients" target="_blank" data-i18n="obj.help"></a></div>
           <div id="nutOut"></div>
         </details>
       </section>
-      <section id="dynSection" class="fold" data-task="sim" hidden>
+      <section id="secPools" class="fold" data-task="sim">
+        <h2><span data-i18n="pool.secTitle"></span> <a class="link" data-docs="pools" target="_blank" data-i18n="obj.help"></a></h2>
+        <p class="hint" data-i18n="pool.secHint"></p>
+        <div class="row">
+          <select id="poolMode" class="grow" data-i18n-title="pool.modeTitle">
+            <option value="none" data-i18n="pool.mNone" selected></option>
+            <option value="moma" data-i18n="pool.mMoma"></option>
+            <option value="mdf" data-i18n="pool.mMdf"></option>
+            <option value="both" data-i18n="pool.mBoth"></option>
+          </select>
+        </div>
+        <p class="hint" id="poolNote"></p>
+      </section>
+      <section id="dynSection" class="fold" data-task="sim">
         <h2><span data-i18n="h.dynParams"></span></h2>
+        <div class="mode-only" data-only="dynamic" hidden><span data-i18n="mode.onlyDynamic"></span> <button type="button" class="link" data-switchmode="dynamic" data-i18n="mode.switchDynamic"></button></div>
         <label class="field"><span class="t" data-i18n="h.dynHours"></span> <span><input id="dynHours" type="number" min="0.1" step="1" value="24"> h</span></label>
         <label class="field"><span class="t" data-i18n="h.dynBiomass"></span> <span><input id="dynBiomass" type="number" min="0.001" step="0.1" value="0.5"> gDW/L</span></label>
         <label class="field"><span class="t" data-i18n="h.dynPool"></span> <span><input id="dynPool" type="number" min="0.01" step="0.1" value="0.5"> µmol/gDW</span></label>
         <p class="hint" data-i18n="h.dynHint"></p>
       </section>
-      <section id="secEvents" class="fold" data-task="sim" hidden>
+      <section id="secEvents" class="fold" data-task="sim">
         <h2><span data-i18n="h.events"></span> <button id="clearEvents" class="link" data-i18n="h.clearPerturb" hidden></button></h2>
+        <div class="mode-only" data-only="dynamic" hidden><span data-i18n="mode.onlyDynamic"></span> <button type="button" class="link" data-switchmode="dynamic" data-i18n="mode.switchDynamic"></button></div>
         <p class="hint" data-i18n="h.eventsHint"></p>
         <div class="add">
           <input id="addEvent" type="search" data-i18n-ph="h.addEvent" autocomplete="off" spellcheck="false">
@@ -239,6 +255,7 @@
       </section>
       <section id="secDiffScreens" class="fold" data-task="cmp">
         <h2><span data-i18n="diff.title"></span> <a class="link" data-docs="screen-nutrients" target="_blank" data-i18n="obj.help"></a></h2>
+        <div class="mode-only" data-only="steady" hidden><span data-i18n="mode.onlySteady"></span> <button type="button" class="link" data-switchmode="steady" data-i18n="mode.switchSteady"></button></div>
         <p class="hint" data-i18n="diff.hint"></p>
         <div class="row diff-btns">
           <button id="cmpNutScreen" data-i18n="diff.nutBtn" data-i18n-title="diff.nutTitle"></button>
@@ -248,6 +265,7 @@
       </section>
       <section id="secDesign" class="fold" data-task="cmp">
         <h2><span data-i18n="des.secTitle"></span> <a class="link" data-docs="design" target="_blank" data-i18n="obj.help"></a></h2>
+        <div class="mode-only" data-only="steady" hidden><span data-i18n="mode.onlySteady"></span> <button type="button" class="link" data-switchmode="steady" data-i18n="mode.switchSteady"></button></div>
         <p class="hint" data-i18n="des.secHint"></p>
         <button id="designBtn" data-i18n="des.open" data-i18n-title="des.openTitle"></button>
       </section>
