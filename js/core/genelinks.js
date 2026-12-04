@@ -66,19 +66,62 @@ export function geneExternalLinks(gid, sym, slug, info = null) {
         : `https://www.ensembl.org/Mus_musculus/Search/Results?q=${q}`,
     });
   } else if (slug === "rat-gem") {
-    links.push({ label: "RGD", url: `https://rgd.mcw.edu/rgdweb/elasticResults.html?term=${q}&category=Gene` });
-    links.push({ label: "Ensembl", url: `https://www.ensembl.org/Rattus_norvegicus/Search/Results?q=${q}` });
+    links.push({
+      label: info?.rgd ? `RGD:${info.rgd}` : "RGD",
+      url: info?.rgd
+        ? `https://rgd.mcw.edu/rgdweb/report/gene/main.html?id=${encodeURIComponent(info.rgd)}`
+        : `https://rgd.mcw.edu/rgdweb/elasticResults.html?term=${q}&category=Gene`,
+    });
+    links.push({
+      label: "Ensembl",
+      url: info?.ens
+        ? `https://www.ensembl.org/Rattus_norvegicus/Gene/Summary?g=${encodeURIComponent(info.ens)}`
+        : `https://www.ensembl.org/Rattus_norvegicus/Search/Results?q=${q}`,
+    });
   } else if (slug === "zebrafish-gem") {
-    links.push({ label: "ZFIN", url: `https://zfin.org/search?q=${q}&category=Gene+%2F+Transcript` });
-    links.push({ label: "Ensembl", url: `https://www.ensembl.org/Danio_rerio/Search/Results?q=${q}` });
+    links.push({
+      label: "ZFIN",
+      url: info?.zfin
+        ? `https://zfin.org/${encodeURIComponent(info.zfin)}`
+        : `https://zfin.org/search?q=${q}&category=Gene+%2F+Transcript`,
+    });
+    links.push({
+      label: "Ensembl",
+      url: info?.ens
+        ? `https://www.ensembl.org/Danio_rerio/Gene/Summary?g=${encodeURIComponent(info.ens)}`
+        : `https://www.ensembl.org/Danio_rerio/Search/Results?q=${q}`,
+    });
   } else if (slug === "fruitfly-gem") {
-    links.push({ label: "FlyBase", url: `https://flybase.org/search/${q}` });
-    links.push({ label: "Ensembl", url: `https://www.ensembl.org/Drosophila_melanogaster/Search/Results?q=${q}` });
+    links.push({
+      label: info?.fb ? `FlyBase ${info.fb}` : "FlyBase",
+      url: info?.fb
+        ? `https://flybase.org/reports/${encodeURIComponent(info.fb)}`
+        : `https://flybase.org/search/${q}`,
+    });
+    links.push({
+      label: "Ensembl",
+      url: info?.ens
+        ? `https://www.ensembl.org/Drosophila_melanogaster/Gene/Summary?g=${encodeURIComponent(info.ens)}`
+        : `https://www.ensembl.org/Drosophila_melanogaster/Search/Results?q=${q}`,
+    });
   } else if (slug === "worm-gem") {
-    links.push({ label: "WormBase", url: `https://wormbase.org/search/gene/${q}` });
-    links.push({ label: "Ensembl", url: `https://www.ensembl.org/Caenorhabditis_elegans/Search/Results?q=${q}` });
+    links.push({
+      label: info?.wb ? `WormBase ${info.wb}` : "WormBase",
+      url: info?.wb
+        ? `https://wormbase.org/species/c_elegans/gene/${encodeURIComponent(info.wb)}`
+        : `https://wormbase.org/search/gene/${q}`,
+    });
+    links.push({
+      label: "Ensembl",
+      url: info?.ens
+        ? `https://www.ensembl.org/Caenorhabditis_elegans/Gene/Summary?g=${encodeURIComponent(info.ens)}`
+        : `https://www.ensembl.org/Caenorhabditis_elegans/Search/Results?q=${q}`,
+    });
   } else if (slug === "yeast-gem") {
-    links.push({ label: "SGD", url: `https://www.yeastgenome.org/locus/${encodeURIComponent(id || s)}` });
+    links.push({
+      label: info?.sgd ? `SGD ${info.sgd}` : "SGD",
+      url: `https://www.yeastgenome.org/locus/${encodeURIComponent(info?.sgd || id || s)}`,
+    });
   } else if (slug === "ecoli-gem") {
     links.push({
       label: "EcoCyc",
