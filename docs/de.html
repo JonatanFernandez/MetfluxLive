@@ -38,12 +38,14 @@
 </ul>
 <h3>Heller und dunkler Modus</h3>
 <p>Die Mond-/Sonnen-Schaltfläche rechts in der oberen Leiste wechselt zwischen dem dunklen Thema (Standard) und einem hellen Thema mit sanften Pastellflächen. Die Datenfarben (Markierung, Änderung, freie Enthalpie) sind in beiden gleich; nur Hintergrund, Bereiche und neutrale Elemente ändern sich. Der Browser merkt sich die Wahl, die auch für diese Seite gilt.</p>
-<h3>Drei Arten, die Karte anzuordnen</h3>
+<h3>Fünf Arten, die Karte anzuordnen</h3>
 <div class="tablebox"><table>
   <tr><th>Gruppieren</th><th>Was man sieht</th><th>Geeignet für</th></tr>
   <tr><td><b>Zelle</b> (Standard)</td><td>Reaktionen nach Kompartiment und Weg gruppiert, als Zelle angeordnet: Zytosol, Mitochondrium, ER, Golgi, Lysosom, Peroxisom, Zellkern und das Medium außen. Reaktionen, die eine Membran überqueren, sitzen auf ihr.</td><td>Sehen, wo etwas geschieht und was transportiert wird.</td></tr>
-  <tr><td><b>Wege</b></td><td>Eine Blase pro Stoffwechselweg, so platziert, dass Wege mit gemeinsamen Metaboliten nahe beieinander liegen.</td><td>Ein Überblick, welche Wege aktiv sind.</td></tr>
   <tr><td><b>Kaskade</b></td><td>Wege in Reihen, geordnet nach der Zahl der Reaktionsschritte, die sie vom Medium trennen: Nährstoffe oben, entfernte Produkte unten. Innerhalb eines Wegs ergibt dieselbe Idee eine lehrbuchartige Kette von oben nach unten.</td><td>Den Stoffwechsel als Fluss von Nährstoffen zu Produkten lesen.</td></tr>
+  <tr><td><b>Bowtie</b></td><td>Dynamische Stoffwechsel-Fliege (<a href="#de-metabaxis">Abschnitt 8</a>): Katabolismus links, amphiboler Kern in der Mitte, Anabolismus rechts, mit Austausch/Bedarf zentriert darüber.</td><td>Konvergenz des Katabolismus und Divergenz der Biosynthese erkennen.</td></tr>
+  <tr><td><b>Doppelachse</b></td><td>Dynamische 2D-Ansicht: <b>Kaskade</b> vertikal (Schritte vom Medium) und <b>Katabolismus ↔ Anabolismus</b> horizontal (<a href="#de-metabaxis">Abschnitt 8</a>).</td><td>Primär-/Sekundär- und katabole/anabole Rollen gleichzeitig trennen.</td></tr>
+  <tr><td><b>Nähe</b></td><td>Eine Blase pro Weg, nach mittlerer Metabolit-Nachbarschaft (mit Mindestabstand) platziert, sodass austretende Metaboliten meist in benachbarte Wege eintreten.</td><td>Topologischer Überblick direkt gekoppelter Wege.</td></tr>
 </table></div>
 <h3>Die Karte lesen</h3>
 <ul>
@@ -597,6 +599,9 @@
 </ul>
 <p><b>Validierung.</b> In <i>E. coli</i> iML1515 trifft MOMA-Slack bei 5/5 aktiven zentralen Knockouts (<code>ΔsdhA</code>, <code>ΔpfkA+pfkB</code>, <code>Δzwf</code>, <code>Δicd</code>, <code>Δgnd</code>) das kanonische Substrat/Produkt in den Top 5, und MDF (<code>B* = 1,53 kJ/mol</code>) korreliert mit absoluten Messungen aus <code>ST002076</code> (Spearman ρ = 0,633, <i>n</i> = 18). In Human-GEM landen die kanonischen Treffer für <code>SDHB</code>-, <code>FH</code>-, <code>DHODH</code>- und <code>ASS1</code>-KO jeweils in den Top 3 (MDF <code>B* = 0,84 kJ/mol</code>).</p>
 <div class="note"><b>Grenzen.</b> MOMA-Slack erkennt nur Enzyme mit aktivem Fluss in Referenz <b>A</b>. Beide Verfahren arbeiten ohne Enzymkinetik (<i>K</i><sub>m</sub>, Allosterie) und liefern qualitative Ranghypothesen statt exakter Konzentrationen.</div>
+
+<h3 id="de-metabaxis">Stoffwechsel-Orientierung (Katabol ↔ Anabol-Index, Bowtie &amp; Doppelachse)</h3>
+<p>Jede Stoffwechselweg-Karte zeigt einen kontinuierlichen Orientierungsindex <code>I ∈ [−1, +1]</code> (<b>Katabol</b> ≤ −0,18, <b>Amphibol</b>, <b>Anabol</b> ≥ +0,18), der zugleich die dynamische horizontale Achse der Ansichten <b>Bowtie</b> und <b>Doppelachse</b> steuert. Er wird direkt aus der Netto-Randstöchiometrie <code>Δn<sub>m</sub> = Σ S<sub>m,j</sub>·v<sub>j</sub></code> (interne Zwischenprodukte kürzen sich heraus) über vier Komponenten berechnet: <b>Molekülgröße</b> (mittlere C-Zahl ein vs. aus, CoA-C<sub>21</sub> abgezogen, Gewicht 0,38), <b>Energiebilanz</b> (Netto-ATP/NTP, Gewicht 0,30), <b>Redox &amp; C-Oxidation</b> (NADPH-Verbrauch vs. NADH/QH<sub>2</sub>-Bildung, Atmungs-O<sub>2</sub> und Δγ<sub>C</sub>, Gewicht 0,22) sowie <b>Biomasse vs. Ausscheidung</b> (Gewicht 0,14). Austausch-/Nachfrage- und reine Transportwege werden neutral auf <code>0</code> fixiert.</p>
 
 <h2 id="de-medium">9. Das Medium</h2>
 <p>Ein stöchiometrisches Modell kennt keine Konzentrationen, nur Grenzen der Aufnahme. Die Anwendung wandelt jede Konzentration mit einer Sättigungsregel in eine maximale Aufnahmerate um:</p>

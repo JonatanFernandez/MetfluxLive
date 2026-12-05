@@ -46,6 +46,7 @@ import { findMetabolicPaths, suggestElementForBase } from "./core/pathfind.js";
 import { buildPathQueryScene } from "./scenes/pathquery.js";
 import { analyzeFluxRerouting, perturbationSeedRxns } from "./core/reroute.js";
 import { buildRerouteScene } from "./scenes/reroute.js";
+import { buildBaseChem, computePathwayMetabAxis, computeAllPathwayAxes, bowtieGlobal, doubleAxisGlobal } from "./core/metabaxis.js";
 import { RXN_TAGS, classifyReaction, buildReactionTagIndex } from "./core/rxntags.js";
 import { pathwayExternalLinks } from "./core/pathwaylinks.js";
 import { geneExternalLinks, formatGprHtml } from "./core/genelinks.js";
@@ -95,7 +96,7 @@ async function boot() {
   $("docsBtn").href = "docs.html?lang=" + docsLang();
   document.querySelectorAll("a[data-docs]").forEach((a) => { a.href = `docs.html?lang=${docsLang()}#${docsLang()}-${a.dataset.docs}`; });
   // "metflux.view2" replaces "metflux.view" (v1.3), so first-time & updated visitors see the redesigned cell view by default
-  try { const g = localStorage.getItem("metflux.view2"); if (g === "cell" || g === "pathway" || g === "cascade") S.grouping = g; } catch { /* storage unavailable */ }
+  try { const g = localStorage.getItem("metflux.view2"); if (g === "cell" || g === "pathway" || g === "cascade" || g === "bowtie" || g === "double") S.grouping = g; } catch { /* storage unavailable */ }
   try { const a = JSON.parse(localStorage.getItem("metflux.auto") || "null"); if (a) S.auto = { steady: a.steady !== false, dynamic: !!a.dynamic }; } catch { /* storage unavailable */ }
   setTheme(document.documentElement.dataset.theme === "light" ? "light" : "dark", false);
   try {
@@ -190,7 +191,7 @@ async function loadModel(slug, opts = {}) {
     S.perturb = []; S.events = [];
     loadMeasured(storedMeasuredId(), false);
     S.cfg = { objective: Math.max(0, S.index.biomassRxn), maximize: true, parsimonious: true };
-    S.scenes = {}; S.subScenes = new Map(); S.cell = undefined; S.depth = null;
+    S.scenes = {}; S.subScenes = new Map(); S.cell = undefined; S.depth = null; S.baseChem = null; S.axisCache = null;
     setCompAliases(S.index.compRole, S.index.membraneOf);
     try { localStorage.setItem("metflux.model", slug); } catch { /* ignore */ }
     // Keep the picker in step. When the change came from the picker the browser has already moved it, but a
@@ -248,7 +249,7 @@ function rebuildModel() {
   S.sim?.dispose();
   S.sim = new Simulator(S.model, S.structures, S.atommaps);
   computeContextBlock();
-  S.scenes = {}; S.subScenes = new Map(); S.cell = undefined; S.depth = null; S.depthKey = null;
+  S.scenes = {}; S.subScenes = new Map(); S.cell = undefined; S.depth = null; S.depthKey = null; S.baseChem = null; S.axisCache = null;
   S.result = null;
   MTB.net = null; MTB.index = null;
   renderEditBadge();
@@ -497,7 +498,25 @@ const isCell = () => groups().key === "cell";
 
 // ---------------------------------------------------------------- cascade ----
 const isCascade = () => S.grouping === "cascade";
+const isBowtie = () => S.grouping === "bowtie";
+const isDouble = () => S.grouping === "double";
+const isAxisView = () => S.grouping === "bowtie" || S.grouping === "double";
 const depthKey = () => S.supplies.filter((it) => it.unlimited || it.conc > 0).map((it) => it.met).sort((a, b) => a - b).join(",");
+
+function baseChem() {
+  if (!S.baseChem && S.model) S.baseChem = buildBaseChem(S.model);
+  return S.baseChem;
+}
+
+/** Per-pathway Catabolic <-> Anabolic metrics, dynamically updated for the active simulation frame. */
+function metabAxes() {
+  const f = frame(), v = f?.v || null, obj = S.cfg?.objective;
+  const c = S.axisCache;
+  if (c && c.model === S.model && c.result === S.result && c.frameIdx === S.frameIdx && c.obj === obj) return c.bySs;
+  const res = computeAllPathwayAxes(S.model, S.index, v, { chem: baseChem(), objRxn: obj });
+  S.axisCache = { model: S.model, result: S.result, frameIdx: S.frameIdx, obj, bySs: res.bySs };
+  return res.bySs;
+}
 
 /** Steps of every metabolite from the current medium; cascade layouts are rebuilt when the medium changes. */
 function depths() {
@@ -506,6 +525,7 @@ function depths() {
     S.depth = metDepths(S.model, S.index, key ? key.split(",").map(Number) : []);
     S.depthKey = key;
     delete S.scenes.cascade;
+    delete S.scenes.double;
     for (const k of [...S.subScenes.keys()]) if (String(k).startsWith("c")) S.subScenes.delete(k);
   }
   return S.depth;
@@ -517,18 +537,20 @@ function stepLabel(from, to) {
   return from === to ? t("cascade.step", { a: from }) : t("cascade.steps", { a: from, b: Math.min(to, S.depth.max) });
 }
 
-/** After a medium change: redraw the cascade if its order moved. */
+/** After a medium change: redraw the cascade or double-axis view if its order moved. */
 function refreshCascade() {
-  if (!S.model || !isCascade() || !S.depth || depthKey() === S.depthKey) return;
+  if (!S.model || (!isCascade() && !isDouble()) || !S.depth || depthKey() === S.depthKey) return;
   if (S.view.kind === "global") { map.setScene(globalScene(), true); applyFrame(); }
-  else if (S.view.kind === "sub") { const sc = subScene(S.view.ss); if (sc) { map.setScene(sc, true); applyFrame(); } }
+  else if (S.view.kind === "sub" && isCascade()) { const sc = subScene(S.view.ss); if (sc) { map.setScene(sc, true); applyFrame(); } }
 }
 
 // ----------------------------------------------------------------- scenes ----
 function globalScene() {
-  const key = isCascade() ? "cascade" : groups().key;
-  if (key === "cascade") depths();
-  if (S.scenes[key]) return S.scenes[key];
+  const key = isCascade() ? "cascade" : isBowtie() ? "bowtie" : isDouble() ? "double" : groups().key;
+  if (key === "cascade" || key === "double") depths();
+  // Bowtie & Double-axis are dynamic: rebuild when the active frame / objective / depth changes
+  const dynKey = (key === "bowtie" || key === "double") ? `${S.result ? "r" : "0"}:${S.frameIdx}:${S.cfg?.objective}:${S.depthKey || ""}` : null;
+  if (S.scenes[key] && (!dynKey || S.scenes[key]._dynKey === dynKey)) return S.scenes[key];
   const listOnly = new Set(S.layout.listOnly);
   let sc;
   if (key === "cell") {
@@ -538,15 +560,28 @@ function globalScene() {
     sc = { kind: "global", cell: true, nodes, edges: [], regions };
   } else {
     const g = S.layout.global;
-    // the cascade also shows the transport pathway, which the other layouts leave out
-    const gn = key === "cascade" ? [...g.nodes, ...S.model.subsystems.map((_, ss) => ss).filter((ss) => S.index.isTransportSub[ss] && !g.nodes.some((n) => n.ss === ss)).map((ss) => ({ ss, x: 0, y: 0, n: S.index.rxnsOfSub[ss].length, r: 0.6 }))] : g.nodes;
-    const C = key === "cascade" ? cascadeGlobal(S.model, S.index, gn, g.edges, depths()) : null;
+    const addTransport = key === "cascade" || key === "double";
+    const gn = addTransport
+      ? [...g.nodes, ...S.model.subsystems.map((_, ss) => ss).filter((ss) => S.index.isTransportSub[ss] && !g.nodes.some((n) => n.ss === ss)).map((ss) => ({ ss, x: 0, y: 0, n: S.index.rxnsOfSub[ss].length, r: 0.6 }))]
+      : g.nodes;
+    const axisMap = (key === "bowtie" || key === "double") ? metabAxes() : null;
+    const C = key === "cascade" ? cascadeGlobal(S.model, S.index, gn, g.edges, depths())
+      : key === "bowtie" ? bowtieGlobal(S.model, S.index, gn, axisMap)
+      : key === "double" ? doubleAxisGlobal(S.model, S.index, gn, depths(), axisMap)
+      : null;
     const nodes = gn.map((n) => ({ type: 2, ref: n.ss, ss: n.ss, x: C ? C.pos.get(n.ss)[0] : n.x, y: C ? C.pos.get(n.ss)[1] : n.y, size: n.n, r: n.r, label: S.model.subsystems[n.ss], listOnly: listOnly.has(n.ss) }));
     const at = new Map(nodes.map((n, i) => [n.ref, i]));
-    // in the cascade the rows already carry the structure: only the flows are drawn
+    // In structured axis/cascade layouts the coordinates carry the topology: only live flows are drawn
     const edges = C ? [] : g.edges.filter((e) => at.has(e[0]) && at.has(e[1])).map((e) => ({ a: at.get(e[0]), b: at.get(e[1]) }));
     sc = { kind: "global", nodes, edges };
-    if (C) { sc.cascade = true; sc.guides = C.guides.map((gd) => ({ y: gd.y, label: gd.kind ? t("cascade." + gd.kind) : stepLabel(gd.from, gd.to) })); }
+    if (C) {
+      if (key === "cascade") sc.cascade = true;
+      if (key === "bowtie") { sc.bowtie = true; sc.bowtieShape = C.bounds; sc.axisHalfW = C.bounds.halfW; sc.axisTopY = C.bounds.minY; }
+      if (key === "double") { sc.doubleAxis = true; sc.axisHalfW = C.bounds.halfW; sc.axisTopY = C.bounds.minY; }
+      if (C.guides?.length) sc.guides = C.guides.map((gd) => ({ y: gd.y, label: gd.kind ? t("cascade." + gd.kind) : stepLabel(gd.from, gd.to) }));
+      if (C.vGuides?.length) sc.vGuides = C.vGuides.map((vg) => ({ ...vg, label: t("ma.axis." + vg.kind) }));
+      if (dynKey) sc._dynKey = dynKey;
+    }
   }
   return (S.scenes[key] = sc);
 }
@@ -625,7 +660,7 @@ function renderCrumbs() {
   const c = $("crumbs");
   c.textContent = "";
   const a = document.createElement("a");
-  a.textContent = t(isCascade() ? "crumb.cascade" : isCell() ? "crumb.cell" : "crumb.global"); a.onclick = () => { S.sel = null; openGlobal(); renderDetails(); };
+  a.textContent = t(isCascade() ? "crumb.cascade" : isBowtie() ? "crumb.bowtie" : isDouble() ? "crumb.double" : isCell() ? "crumb.cell" : "crumb.global"); a.onclick = () => { S.sel = null; openGlobal(); renderDetails(); };
   c.appendChild(a);
   if (S.view.kind === "focus") {
     const sep = document.createElement("span"); sep.className = "sep"; sep.textContent = "›";
@@ -996,6 +1031,7 @@ function membraneHtml(base, soloSs = -1) {
       + `<span class="val">${own.length}</span></div></div>`
       + flexHtml(soloSs, own);
     const res = scopeCards(own, frame())
+      + metabAxisCardHtml(own, soloSs)
       + pathwayResultsHtml(own, soloSs)
       + neighborsHtml(soloSs, false);
     return head
@@ -1013,6 +1049,7 @@ function membraneHtml(base, soloSs = -1) {
         + `<span class="val">${rxns.filter((j) => S.model.rxns[j].ss === p.ss).length}</span></div>`).join("")
     + `</div>`;
   const res = scopeCards(rxns, frame())
+    + metabAxisCardHtml(rxns, -1)
     + pathwayResultsHtml(rxns, -1)
     + neighborsHtml(fam.map((p) => p.ss), false);
   return head
@@ -3592,7 +3629,10 @@ function onMapHover(node, x, y) {
       const tops = LD?.multi?.global?.topByG?.[node.ref]?.map((x) => `${esc(x.name)} (${esc(t("rna.sc." + x.status))})`).join(", ");
       html += `<span><b>${parts.join(" · ")}</b>${tops ? `<br>${tops}` : ""}</span>`;
     }
-    html += `<span>${map.scene.cell ? esc(locName(node.loc)) + "<br>" : ""}${t("tip.group", { n: node.size, x: fmtFlux(en ? frameGroupFlux(f, node.ref) : node.flux) })}${f?.metE ? t("tip.label", { x: (100 * node.e).toFixed(1) }) : ""}<br>${t("tip.open")}</span>`;
+    const ma = node.ss >= 0 ? metabAxes().get(node.ss) : null;
+    const maLine = ma && (map.scene.bowtie || map.scene.doubleAxis || ma.dynamic)
+      ? `<br>${esc(t("ma.kind." + ma.kind))} (${ma.index >= 0 ? "+" : ""}${ma.index.toFixed(2)})` : "";
+    html += `<span>${map.scene.cell ? esc(locName(node.loc)) + "<br>" : ""}${t("tip.group", { n: node.size, x: fmtFlux(en ? frameGroupFlux(f, node.ref) : node.flux) })}${f?.metE ? t("tip.label", { x: (100 * node.e).toFixed(1) }) : ""}${maLine}<br>${t("tip.open")}</span>`;
   }
   tip.innerHTML = html; tip.hidden = false;
   tip.style.left = Math.min(window.innerWidth - 330, x + 14) + "px"; tip.style.top = y + 14 + "px";
@@ -3957,6 +3997,10 @@ function layerBtnHtml(id) {
 }
 
 function applyFrame() {
+  if (S.model && S.view?.kind === "global" && isAxisView()) {
+    const sc = globalScene();
+    if (sc !== map.scene) map.setScene(sc, true);
+  }
   const f = frame();
   const avail = syncLayerSel(f);
   const L = S.layer;
@@ -4167,7 +4211,9 @@ function renderLegend(mode, view = "b") {
   if (sub && S.ctxBlock?.length && L === "flux") h += `<div><svg width="26" height="10" style="vertical-align:middle;margin-right:4px"><line x1="1" y1="5" x2="25" y2="5" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="4 3"/></svg>${t(S.context.mode === "penalty" ? "legend.ctxPenal" : "legend.ctxBlocked", { ctx: esc(currentContext()?.name || "") })}</div>`;
   if (comps.length) h += `<div class="comps">${comps.map((c) => `<span><i style="border-color:${compColor(c)}"></i>${esc(compName(c))}</span>`).join("")}</div>`;
   h += `<div style="margin-top:4px">${sub ? t("legend.subHint") : t("legend.globalHint") + (map.scene.cell ? "<br>" + t("legend.cellHint") : "")}</div>`;
-  if (map.scene.guides) h += `<div>${t(sub ? "legend.cascadeSub" : "legend.cascadeHint")}</div>`;
+  if (map.scene.bowtie) h += `<div>${t("legend.bowtieHint")}</div>`;
+  else if (map.scene.doubleAxis) h += `<div>${t("legend.doubleHint")}</div>`;
+  else if (map.scene.guides) h += `<div>${t(sub ? "legend.cascadeSub" : "legend.cascadeHint")}</div>`;
   $("legend").innerHTML = h;
 }
 
@@ -7215,6 +7261,62 @@ function pathwayResultsHtml(rxns, ss = -1) {
   return `${regBanner}${tfSub}${rnaSub}<h4>${t("sub.top")}</h4>${bars(act.slice(0, 14).map(([n, v, k]) => [n, fmtFlux(v), k, v / mx]), "#4cc9f0") || `<p class="meta">${t("sub.none")}</p>`}`;
 }
 
+/** Catabolic <-> Anabolic pathway orientation card + expandable 4-component breakdown. */
+function metabAxisCardHtml(rxns, ss = -1) {
+  if (!S.model || !rxns?.length) return "";
+  const f = frame();
+  let ma;
+  if (ss >= 0 && rxns.length === (S.index.rxnsOfSub[ss]?.length || 0)) {
+    ma = metabAxes().get(ss);
+  } else {
+    const objRxn = S.cfg?.objective;
+    const biomassPrecursors = new Set();
+    if (objRxn >= 0 && S.model.rxns[objRxn]) {
+      const r = S.model.rxns[objRxn];
+      for (let q = 0; q < r.m.length; q++) if (r.c[q] < 0) biomassPrecursors.add(r.m[q]);
+    }
+    const exchangedMets = new Set();
+    for (let j = 0; j < S.model.rxns.length; j++) if (!S.model.rxns[j].removed && S.model.rxns[j].m.length === 1) exchangedMets.add(S.model.rxns[j].m[0]);
+    ma = computePathwayMetabAxis(S.model, S.index, baseChem(), rxns, f?.v || null, { biomassPrecursors, exchangedMets, objRxn });
+  }
+  if (!ma) return "";
+  const pct = Math.max(4, Math.min(96, 50 + 46 * ma.index));
+  const fmtS = (x) => (x > 0.005 ? `+${x.toFixed(2)}` : x < -0.005 ? x.toFixed(2) : "0.00");
+  const fmtW = (w) => `${Math.round(100 * w)} %`;
+  const c = ma.components;
+  const sizeVal = c.size.meanIn > 0 && c.size.meanOut > 0
+    ? `${c.size.meanIn.toFixed(1)} → ${c.size.meanOut.toFixed(1)} C`
+    : "—";
+  const energyVal = Math.abs(c.energy.netAtp) > 1e-8
+    ? `${c.energy.netAtp > 0 ? "+" : ""}${fmtFlux(c.energy.netAtp)} ATP/NTP`
+    : "0";
+  const rdxParts = [];
+  if (Math.abs(c.redox.netNadph) > 1e-8) rdxParts.push(`NADPH ${c.redox.netNadph > 0 ? "+" : ""}${fmtFlux(c.redox.netNadph)}`);
+  if (Math.abs(c.redox.netCatRedox) > 1e-8) rdxParts.push(`NADH/QH₂ ${c.redox.netCatRedox > 0 ? "+" : ""}${fmtFlux(c.redox.netCatRedox)}`);
+  if (Math.abs(c.redox.dGamma) > 0.05) rdxParts.push(`Δγ ${c.redox.dGamma > 0 ? "+" : ""}${c.redox.dGamma.toFixed(2)}`);
+  const rdxVal = rdxParts.length ? rdxParts.join(" · ") : "—";
+  const fateVal = c.fate.isObjPathway
+    ? t("ma.fateObj")
+    : (c.fate.toBiomass + c.fate.toWaste > 1e-8)
+      ? `${t("ma.fateBio")} ${fmtFlux(c.fate.toBiomass)} · ${t("ma.fateOut")} ${fmtFlux(c.fate.toWaste)}`
+      : "—";
+
+  return `<div class="ma-card">`
+    + `<div class="ma-head"><span class="ma-head-l"><b>${esc(t("ma.title"))}</b><span class="ma-badge ${esc(ma.kind)}">${esc(t("ma.kind." + ma.kind))}</span><span class="ma-score">${fmtS(ma.index)}</span></span>`
+    + `<span class="ma-mode">${esc(t(ma.dynamic ? "ma.modeDyn" : "ma.modeStruct"))}</span></div>`
+    + `<div class="ma-bar-wrap"><span class="ma-bar-mid"></span><span class="ma-pip" style="left:${pct.toFixed(1)}%"></span></div>`
+    + `<div class="ma-ends"><span>−1 ${esc(t("ma.kind.catabolic"))}</span><span>0 ${esc(t("ma.kind.amphibolic"))}</span><span>+1 ${esc(t("ma.kind.anabolic"))}</span></div>`
+    + `<details class="ma-det"><summary>${esc(t("ma.breakdown"))}</summary>`
+    + `<table class="ma-tbl"><thead><tr><th>${esc(t("ma.thComp"))}</th><th>${esc(t("ma.thMeas"))}</th><th class="num">${esc(t("ma.thScore"))}</th><th class="num">${esc(t("ma.thWeight"))}</th></tr></thead><tbody>`
+    + `<tr><td>${esc(t("ma.cSize"))}</td><td>${esc(sizeVal)}</td><td class="num">${fmtS(c.size.score)}</td><td class="num">${fmtW(c.size.weight)}</td></tr>`
+    + `<tr><td>${esc(t("ma.cEnergy"))}</td><td>${esc(energyVal)}</td><td class="num">${fmtS(c.energy.score)}</td><td class="num">${fmtW(c.energy.weight)}</td></tr>`
+    + `<tr><td>${esc(t("ma.cRedox"))}</td><td>${esc(rdxVal)}</td><td class="num">${fmtS(c.redox.score)}</td><td class="num">${fmtW(c.redox.weight)}</td></tr>`
+    + `<tr><td>${esc(t("ma.cFate"))}</td><td>${esc(fateVal)}</td><td class="num">${fmtS(c.fate.score)}</td><td class="num">${fmtW(c.fate.weight)}</td></tr>`
+    + `</tbody></table>`
+    + `<p class="ma-formula">${esc(t("ma.formula"))} <a class="link" data-docs="metabaxis" href="docs.html?lang=${docsLang()}#${docsLang()}-metabaxis" target="_blank" rel="noopener">${esc(t("obj.help"))}</a></p>`
+    + `</details></div>`;
+}
+
 /** Shared body of the pathway and cell-group panels: Properties · Actions · Results. */
 function rxnListHtml(kind, title, rxns, ss, canOpen, grpIdx = null) {
   const f = frame();
@@ -7233,6 +7335,7 @@ function rxnListHtml(kind, title, rxns, ss, canOpen, grpIdx = null) {
   const acts = `${openBtns}${ss >= 0 ? flexHtml(ss, rxns) : ""}`;
 
   const res = scopeCards(rxns, f)
+    + metabAxisCardHtml(rxns, ss)
     + pathwayResultsHtml(rxns, ss)
     + (nbTarget >= 0 ? neighborsHtml(nbTarget, grpIdx !== null) : "");
 

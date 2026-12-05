@@ -156,7 +156,9 @@ h3 { margin: 0; font-size: 16px; } h4 { margin: 14px 0 6px; font-size: 13px; }
 #viewOpts { display: flex; flex-wrap: wrap; justify-content: flex-end; max-width: 100%; gap: 4px 8px; align-items: center; background: var(--overlay); border: 1px solid var(--line); border-radius: 20px; padding: 3px 6px 3px 12px; backdrop-filter: blur(6px); pointer-events: auto; }
 #viewOpts .check { margin: 0; }
 .check.off { opacity: .45; cursor: not-allowed; }
-#viewOpts select { padding: 2px 6px; font-size: 12.5px; border-radius: 14px; }
+#viewOpts .vo-ctl { display: inline-flex; align-items: center; gap: 4px; margin: 0; font-size: 12px; color: var(--text); }
+#viewOpts .vo-lbl { font-size: 11px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+#viewOpts select { padding: 2px 6px; font-size: 12.5px; border-radius: 14px; color: var(--text); }
 #mapFocusBar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 10px; max-width: 100%; padding: 4px 10px; border-radius: 20px; background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 14%, transparent), color-mix(in srgb, var(--accent) 4%, transparent)), var(--overlay-strong, var(--overlay)); border: 1.5px solid color-mix(in srgb, var(--accent) 55%, var(--line)); box-shadow: 0 4px 16px var(--shadow, rgba(0, 0, 0, .26)); backdrop-filter: blur(8px); pointer-events: auto; }
 #mapFocusBar .mfb-ctl { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 12px; color: var(--text); }
 #mapFocusBar .mfb-lbl { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--accent); white-space: nowrap; }
@@ -843,3 +845,24 @@ details.sec2[open] > summary { color: var(--text); margin-bottom: 6px; }
 .rr-role.altRoute { color: var(--ok); border-color: rgba(95, 211, 141, .45); background: rgba(95, 211, 141, .1); }
 .rr-role.reversed { color: #b589ff; border-color: rgba(181, 137, 255, .45); background: rgba(181, 137, 255, .1); }
 .rr-leg-note { font-size: 11px; color: var(--muted); margin: 6px 0 2px; line-height: 1.4; }
+/* Catabolic <-> Anabolic pathway index card & breakdown */
+.ma-card { margin: 8px 0 10px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--field); font-size: 12px; }
+.ma-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 6px; }
+.ma-head-l { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ma-badge { display: inline-block; font-size: 10.5px; font-weight: 700; padding: 1px 7px; border-radius: 10px; border: 1px solid var(--line); }
+.ma-badge.catabolic { color: #e07b39; border-color: rgba(224, 123, 57, .45); background: rgba(224, 123, 57, .12); }
+.ma-badge.amphibolic { color: var(--muted); border-color: var(--line); background: var(--panel2); }
+.ma-badge.anabolic { color: #2f9e6f; border-color: rgba(47, 158, 111, .45); background: rgba(47, 158, 111, .12); }
+.ma-score { font-weight: 700; font-variant-numeric: tabular-nums; font-size: 12.5px; }
+.ma-mode { font-size: 10.5px; color: var(--muted); }
+.ma-bar-wrap { position: relative; height: 8px; border-radius: 4px; background: linear-gradient(90deg, rgba(224,123,57,.55), rgba(140,150,175,.28) 50%, rgba(47,158,111,.55)); margin: 4px 0 3px; }
+.ma-bar-mid { position: absolute; left: 50%; top: -1px; bottom: -1px; width: 1px; background: var(--muted); opacity: .6; }
+.ma-pip { position: absolute; top: 50%; width: 11px; height: 11px; border-radius: 50%; background: var(--text); border: 2px solid var(--field); transform: translate(-50%, -50%); box-shadow: 0 0 0 1px var(--line); }
+.ma-ends { display: flex; justify-content: space-between; font-size: 10px; color: var(--muted); margin-bottom: 4px; }
+.ma-det { margin-top: 5px; border-top: 1px solid var(--line-soft); padding-top: 5px; }
+.ma-det > summary { cursor: pointer; font-size: 11.5px; color: var(--accent); user-select: none; }
+.ma-tbl { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 6px; font-variant-numeric: tabular-nums; }
+.ma-tbl th { text-align: left; font-size: 10px; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--line); padding: 3px 4px; }
+.ma-tbl td { padding: 4px 4px; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+.ma-tbl .num { text-align: right; white-space: nowrap; }
+.ma-formula { font-size: 10.5px; color: var(--muted); margin: 5px 0 0; line-height: 1.4; }

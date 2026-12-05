@@ -38,12 +38,14 @@
 </ul>
 <h3>Mode clair et sombre</h3>
 <p>Le bouton lune/soleil à droite de la barre supérieure passe du thème sombre (par défaut) à un thème clair aux surfaces pastel douces. Les couleurs des données (marquage, variation, énergie libre) sont les mêmes dans les deux ; seuls changent le fond, les panneaux et les éléments neutres. Le navigateur mémorise le choix, qui s'applique aussi à cette page.</p>
-<h3>Trois façons d'organiser la carte</h3>
+<h3>Cinq façons d'organiser la carte</h3>
 <div class="tablebox"><table>
   <tr><th>Grouper</th><th>Ce que l'on voit</th><th>Utile pour</th></tr>
   <tr><td><b>Cellule</b> (par défaut)</td><td>Réactions groupées par compartiment et par voie, disposées comme une cellule : cytosol, mitochondrie, réticulum, Golgi, lysosome, peroxysome, noyau et le milieu extérieur. Les réactions qui traversent une membrane sont posées dessus.</td><td>Voir où les choses se passent et ce qui est transporté.</td></tr>
-  <tr><td><b>Voies</b></td><td>Une bulle par voie, placées de façon que les voies qui partagent des métabolites soient proches.</td><td>Une vue d'ensemble des voies actives.</td></tr>
   <tr><td><b>Cascade</b></td><td>Voies en rangées, ordonnées selon le nombre d'étapes de réaction qui les séparent du milieu : nutriments en haut, produits lointains en bas. Dans une voie, la même idée donne une chaîne de haut en bas comme dans les manuels.</td><td>Lire le métabolisme comme un flux des nutriments vers les produits.</td></tr>
+  <tr><td><b>Nœud papillon</b></td><td>Nœud papillon métabolique dynamique (<a href="#fr-metabaxis">section 8</a>) : Catabolisme à gauche, cœur amphibolique au centre, Anabolisme à droite, avec les échanges centrés au-dessus.</td><td>Visualiser la convergence catabolique et la divergence biosynthétique.</td></tr>
+  <tr><td><b>Double axe</b></td><td>Vue 2D dynamique combinant <b>Cascade</b> en vertical (étapes depuis le milieu) et <b>Catabolisme ↔ Anabolisme</b> en horizontal (<a href="#fr-metabaxis">section 8</a>).</td><td>Séparer simultanément profondeur métabolique et rôle catabolique/anabolique.</td></tr>
+  <tr><td><b>Proximité</b></td><td>Une bulle par voie, placée selon la proximité moyenne des métabolites partagés (avec un espacement minimal), de sorte que les métabolites sortant d'une voie tendent à entrer dans ses voisines directes.</td><td>Une vue topologique claire des voies directement couplées.</td></tr>
 </table></div>
 <h3>Lire la carte</h3>
 <ul>
@@ -597,6 +599,9 @@
 </ul>
 <p><b>Validation.</b> Sur <i>E. coli</i> iML1515, MOMA-slack retrouve les substrats/produits canoniques dans le top 5 pour 5/5 knockouts centraux actifs (<code>ΔsdhA</code>, <code>ΔpfkA+pfkB</code>, <code>Δzwf</code>, <code>Δicd</code>, <code>Δgnd</code>), et le MDF (<code>B* = 1,53 kJ/mol</code>) corrèle avec les concentrations absolues mesurées dans <code>ST002076</code> (Spearman ρ = 0,633, <i>n</i> = 18). Sur Human-GEM, les cibles canoniques des KO <code>SDHB</code>, <code>FH</code>, <code>DHODH</code> et <code>ASS1</code> figurent toutes dans le top 3 (MDF <code>B* = 0,84 kJ/mol</code>).</p>
 <div class="note"><b>Limites.</b> MOMA-slack ne détecte que les enzymes portant un flux actif dans la référence <b>A</b>. Les deux méthodes ignorent la cinétique enzymatique (<i>K</i><sub>m</sub>, allostérie) et doivent être lues comme des hypothèses qualitatives classées plutôt que des concentrations quantitatives.</div>
+
+<h3 id="fr-metabaxis">Orientation métabolique (indice Catabolique ↔ Anabolique, Nœud papillon &amp; Double axe)</h3>
+<p>Chaque fiche de voie affiche un indice continu <code>I ∈ [−1, +1]</code> (<b>Catabolique</b> ≤ −0,18, <b>Amphibolique</b>, <b>Anabolique</b> ≥ +0,18), qui gouverne aussi l'axe horizontal dynamique des vues <b>Nœud papillon</b> et <b>Double axe</b>. Calculé sur la stœchiométrie nette à la frontière de la voie <code>Δn<sub>m</sub> = Σ S<sub>m,j</sub>·v<sub>j</sub></code> (les intermédiaires internes s'annulent), il combine quatre composantes : <b>Taille moléculaire</b> (nombre moyen de C entrants vs sortants, queue C<sub>21</sub> du CoA soustraite, poids 0,38), <b>Bilan énergétique</b> (ATP/NTP net, poids 0,30), <b>Redox &amp; oxydation du C</b> (consommation de NADPH vs production de NADH/QH<sub>2</sub>, O<sub>2</sub> respiratoire et Δγ<sub>C</sub>, poids 0,22) et <b>Biomasse vs excrétion</b> (poids 0,14). Les pseudo-réactions d'échange et le transport pur sont fixés à <code>0</code>.</p>
 
 <h2 id="fr-medium">9. Le milieu</h2>
 <p>Un modèle stœchiométrique n'a pas de concentrations, seulement des limites d'absorption. L'application convertit chaque concentration en vitesse d'absorption maximale par une règle de saturation :</p>

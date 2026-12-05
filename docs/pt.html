@@ -38,12 +38,14 @@
 </ul>
 <h3>Modo claro e escuro</h3>
 <p>O botão de lua/sol à direita da barra superior alterna entre o tema escuro (padrão) e um tema claro com superfícies em tons pastel suaves. As cores dos dados (marcação, alteração, energia livre) são as mesmas nos dois; só mudam o fundo, os painéis e as marcas neutras. O navegador lembra a escolha, que também se aplica a esta página.</p>
-<h3>Três formas de organizar o mapa</h3>
+<h3>Cinco formas de organizar o mapa</h3>
 <div class="tablebox"><table>
   <tr><th>Agrupar</th><th>O que se vê</th><th>Útil para</th></tr>
   <tr><td><b>Célula</b> (padrão)</td><td>Reações agrupadas por compartimento e via, dispostas como uma célula: citosol, mitocôndria, retículo, Golgi, lisossomo, peroxissomo, núcleo e o meio exterior. As reações que atravessam uma membrana ficam sobre ela.</td><td>Ver onde as coisas acontecem e o que é transportado.</td></tr>
-  <tr><td><b>Vias</b></td><td>Uma bolha por via, colocadas de modo que as vias que partilham metabólitos fiquem próximas.</td><td>Uma visão geral de quais vias estão ativas.</td></tr>
   <tr><td><b>Cascata</b></td><td>Vias em filas, ordenadas pelo número de passos de reação que as separam do meio: nutrientes em cima, produtos distantes embaixo. Dentro de uma via, a mesma ideia dá uma cadeia de cima para baixo como nos livros didáticos.</td><td>Ler o metabolismo como um fluxo de nutrientes para produtos.</td></tr>
+  <tr><td><b>Gravata (Bowtie)</b></td><td>Gravata metabólica dinâmica (<a href="#pt-metabaxis">seção 8</a>): Catabolismo à esquerda, núcleo anfibólico no centro, Anabolismo à direita, com troca/demanda centrada acima.</td><td>Ver a convergência do catabolismo e a divergência da biossíntese.</td></tr>
+  <tr><td><b>Duplo eixo</b></td><td>Vista 2D dinâmica combinando <b>Cascata</b> na vertical (passos desde o meio) e <b>Catabolismo ↔ Anabolismo</b> na horizontal (<a href="#pt-metabaxis">seção 8</a>).</td><td>Separar ao mesmo tempo profundidade metabólica e papel catabólico/anabólico.</td></tr>
+  <tr><td><b>Proximidade</b></td><td>Uma bolha por via, posicionada pela proximidade média de metabólitos partilhados (mantendo uma distância mínima entre bolhas), de modo que os metabólitos que saem de uma via tendam a entrar nas vias vizinhas.</td><td>Uma visão topológica limpa das vias diretamente acopladas.</td></tr>
 </table></div>
 <h3>Como ler o mapa</h3>
 <ul>
@@ -597,6 +599,9 @@
 </ul>
 <p><b>Validação.</b> Em <i>E. coli</i> iML1515, o MOMA-slack recupera substrato e produto canônicos no top 5 em 5/5 knockouts centrais ativos (<code>ΔsdhA</code>, <code>ΔpfkA+pfkB</code>, <code>Δzwf</code>, <code>Δicd</code>, <code>Δgnd</code>), e o MDF (<code>B* = 1,53 kJ/mol</code>) correlaciona com concentrações absolutas medidas em <code>ST002076</code> (Spearman ρ = 0,633, <i>n</i> = 18). Em Human-GEM, os alvos canônicos de <code>SDHB</code>-, <code>FH</code>-, <code>DHODH</code>- e <code>ASS1</code>-KO ficam todos no top 3 (MDF <code>B* = 0,84 kJ/mol</code>).</p>
 <div class="note"><b>Limitações.</b> O MOMA-slack só detecta enzimas que carregavam fluxo ativo na referência <b>A</b>. Ambos os métodos não modelam cinética enzimática (<i>K</i><sub>m</sub>, alosteria) e devem ser lidos como hipóteses qualitativas ordenadas, não como concentrações quantitativas exatas.</div>
+
+<h3 id="pt-metabaxis">Orientação metabólica (índice Catabólico ↔ Anabólico, Gravata &amp; Duplo eixo)</h3>
+<p>Cada ficha de via apresenta um índice contínuo <code>I ∈ [−1, +1]</code> (<b>Catabólica</b> ≤ −0,18, <b>Anfibólica</b>, <b>Anabólica</b> ≥ +0,18), que também comanda o eixo horizontal dinâmico das vistas <b>Gravata (Bowtie)</b> e <b>Duplo eixo</b>. Calculado pela estequiometria líquida na fronteira da via <code>Δn<sub>m</sub> = Σ S<sub>m,j</sub>·v<sub>j</sub></code> (intermediários internos se cancelam), combina quatro componentes: <b>Tamanho molecular</b> (média de C que entram vs. saem, descontando a cauda C<sub>21</sub> do CoA, peso 0,38), <b>Balanço energético</b> (ATP/NTP líquido, peso 0,30), <b>Redox e oxidação do C</b> (consumo de NADPH vs. geração de NADH/QH<sub>2</sub>, O<sub>2</sub> respiratório e Δγ<sub>C</sub>, peso 0,22) e <b>Biomassa vs. excreção</b> (peso 0,14). As pseudorreações de troca e o transporte puro permanecem neutros em <code>0</code>.</p>
 
 <h2 id="pt-medium">9. O meio</h2>
 <p>Um modelo estequiométrico não tem concentrações, só limites de captação. A aplicação converte cada concentração numa taxa máxima de captação com uma regra de saturação:</p>

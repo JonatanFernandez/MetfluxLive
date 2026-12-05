@@ -703,7 +703,7 @@ export class MapView {
     const ctx = this.ctx;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, this.w, this.h);
-    if (this.scene.guides) this._drawGuides(ctx);
+    if (this.scene.guides || this.scene.vGuides || this.scene.bowtieShape) this._drawGuides(ctx);
     if (this.scene.kind === "sub") this._drawSub(ctx);
     else if (this.scene.kind === "global") this._drawGlobal(ctx);
   }
@@ -713,7 +713,7 @@ export class MapView {
     const prevParts = this.options.particles, prevHover = this.hover, prevExt = this.extHover, prevPulse = this.pulse;
     if (staticFigure) { this.options.particles = false; this.hover = -1; this.extHover = null; this.pulse = null; }
     try {
-      if (this.scene.guides) this._drawGuides(ctx);
+      if (this.scene.guides || this.scene.vGuides || this.scene.bowtieShape) this._drawGuides(ctx);
       if (this.scene.kind === "sub") this._drawSub(ctx);
       else if (this.scene.kind === "global") this._drawGlobal(ctx);
     } finally {
@@ -721,15 +721,63 @@ export class MapView {
     }
   }
 
-  /** Cascade view: one faint line per level, labelled with its distance from the medium. */
+  /** Background guides: horizontal cascade levels, vertical Catabolic<->Anabolic zones, and Bowtie funnel silhouette. */
   _drawGuides(ctx) {
-    ctx.font = "11px Inter, system-ui, sans-serif"; ctx.textAlign = "left"; ctx.textBaseline = "bottom";
-    for (const g of this.scene.guides) {
-      const y = Math.round(this._sy(g.y)) + 0.5;
-      if (y < 44 || y > this.h - 8) continue;
-      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(this.w, y);
-      ctx.setLineDash([2, 6]); ctx.strokeStyle = TH.guide; ctx.lineWidth = 1; ctx.stroke(); ctx.setLineDash([]);
-      ctx.fillStyle = TH.guideText; ctx.fillText(g.label, 12, y - 3);
+    // Optional subtle bow-tie hourglass silhouette behind pathways
+    const bt = this.scene.bowtieShape;
+    if (bt) {
+      const hw = bt.halfW * 1.06, wh = bt.wingH * 1.08, wa = bt.waistH * 1.06;
+      const sxL = this._sx(-hw), sx0 = this._sx(0), sxR = this._sx(hw);
+      const syTopW = this._sy(-wh), syBotW = this._sy(wh);
+      const syTopC = this._sy(-wa), syBotC = this._sy(wa);
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(sxL, syTopW);
+      ctx.quadraticCurveTo(sx0, syTopC, sxR, syTopW);
+      ctx.lineTo(sxR, syBotW);
+      ctx.quadraticCurveTo(sx0, syBotC, sxL, syBotW);
+      ctx.closePath();
+      ctx.fillStyle = this.theme === "light" ? "rgba(120,110,95,0.045)" : "rgba(140,165,220,0.045)";
+      ctx.fill();
+      ctx.setLineDash([4, 6]);
+      ctx.strokeStyle = TH.guide;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+    // Horizontal guides (Cascade & Double-axis depth steps)
+    if (this.scene.guides?.length) {
+      ctx.font = "11px Inter, system-ui, sans-serif"; ctx.textAlign = "left"; ctx.textBaseline = "bottom";
+      for (const g of this.scene.guides) {
+        const y = Math.round(this._sy(g.y)) + 0.5;
+        if (y < 44 || y > this.h - 8) continue;
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(this.w, y);
+        ctx.setLineDash([2, 6]); ctx.strokeStyle = TH.guide; ctx.lineWidth = 1; ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = TH.guideText; ctx.fillText(g.label, 12, y - 3);
+      }
+    }
+    // Vertical axis dividers & zone headers (Catabolism <-> Amphibolism <-> Anabolism)
+    if (this.scene.vGuides?.length) {
+      ctx.save();
+      const topY = Math.max(54, this.scene.axisTopY !== undefined ? this._sy(this.scene.axisTopY) : 54);
+      const halfW = this.scene.axisHalfW || 20;
+      for (const divX of [-0.18 * halfW, 0.18 * halfW]) {
+        const x = Math.round(this._sx(divX)) + 0.5;
+        if (x < 10 || x > this.w - 10) continue;
+        ctx.beginPath(); ctx.moveTo(x, 42); ctx.lineTo(x, this.h - 8);
+        ctx.setLineDash([3, 6]); ctx.strokeStyle = TH.guide; ctx.lineWidth = 1; ctx.stroke(); ctx.setLineDash([]);
+      }
+      ctx.font = "600 11.5px Inter, system-ui, sans-serif";
+      ctx.textAlign = "center"; ctx.textBaseline = "top";
+      const labelY = Math.min(Math.max(48, topY - 22), this.h - 26);
+      for (const vg of this.scene.vGuides) {
+        const x = this._sx(vg.x);
+        if (x < 40 || x > this.w - 40) continue;
+        ctx.fillStyle = TH.guideText;
+        ctx.fillText(vg.label, x, labelY);
+      }
+      ctx.restore();
     }
   }
 

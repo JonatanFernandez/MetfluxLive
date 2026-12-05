@@ -342,18 +342,20 @@
         </div>
         <div id="stageRight">
           <div id="viewOpts">
-            <select id="groupSel" data-i18n-title="h.groupTitle">
+            <label class="vo-ctl"><span class="vo-lbl" data-i18n="group.label"></span><select id="groupSel" data-i18n-title="h.groupTitle">
               <option value="cell" data-i18n="group.cell" selected></option>
               <option value="cascade" data-i18n="group.cascade"></option>
+              <option value="bowtie" data-i18n="group.bowtie"></option>
+              <option value="double" data-i18n="group.double"></option>
               <option value="pathway" data-i18n="group.pathway"></option>
-            </select>
-            <select id="filterSel" data-i18n-title="h.filterTitle">
+            </select></label>
+            <label class="vo-ctl"><span class="vo-lbl" data-i18n="filter.labelLbl"></span><select id="filterSel" data-i18n-title="h.filterTitle">
               <option value="all" data-i18n="filter.all"></option>
               <option value="label" data-i18n="filter.label"></option>
               <option value="delta" data-i18n="filter.delta"></option>
               <option value="rev" data-i18n="filter.rev"></option>
               <option value="dlabel" data-i18n="filter.dlabel"></option>
-            </select>
+            </select></label>
             <label class="check" data-i18n-title="h.inactiveTitle"><input id="optInactive" type="checkbox" checked> <span data-i18n="h.inactive"></span></label>
             <label class="check" data-i18n-title="h.blockedTitle"><input id="optBlocked" type="checkbox" checked> <span data-i18n="h.blocked"></span></label>
             <label class="check"><input id="optParticles" type="checkbox" checked> <span data-i18n="h.particles"></span></label>

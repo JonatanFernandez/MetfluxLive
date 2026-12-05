@@ -38,12 +38,14 @@
 </ul>
 <h3>Modalità chiara e scura</h3>
 <p>Il pulsante luna/sole a destra della barra superiore passa dal tema scuro (predefinito) a un tema chiaro con superfici in tenui toni pastello. I colori dei dati (marcatura, variazione, energia libera) sono gli stessi in entrambi; cambiano solo lo sfondo, i pannelli e i segni neutri. Il browser ricorda la scelta, che vale anche per questa pagina.</p>
-<h3>Tre modi di organizzare la mappa</h3>
+<h3>Cinque modi di organizzare la mappa</h3>
 <div class="tablebox"><table>
   <tr><th>Raggruppa</th><th>Che cosa si vede</th><th>Utile per</th></tr>
   <tr><td><b>Cellula</b> (predefinito)</td><td>Reazioni raggruppate per compartimento e via, disposte come una cellula: citosol, mitocondrio, reticolo, Golgi, lisosoma, perossisoma, nucleo e il terreno esterno. Le reazioni che attraversano una membrana stanno su di essa.</td><td>Vedere dove avvengono le cose e che cosa viene trasportato.</td></tr>
-  <tr><td><b>Vie</b></td><td>Una bolla per via, collocate in modo che le vie che condividono metaboliti siano vicine.</td><td>Una panoramica delle vie attive.</td></tr>
   <tr><td><b>Cascata</b></td><td>Vie in righe, ordinate per il numero di passi di reazione che le separano dal terreno: nutrienti in alto, prodotti lontani in basso. Dentro una via la stessa idea dà una catena dall'alto in basso come nei libri di testo.</td><td>Leggere il metabolismo come un flusso dai nutrienti ai prodotti.</td></tr>
+  <tr><td><b>Farfalla (Bowtie)</b></td><td>Farfalla metabolica dinamica (<a href="#it-metabaxis">sezione 8</a>): Catabolismo a sinistra, nucleo anfibolico al centro, Anabolismo a destra, con scambio/domanda centrati sopra.</td><td>Vedere la convergenza del catabolismo e la divergenza della biosintesi.</td></tr>
+  <tr><td><b>Doppio asse</b></td><td>Vista 2D dinamica: <b>Cascata</b> in verticale (passi dal terreno) e <b>Catabolismo ↔ Anabolismo</b> in orizzontale (<a href="#it-metabaxis">sezione 8</a>).</td><td>Separare insieme profondità metabolica e ruolo catabolico/anabolico.</td></tr>
+  <tr><td><b>Prossimità</b></td><td>Una bolla per via, collocata per prossimità media di metaboliti condivisi (mantenendo una distanza minima), così che i metaboliti in uscita tendano a entrare nelle vie vicine.</td><td>Una panoramica topologica delle vie che scambiano metaboliti direttamente.</td></tr>
 </table></div>
 <h3>Leggere la mappa</h3>
 <ul>
@@ -597,6 +599,9 @@
 </ul>
 <p><b>Validazione.</b> In <i>E. coli</i> iML1515 MOMA-slack colloca substrati e prodotti canonici nella top 5 per 5/5 knockout centrali attivi (<code>ΔsdhA</code>, <code>ΔpfkA+pfkB</code>, <code>Δzwf</code>, <code>Δicd</code>, <code>Δgnd</code>), e l'MDF (<code>B* = 1,53 kJ/mol</code>) correla con le concentrazioni assolute di <code>ST002076</code> (Spearman ρ = 0,633, <i>n</i> = 18). In Human-GEM i bersagli canonici di <code>SDHB</code>-, <code>FH</code>-, <code>DHODH</code>- e <code>ASS1</code>-KO rientrano tutti nella top 3 (MDF <code>B* = 0,84 kJ/mol</code>).</p>
 <div class="note"><b>Limiti.</b> MOMA-slack rileva solo enzimi con flusso attivo nel riferimento <b>A</b>. Entrambi i metodi non modellano la cinetica enzimatica (<i>K</i><sub>m</sub>, allosteria) e vanno letti come ipotesi qualitative ordinate e non come concentrazioni quantitative.</div>
+
+<h3 id="it-metabaxis">Orientamento metabolico (indice Catabolico ↔ Anabolico, Farfalla &amp; Doppio asse)</h3>
+<p>Ogni scheda di via riporta un indice continuo <code>I ∈ [−1, +1]</code> (<b>Catabolica</b> ≤ −0,18, <b>Anfibolica</b>, <b>Anabolica</b> ≥ +0,18), che guida anche l'asse orizzontale dinamico delle viste <b>Farfalla (Bowtie)</b> e <b>Doppio asse</b>. Calcolato sulla stechiometria netta al confine della via <code>Δn<sub>m</sub> = Σ S<sub>m,j</sub>·v<sub>j</sub></code> (gli intermedi interni si elidono), combina quattro componenti: <b>Dimensione molecolare</b> (C medi in ingresso vs uscita, sottraendo la coda C<sub>21</sub> del CoA, peso 0,38), <b>Bilancio energetico</b> (ATP/NTP netto, peso 0,30), <b>Redox e ossidazione del C</b> (consumo di NADPH vs produzione di NADH/QH<sub>2</sub>, O<sub>2</sub> respiratorio e Δγ<sub>C</sub>, peso 0,22) e <b>Biomassa vs escrezione</b> (peso 0,14). Le pseudo-reazioni di scambio e il trasporto puro sono fissati a <code>0</code>.</p>
 
 <h2 id="it-medium">9. Il terreno</h2>
 <p>Un modello stechiometrico non ha concentrazioni, solo limiti all'assorbimento. L'applicazione converte ogni concentrazione in una velocità massima di assorbimento con una regola di saturazione:</p>
