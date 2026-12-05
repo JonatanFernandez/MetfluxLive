@@ -44,6 +44,8 @@ import { buildMembraneFamilies, compsUsedBySubsystem, subsystemFamily, buildEtcS
 import { buildRegulonScene, buildFocusScene } from "./scenes/regulon.js";
 import { findMetabolicPaths, suggestElementForBase } from "./core/pathfind.js";
 import { buildPathQueryScene } from "./scenes/pathquery.js";
+import { analyzeFluxRerouting, perturbationSeedRxns } from "./core/reroute.js";
+import { buildRerouteScene } from "./scenes/reroute.js";
 import { RXN_TAGS, classifyReaction, buildReactionTagIndex } from "./core/rxntags.js";
 import { pathwayExternalLinks } from "./core/pathwaylinks.js";
 import { geneExternalLinks, formatGprHtml } from "./core/genelinks.js";
@@ -634,6 +636,8 @@ function renderCrumbs() {
       ? t("crumb.regulon", { tf: cn.ref })
       : cn.type === "pathquery"
       ? `${S.model.bases[PQ.fromBase]?.n || "?"} → ${S.model.bases[PQ.toBase]?.n || "?"}`
+      : cn.type === "reroute"
+      ? t(RR.mode === "forward" ? "rr.crumbFwd" : "rr.crumbRev", { name: RR.title || "?" })
       : t("crumb.focus", { n: cn.type === "met" ? S.index.metName(cn.ref) : S.model.rxns[cn.ref].n });
     c.append(sep, cur);
   } else if (S.view.kind !== "global") {
@@ -809,6 +813,7 @@ function viewCardSel() {
   if (S.view.kind === "focus" && S.view.center?.type === "membrane") return { type: "membrane", base: S.view.center.ref, ss: S.view.center.ss ?? -1 };
   if (S.view.kind === "focus" && S.view.center?.type === "regulon") return { type: "regulon", tf: S.view.center.ref };
   if (S.view.kind === "focus" && S.view.center?.type === "pathquery") return { type: "pathquery" };
+  if (S.view.kind === "focus" && S.view.center?.type === "reroute") return { type: "reroute" };
   return null;
 }
 const trailEntry = (sel = S.sel) => ({ sel: sel ? { ...sel } : null, view: cloneView(S.view), cam: { ...map.cam } });
@@ -845,6 +850,9 @@ function restoreView(v, cam) {
         if (!rxns?.size || !openRegulonView(rxns, true, v.center.ref, v.center.routeIdx ?? 0)) openGlobal();
       } else if (v.center?.type === "pathquery") {
         if (PQ.fromBase >= 0 && PQ.toBase >= 0) runPathQuery(true);
+        else openGlobal();
+      } else if (v.center?.type === "reroute") {
+        if (RR.seedRxns.length || RR.perturbRef) runReroute(true);
         else openGlobal();
       } else openFocus(v.center);
     } else openSubsystem(v.ss, true, v.grp ?? null, !!v.part, true);
@@ -897,7 +905,7 @@ function applyGhosts(force = false) {
   // look like a dead end -- the reactions that feed or drain it are exactly what you want to click on
   // next. A metabolite-centred focus scene may not: it has already fanned them out by construction.
   const hosts = S.view.kind === "sub"
-    || (S.view.kind === "focus" && (S.view.center?.type === "regulon" || S.view.center?.type === "membrane" || S.view.center?.type === "pathquery"));
+    || (S.view.kind === "focus" && (S.view.center?.type === "regulon" || S.view.center?.type === "membrane" || S.view.center?.type === "pathquery" || S.view.center?.type === "reroute"));
   if (hosts && S.sel?.type === "met" && f && base.nodes.some((n) => n.type === 0 && n.ref === S.sel.met)) m = S.sel.met;
   if (m === null) { if (cur.ghostBase) { map.setScene(base, true); map.selected = -1; applyFrame(); } return; }
   if (!force && cur.ghostBase && cur.ghostOf === m && cur.ghostResult === S.result && cur.ghostFrame === S.frameIdx) return;
@@ -1225,6 +1233,217 @@ function pathQueryHtml() {
   return h;
 }
 
+// -------------------------------------- perturbation compensation / reroute ----
+const RR = {
+  mode: "forward",       // "forward" ("How did the cell compensate?") | "reverse" ("Why did reaction X change?")
+  title: "",
+  perturbRef: null,      // optional single perturbation item { type, ref, a } when launched from #perturbList
+  seedRxns: [],
+  sourceRxns: [],
+  perturbedGenes: [],
+  maxHops: 3,
+  includeCofactors: true,
+  showTable: false,
+  result: null,
+  rxnNodeIdx: new Map(),
+};
+
+async function openPerturbCompensation(p = null) {
+  if (!S.model) return;
+  if (!frame()?.ref) {
+    await run();
+    if (!frame()?.ref) return;
+  }
+  const seeds = perturbationSeedRxns(S.model, S.perturb, p);
+  RR.mode = "forward";
+  RR.perturbRef = p;
+  RR.title = p
+    ? (p.type === "gene" ? geneSymbol(p.ref) : (S.model.rxns[p.ref]?.n || S.model.rxns[p.ref]?.id || ""))
+    : t("rr.allPerturbs");
+  RR.seedRxns = seeds.rxns;
+  RR.sourceRxns = seeds.rxns;
+  RR.perturbedGenes = [...seeds.genes];
+  RR.maxHops = 3;
+  runReroute(false);
+}
+
+function openReactionReroute(j, mode = "auto") {
+  const f = frame();
+  if (!S.model || !f?.ref || !S.model.rxns[j]) return;
+  const r = S.model.rxns[j];
+  const pertSeeds = perturbationSeedRxns(S.model, S.perturb);
+  const dMag = Math.abs(f.v[j]) - Math.abs(f.ref.v[j]);
+  const resolvedMode = mode === "forward" || (mode === "auto" && dMag < -1e-8 && (pertSeeds.rxns.includes(j) || !pertSeeds.rxns.length))
+    ? "forward" : "reverse";
+  RR.mode = resolvedMode;
+  RR.perturbRef = null;
+  RR.title = r.n || r.id;
+  RR.seedRxns = [j];
+  RR.sourceRxns = resolvedMode === "forward" ? [j] : pertSeeds.rxns;
+  RR.perturbedGenes = [...pertSeeds.genes];
+  RR.maxHops = resolvedMode === "reverse" ? 5 : 3;
+  runReroute(false);
+}
+
+function runReroute(refresh = false) {
+  const f = frame();
+  if (!S.model || !f?.ref) {
+    if (refresh && S.view?.center?.type === "reroute") { S.sel = null; openGlobal(); renderDetails(); }
+    return;
+  }
+  // Re-sync perturbation seeds on live refresh (e.g. after adding an isoenzyme knockdown)
+  if (refresh && RR.mode === "forward") {
+    const activePert = RR.perturbRef && S.perturb.includes(RR.perturbRef) ? RR.perturbRef : null;
+    if (S.perturb.length) {
+      const seeds = perturbationSeedRxns(S.model, S.perturb, activePert);
+      RR.seedRxns = seeds.rxns;
+      RR.sourceRxns = seeds.rxns;
+      RR.perturbedGenes = [...seeds.genes];
+      RR.title = activePert
+        ? (activePert.type === "gene" ? geneSymbol(activePert.ref) : (S.model.rxns[activePert.ref]?.n || S.model.rxns[activePert.ref]?.id || ""))
+        : (S.perturb.length === 1 ? (S.perturb[0].type === "gene" ? geneSymbol(S.perturb[0].ref) : S.model.rxns[S.perturb[0].ref]?.n) : S.perturb.map((x) => (x.type === "gene" ? geneSymbol(x.ref) : S.model.rxns[x.ref]?.id)).join(" + "));
+    }
+  } else if (refresh && RR.mode === "reverse") {
+    const seeds = perturbationSeedRxns(S.model, S.perturb);
+    RR.sourceRxns = seeds.rxns;
+    RR.perturbedGenes = [...seeds.genes];
+  }
+
+  RR.result = analyzeFluxRerouting(
+    { model: S.model, index: S.index, vRef: f.ref.v, vCur: f.v },
+    {
+      mode: RR.mode,
+      seedRxns: RR.seedRxns,
+      sourceRxns: RR.sourceRxns,
+      perturbedGenes: RR.perturbedGenes,
+      maxHops: RR.maxHops,
+      includeCofactors: RR.includeCofactors,
+    },
+  );
+  const { scene, rxnNodeIdx } = buildRerouteScene({ model: S.model, index: S.index }, RR.result);
+  RR.rxnNodeIdx = rxnNodeIdx;
+
+  if (!refresh && !NAV.restoring) {
+    if (S.sel && S.sel.type !== "reroute") descend({ type: "reroute" });
+    else navPush();
+  }
+  S.view = { kind: "focus", ss: -1, center: { type: "reroute", ref: `${RR.mode}:${RR.title}` } };
+  $("listView").hidden = true;
+  if (scene) {
+    map.setScene(scene, refresh);
+    if (!refresh) map.fit(false, true);
+  } else {
+    map.setScene({ kind: "empty", nodes: [], edges: [] }, true);
+  }
+  S.sel = { type: "reroute" };
+  renderCrumbs();
+  applyFrame();
+  renderDetails();
+}
+
+function rerouteHtml() {
+  const { model } = S, res = RR.result, f = frame();
+  const titleTxt = RR.mode === "forward"
+    ? t("rr.fwdTitle", { name: RR.title || "?" })
+    : t("rr.revTitle", { name: RR.title || "?" });
+  let h = `<div class="kind">${esc(t("rr.kind"))}</div><h3>${esc(titleTxt)}</h3>`;
+
+  // Live controls: search depth + private cofactors toggle
+  h += `<div class="pq-live">`
+    + `<div class="pq-live-row">`
+    + `<label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)"><span>${esc(t("rr.hops"))}</span>`
+    + `<select id="rrLiveHops">${[2, 3, 4, 5].map((k) => `<option value="${k}"${RR.maxHops === k ? " selected" : ""}>${k}</option>`).join("")}</select></label>`
+    + `<label class="pq-chk" style="margin:0"><input type="checkbox" id="rrLiveCof"${RR.includeCofactors ? " checked" : ""}> <span>${esc(t("rr.privCof"))}</span></label>`
+    + `</div>`
+    + `</div>`;
+
+  if (!res || !f?.ref) return h + `<p class="meta">${esc(t("rr.noRef"))}</p>`;
+
+  if (res.reason === "isoenzymeBuffered") {
+    const isos = (res.isoenzymes || []).map((g) => `<code>${esc(geneSymbol(g))}</code>`).join(", ");
+    h += `<div class="note warnbox">${t("rr.isoBuffered", { genes: isos || "?" })}</div>`;
+    if (res.isoenzymes?.length) {
+      h += `<div class="rr-iso-acts">` + res.isoenzymes.map((g) => `<button type="button" data-rr-addgene="${esc(g)}">${esc(t("rr.addIsoBtn", { gene: geneSymbol(g) }))}</button>`).join("") + `</div>`;
+    }
+    return h;
+  }
+  if (res.reason === "noFluxChange") {
+    return h + `<div class="note">${esc(t("rr.noFluxChange"))}</div>`;
+  }
+  if (res.reason === "noDirectBridge") {
+    const j0 = RR.seedRxns[0];
+    h += `<div class="note warnbox">${esc(t("rr.noBridge"))}</div>`;
+    if (j0 !== undefined) {
+      h += `<div class="actions"><button type="button" id="rrCheckFva">${esc(t("rr.checkFva"))}</button><button type="button" data-go="rxn:${j0}">${esc(t("rr.openRxn"))}</button></div>`;
+    }
+  } else if (res.reason === "isolatedDrop") {
+    h += `<div class="note">${esc(t("rr.isolatedDrop"))}</div>`;
+  }
+
+  // Deterministic mechanism findings
+  if (res.findings?.length) {
+    h += `<div class="rr-findings">`;
+    for (const fn of res.findings.slice(0, 8)) {
+      const rObj = model.rxns[fn.rxn];
+      const rLbl = `<span class="linkish" data-go="rxn:${fn.rxn}">${esc(rObj.id)}</span>`;
+      if (fn.kind === "isoenzymeBypass") {
+        const bObj = model.rxns[fn.ofRxn];
+        const bLbl = `<span class="linkish" data-go="rxn:${fn.ofRxn}">${esc(bObj.id)}</span>`;
+        const isos = fn.isoenzymes.map((g) => `<b>${esc(geneSymbol(g))}</b>`).join(", ");
+        h += `<div class="rr-find iso" data-rr-hover="${fn.rxn}"><span class="rr-badge">${esc(t("rr.role.isoenzymeBypass"))}</span>${t("rr.findIso", { pct: fn.pct ?? "—", blocked: bLbl, alt: rLbl, genes: isos })}</div>`;
+      } else if (fn.kind === "parallelBypass") {
+        const bObj = model.rxns[fn.ofRxn];
+        const bLbl = `<span class="linkish" data-go="rxn:${fn.ofRxn}">${esc(bObj.id)}</span>`;
+        h += `<div class="rr-find iso" data-rr-hover="${fn.rxn}"><span class="rr-badge">${esc(t("rr.role.parallelBypass"))}</span>${t("rr.findParallel", { pct: fn.pct ?? "—", blocked: bLbl, alt: rLbl })}</div>`;
+      } else if (fn.kind === "cofactorRecycler") {
+        const cofTxt = fn.cofactors.map(esc).join(" / ");
+        const partTxt = fn.partners.map((pj) => `<span class="linkish" data-go="rxn:${pj}">${esc(model.rxns[pj].id)}</span>`).join(", ");
+        h += `<div class="rr-find cof" data-rr-hover="${fn.rxn}"><span class="rr-badge">${esc(t("rr.role.cofactorRecycler"))}</span>${t("rr.findCof", { rxn: rLbl, cof: cofTxt, partners: partTxt })}</div>`;
+      } else if (fn.kind === "altRoute") {
+        h += `<div class="rr-find" data-rr-hover="${fn.rxn}"><span class="rr-badge">${esc(t("rr.role.altRoute"))}</span>${t("rr.findAlt", { rxn: rLbl, name: esc(rObj.n || rObj.id), dv: (fn.dv >= 0 ? "+" : "") + fmtFlux(fn.dv) })}</div>`;
+      }
+    }
+    h += `</div>`;
+  }
+
+  // 1-click button to also knock down any bypassing OR isoenzyme (e.g. SCD5!)
+  if (res.bypassGenes?.length) {
+    const newGenes = res.bypassGenes.filter((g) => !S.perturb.some((p) => p.type === "gene" && p.ref === g));
+    if (newGenes.length) {
+      h += `<div class="rr-iso-acts">`
+        + newGenes.map((g) => `<button type="button" class="primary" data-rr-addgene="${esc(g)}">${esc(t("rr.addIsoBtn", { gene: geneSymbol(g) }))}</button>`).join("")
+        + `</div>`;
+    }
+  }
+
+  if (res.mets?.some((m) => m.kind === "cofactor")) {
+    h += `<div class="rr-leg-note">${esc(t("rr.dashLegend"))}</div>`;
+  }
+
+  // Complementary detail table ("View detail in table")
+  if (res.rxns?.length) {
+    const refLbl = f.ref.scen ? esc(f.ref.scen.name) : esc(t("rxn.ref"));
+    const rowsHtml = res.rxns.map((x) => {
+      const sign = x.dv > 0 ? "+" : "";
+      const roleKey = `rr.role.${x.role}`;
+      const roleTxt = t(roleKey);
+      return `<tr data-go="rxn:${x.j}" data-rr-hover="${x.j}" title="${esc(x.id + " · " + x.name + (x.sub ? " (" + x.sub + ")" : ""))}">`
+        + `<td><b>${esc(x.id)}</b><div class="meta" style="margin:0;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x.name)}</div></td>`
+        + `<td><span class="rr-role ${esc(x.role)}">${esc(roleTxt)}</span></td>`
+        + `<td class="rr-gpr" title="${esc(x.gpr)}">${esc(x.gpr || "—")}</td>`
+        + `<td class="num">${fmtFlux(x.vRef)} → <b>${fmtFlux(x.vCur)}</b><div class="meta" style="margin:0">Δ ${sign}${fmtFlux(x.dv)}</div></td>`
+        + `</tr>`;
+    }).join("");
+    h += `<details class="rr-tbl-det" id="rrTblDet"${RR.showTable ? " open" : ""}>`
+      + `<summary><span>${esc(t("rr.tableTitle", { n: res.rxns.length }))}</span><button type="button" class="link" id="rrCopyTsv">${esc(t("rr.copyTsv"))}</button></summary>`
+      + `<div class="rr-tbl-wrap"><table class="rr-tbl"><thead><tr>`
+      + `<th>${esc(t("rr.thRxn"))}</th><th>${esc(t("rr.thRole"))}</th><th>GPR</th><th class="num">${refLbl} → ${esc(t("rr.thNow"))}</th>`
+      + `</tr></thead><tbody>${rowsHtml}</tbody></table></div></details>`;
+  }
+
+  return h;
+}
+
 /** Browse all reactions in the model sharing an enzymatic / moiety tag (e.g. Carboxylation). */
 function rxnTagHtml(tagId) {
   const { model } = S, f = frame();
@@ -1287,16 +1506,33 @@ function demoApi() {
   const settle = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
   const DLG_IDS = { exo: "exoDialog", mtb: "mtbDialog", reg: "regDialog", rna: "rnaDialog" };
   const closeAllDialogs = () => { for (const id of Object.values(DLG_IDS)) if ($(id)?.open) $(id).close(); };
-  // Non-destructive modal switcher for tour Back/Next: re-opens the already-populated dialog without clearing results.
+  // Non-destructive modal & view switcher for tour Back/Next: re-opens dialogs or ad-hoc views without clearing results.
   const onStep = async (step) => {
-    if (step.open === undefined) return;
-    if (!step.open) { closeAllDialogs(); await settle(); return; }
-    const targetId = DLG_IDS[step.open];
-    if (!targetId) return;
-    for (const [k, id] of Object.entries(DLG_IDS)) if (k !== step.open && $(id)?.open) $(id).close();
-    const dlg = $(targetId);
-    if (dlg && !dlg.open) dlg.showModal();
-    await settle();
+    if (step.open !== undefined) {
+      if (!step.open) { closeAllDialogs(); await settle(); }
+      else {
+        const targetId = DLG_IDS[step.open];
+        if (targetId) {
+          for (const [k, id] of Object.entries(DLG_IDS)) if (k !== step.open && $(id)?.open) $(id).close();
+          const dlg = $(targetId);
+          if (dlg && !dlg.open) dlg.showModal();
+          await settle();
+        }
+      }
+    }
+    if (step.view === "reroute") {
+      if (S.view?.center?.type !== "reroute") await openPerturbCompensation(S.perturb[0] || null);
+      if (step.showTable !== undefined && RR.showTable !== step.showTable) {
+        RR.showTable = step.showTable;
+        renderDetails();
+      }
+      await settle();
+    } else if (step.view === "global" && S.view?.center?.type === "reroute") {
+      S.sel = null;
+      openGlobal();
+      renderDetails();
+      await settle();
+    }
   };
   let lastScId = null;
   return {
@@ -3552,6 +3788,7 @@ async function run() {
     else setStatus(() => t("status.done", { mode: mode === "steady" ? t("status.steady") : t("status.dynamic", { n: res.solves }), s: secs }) + (last.converged === false ? t("status.notconv") : "") + (res.frames.some((f) => f.relaxed) ? t("status.relaxed") : ""), false, "done");
     setupTimeline();
     if (S.view?.kind === "focus" && S.view.center?.type === "pathquery" && PQ.fromBase >= 0 && PQ.toBase >= 0) runPathQuery(true);
+    else if (S.view?.kind === "focus" && S.view.center?.type === "reroute") runReroute(true);
     else { applyFrame(); applyGhosts(true); renderDetails(); }
     if (S.poolMode !== "none" && last.status === "optimal") runPoolPred();
     if (mode === "dynamic" && res.frames.length > 1) { S.frameIdx = 0; $("timeSlider").value = 0; applyFrame(); startPlay(); }
@@ -4553,9 +4790,11 @@ function renderPerturb() {
     const show = () => { out.textContent = p.a === 0 ? t("pert.ko") : Math.round(100 * p.a) + " %"; out.classList.toggle("ko", p.a === 0); };
     show();
     sl.oninput = () => { p.a = +sl.value / 100; show(); changed(); };
+    const why = document.createElement("button"); why.className = "pert-why"; why.textContent = "↳"; why.title = t("rr.compTip");
+    why.onclick = () => openPerturbCompensation(p);
     const rm = document.createElement("button"); rm.textContent = "✕"; rm.title = t("pert.removeTitle");
     rm.onclick = () => { S.perturb = S.perturb.filter((x) => x !== p); renderPerturb(); changed(); };
-    row.append(name, sl, out, rm);
+    row.append(name, sl, out, why, rm);
     list.appendChild(row);
   }
 }
@@ -4830,6 +5069,7 @@ function selLabel(entry) {
     case "regulon": return sel.tf;
     case "membrane": return sel.base;
     case "pathquery": return `${model.bases[PQ.fromBase]?.n || "?"} → ${model.bases[PQ.toBase]?.n || "?"}`;
+    case "reroute": return t(RR.mode === "forward" ? "rr.crumbFwd" : "rr.crumbRev", { name: RR.title || "?" });
     case "rxntag": return t("rtag." + sel.tag);
     default: return "";
   }
@@ -4933,7 +5173,18 @@ function changedHtml(f) {
   // against a scenario the arrows read "scenario → shown"; against the perturbation reference, "reference → perturbed"
   const unit = (f.ref.scen ? `${t("cmp.metTitle", { name: esc(f.ref.scen.name), cur: esc(compare.shownName()) })} · ${n}` : t("sum.changedUnit", { n })) + (nRev ? ` · <span style="color:${revColor()}">⇄ ${t("sum.revCount", { n: nRev })}</span>` : "");
   return `<h4>${t("sum.changed")}${small(unit)}</h4>` +
-    bars(rows.slice(0, 12).map(([name, d, j]) => [(fluxChange(f.ref.v[j], f.v[j]).kind === "rev" ? "⇄ " : "") + name, `${fmtFlux(f.ref.v[j])} → ${fmtFlux(f.v[j])}`, `rxn:${j}`, d / mx]), `linear-gradient(90deg,${deltaColor(-1)},${deltaColor(1)})`, true);
+    rows.slice(0, 12).map(([name, d, j]) => {
+      const a = f.ref.v[j], b = f.v[j], rev = fluxChange(a, b).kind === "rev";
+      const isDrop = Math.abs(b) < Math.abs(a) - 1e-8 && !rev;
+      const lbl = (rev ? "⇄ " : "") + name;
+      const tip = t(isDrop ? "rr.compTip" : "rr.whyTip");
+      return `<div class="bar-row wide has-why" data-go="rxn:${j}">`
+        + `<span class="nm" title="${esc(lbl)}">${esc(lbl)}</span>`
+        + `<span class="val">${fmtFlux(a)} → ${fmtFlux(b)}</span>`
+        + `<button type="button" class="bar-why" data-rr-rxn="${j}" title="${esc(tip)}" aria-label="${esc(tip)}">↳</button>`
+        + `<div class="bar"><i style="width:${Math.max(1.5, 100 * (d / mx))}%;background:linear-gradient(90deg,${deltaColor(-1)},${deltaColor(1)})"></i></div>`
+        + `</div>`;
+    }).join("");
 }
 
 /** Cached single-reaction FVA entry for `j` in the current solution (or synthesized from pathway FVA at 100%). */
@@ -6795,7 +7046,12 @@ function rxnHtml(j) {
     </dl>`;
 
   // ---- 2. Actions ----
-  const acts = `<div class="actions"><button data-act="perturb">${t("pert.button")}</button><button data-act="objective">${t("rxn.useObjective")}</button><button data-act="fva" title="${t("rxn.fvaTitle")}">${t("rxn.fva")}</button></div><div id="fvaOut">${renderRxnFvaHtml(rxnFvaFor(j))}</div>`
+  const rrBtn = f?.ref && Math.abs(v - f.ref.v[j]) > 1e-8
+    ? (Math.abs(v) < Math.abs(f.ref.v[j]) - 1e-8
+      ? `<button data-act="rerouteFwd" title="${esc(t("rr.compTip"))}">↳ ${esc(t("rr.compBtn"))}</button>`
+      : `<button data-act="rerouteRev" title="${esc(t("rr.whyTip"))}">↳ ${esc(t("rr.whyBtn"))}</button>`)
+    : "";
+  const acts = `<div class="actions"><button data-act="perturb">${t("pert.button")}</button><button data-act="objective">${t("rxn.useObjective")}</button><button data-act="fva" title="${t("rxn.fvaTitle")}">${t("rxn.fva")}</button>${rrBtn}</div><div id="fvaOut">${renderRxnFvaHtml(rxnFvaFor(j))}</div>`
     + (S.editMode ? `<div class="actions edit"><button data-act="editRxn">${t(r.user ? "ed.act.editAdded" : "ed.act.editRxn")}</button><button data-act="copyRxn">${t("ed.act.copyRxn")}</button><button data-act="removeRxn" class="danger">${t(r.user ? "ed.act.dropRxn" : "ed.act.removeRxn")}</button></div>` : "");
 
   // ---- 3. Results (simulation & loaded omics) ----
@@ -7177,6 +7433,7 @@ function renderDetails() {
       : sel.type === "regulon" ? regulonHtml(sel.tf)
       : sel.type === "membrane" ? membraneHtml(sel.base, sel.ss ?? -1)
       : sel.type === "pathquery" ? pathQueryHtml()
+      : sel.type === "reroute" ? rerouteHtml()
       : sel.type === "rxntag" ? rxnTagHtml(sel.tag)
       : geneHtml(sel.sym);
   } catch (err) {
@@ -7197,6 +7454,9 @@ function renderDetails() {
   }
   map.setExternalHover(null);
   wireGo(box);
+  box.querySelectorAll("[data-rr-rxn]").forEach((b) => {
+    b.onclick = (ev) => { ev.stopPropagation(); openReactionReroute(+b.dataset.rrRxn); };
+  });
   box.querySelectorAll("[data-quick]").forEach((el) => {
     el.onclick = () => {
       const act = el.dataset.quick;
@@ -7337,6 +7597,8 @@ function renderDetails() {
     on("objective", () => { S.cfg.objective = sel.rxn; renderObjective(); renderSecondary(); changed(); });
     on("perturb", () => addPerturb("rxn", sel.rxn));
     on("fva", () => fluxRange(sel.rxn));
+    on("rerouteFwd", () => openReactionReroute(sel.rxn, "forward"));
+    on("rerouteRev", () => openReactionReroute(sel.rxn, "reverse"));
     box.querySelector("#fvaAltBtn")?.addEventListener("click", () => fvaAlternatives(sel.rxn));
     on("editRxn", () => { const r = S.model.rxns[sel.rxn]; if (r.user) { const i = S.edits.findIndex((op) => op.op === "addRxn" && op.id === r.id); editor.openRxnDialog({ op: S.edits[i], index: i }); } else { const i = S.edits.findIndex((op) => op.op === "editRxn" && op.id === r.id); editor.openRxnDialog(i >= 0 ? { op: S.edits[i], index: i, j: sel.rxn } : { j: sel.rxn }); } });
     on("copyRxn", () => editor.openRxnDialog({ copyOf: sel.rxn }));
@@ -7393,6 +7655,57 @@ function renderDetails() {
         });
         sum.addEventListener("mouseleave", () => map.setExternalHover(null));
       }
+    });
+  } else if (sel?.type === "reroute") {
+    const hops = box.querySelector("#rrLiveHops");
+    if (hops) hops.onchange = (ev) => { RR.maxHops = +ev.target.value; runReroute(true); };
+    const cof = box.querySelector("#rrLiveCof");
+    if (cof) cof.onchange = (ev) => { RR.includeCofactors = ev.target.checked; runReroute(true); };
+    const det = box.querySelector("#rrTblDet");
+    if (det) det.addEventListener("toggle", () => { RR.showTable = det.open; });
+    const copyBtn = box.querySelector("#rrCopyTsv");
+    if (copyBtn) {
+      copyBtn.onclick = (ev) => {
+        ev.preventDefault(); ev.stopPropagation();
+        const rows = RR.result?.rxns || [];
+        const lines = [["reaction_id", "name", "role", "gpr", "v_ref", "v_cur", "dv", "subsystem"].join("\t")];
+        for (const x of rows) lines.push([x.id, x.name, x.role, x.gpr, x.vRef, x.vCur, x.dv, x.sub].join("\t"));
+        navigator.clipboard?.writeText(lines.join("\n")).then(() => {
+          copyBtn.textContent = "✓";
+          setTimeout(() => { copyBtn.textContent = t("rr.copyTsv"); }, 1200);
+        }).catch(() => {});
+      };
+    }
+    const fvaBtn = box.querySelector("#rrCheckFva");
+    if (fvaBtn) {
+      fvaBtn.onclick = () => {
+        const j0 = RR.seedRxns[0];
+        if (j0 === undefined) return;
+        selectDown({ type: "rxn", rxn: j0 });
+        fluxRange(j0);
+      };
+    }
+    box.querySelectorAll("[data-rr-addgene]").forEach((b) => {
+      b.onclick = () => {
+        const g = b.dataset.rrAddgene;
+        if (!g || S.perturb.some((p) => p.type === "gene" && p.ref === g)) return;
+        const refP = RR.perturbRef && S.perturb.includes(RR.perturbRef)
+          ? RR.perturbRef
+          : S.perturb.find((p) => p.type === "gene");
+        const act = refP ? refP.a : 0;
+        S.perturb.push({ type: "gene", ref: g, a: act });
+        RR.perturbRef = null;
+        renderPerturb();
+        changed();
+      };
+    });
+    box.querySelectorAll("[data-rr-hover]").forEach((el) => {
+      const j = +el.dataset.rrHover;
+      el.addEventListener("mouseenter", () => {
+        const ni = RR.rxnNodeIdx.get(j);
+        if (ni !== undefined) map.setExternalHover({ nodes: new Set([ni]) });
+      });
+      el.addEventListener("mouseleave", () => map.setExternalHover(null));
     });
   } else if (sel?.type === "rxntag") {
     const fi = box.querySelector("#rtagFilter");
@@ -7781,6 +8094,11 @@ function bindUi() {
     setTask("data");
     setFold($("secExo"), false);
     $("secExo")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  };
+  $("ctxGotoRna").onclick = () => {
+    setTask("data");
+    setFold($("secRna"), false);
+    $("secRna")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   };
   if ($("shOpen")) $("shOpen").onclick = () => openExoDialog("seahorse");
   if ($("exoTabTable")) $("exoTabTable").onclick = () => setExoTab("table");

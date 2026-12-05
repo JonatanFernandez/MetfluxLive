@@ -131,8 +131,11 @@ export const DEMOS = [
       { id: "demo.ko.5", sel: "#cmpViews", task: "cmp", open: "" },
       { id: "demo.ko.6", sel: "#details", task: "cmp", open: "" },
       { id: "demo.ko.7", sel: "#secDiffScreens", task: "cmp", open: "" },
-      { id: "demo.ko.8", sel: "#secPools", task: "sim", open: "" },
-      { id: "demo.ko.9", sel: "#poolSummary, #details", task: "cmp", open: "" },
+      { id: "demo.ko.8", sel: "#secPools", task: "sim", open: "", view: "global" },
+      { id: "demo.ko.9", sel: "#poolSummary, #details", task: "cmp", open: "", view: "global" },
+      { id: "demo.ko.10", sel: "#stage, #details", task: "sim", open: "", view: "reroute", showTable: false },
+      { id: "demo.ko.11", sel: "#rrTblDet, #details", task: "sim", open: "", view: "reroute", showTable: true },
+      { id: "demo.ko.12", sel: "#rrTblDet, #details", task: "sim", open: "", view: "reroute", showTable: true },
     ],
   },
   {
