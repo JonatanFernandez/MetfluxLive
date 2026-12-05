@@ -3831,6 +3831,8 @@ function setTheme(name, redraw = true) {
   applyLook(loadLook()); // surfaces depend on the theme; the map scales are re-applied on top of it
   const b = $("themeBtn");
   b.setAttribute("aria-checked", String(name !== "light")); // the switch reads "dark mode: on"
+  const tc = document.querySelector('meta[name="theme-color"]');
+  if (tc) tc.content = name === "light" ? "#f3efe6" : "#000000";
   try { localStorage.setItem("metflux.theme", name); } catch { /* ignore */ }
   if (!redraw || !S.model) return;
   S.scenes = {}; // the cell backdrop carries its compartment colours

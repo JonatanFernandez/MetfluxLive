@@ -5,13 +5,13 @@ import { t } from "../i18n.js";
 import { SCALES, NODE_SHAPES, NODE_SIZE_RANGE, setMapLook, nodeShapeSvg } from "./mapview.js";
 
 export const LOOK_DEFAULT = {
-  surfaceDark: "default", surfaceLight: "default", accent: "default",
+  surfaceDark: "black", surfaceLight: "paper", accent: "default",
   flux: "default", enrich: "default", delta: "default", energy: "default", comp: "default",
   metSize: "100", rxnSize: "100", metShape: "circle", rxnShape: "diamond",
 };
 const OPTIONS = {
-  surfaceDark: ["default", "black", "slate"],
-  surfaceLight: ["default", "white", "paper"],
+  surfaceDark: ["black", "default", "slate"],
+  surfaceLight: ["paper", "default", "white"],
   accent: ["default", "teal", "violet", "orange", "green", "pink"],
   flux: Object.keys(SCALES.flux),
   enrich: Object.keys(SCALES.enrich),
