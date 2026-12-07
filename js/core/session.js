@@ -258,10 +258,11 @@ export function summarizeSessionState({
   };
 
   // 7. Pool prediction mode
-  const poolMode = captured.pools?.mode || "none";
+  const defaultPoolMode = defaults.poolMode || "both";
+  const poolMode = captured.pools?.mode || defaultPoolMode;
   const poolsItem = {
     id: "pools",
-    changed: poolMode !== "none",
+    changed: poolMode !== defaultPoolMode,
     tab: "sim",
     secId: "secPools",
     dialog: null,

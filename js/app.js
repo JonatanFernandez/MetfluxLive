@@ -62,7 +62,7 @@ const S = {
   context: { id: null, mode: "complex" }, ctxData: null, ctxBlock: null, ctxIndex: null, ctxRescuedRna: new Set(), // cell-type context (genes off)
   supplies: [], perturb: [], events: [], measured: { set: "nci60", tol: DEFAULT_TOL, items: [], ngam: 0, edited: false }, cfg: { objective: 0, maximize: true, parsimonious: true },
   mode: "steady", result: null, frameIdx: 0, stale: false,
-  poolMode: "none", poolPred: null, poolBusy: false, poolSeq: 0, // MOMA-slack / MDF accumulation-depletion predictor
+  poolMode: "both", poolPred: null, poolBusy: false, poolSeq: 0, // MOMA-slack / MDF accumulation-depletion predictor
   auto: { steady: true, dynamic: false }, // re-run automatically after a change, per mode
   grouping: "cell", filter: "all", cmpView: "b", quantity: "carbon", layer: "flux", layerData: null, // lines quantity + active map visualization layer
   view: { kind: "global", ss: -1 }, sel: null, detFold: new Set(), runSeq: 0, playing: null,
@@ -311,7 +311,7 @@ function capture() {
     perturbations: S.perturb.map((p) => ({ type: p.type, target: p.type === "gene" ? p.ref : M.rxns[p.ref].id, activity: p.a })),
     objective: { reaction: M.rxns[S.cfg.objective].id, maximize: S.cfg.maximize, parsimonious: S.cfg.parsimonious,
       secondary: S.cfg.secondary ? { reaction: M.rxns[S.cfg.secondary.rxn].id, maximize: S.cfg.secondary.maximize !== false, keep: S.cfg.secondary.frac } : null },
-    pools: { mode: S.poolMode || "none" },
+    pools: { mode: S.poolMode || "both" },
     dynamic: { hours: +$("dynHours").value || 24, biomass: +$("dynBiomass").value || 0.5, pool: +$("dynPool").value || 0.5 },
     // The omics the Interpret tab holds. The RAW tables are saved rather than the computed results: they are
     // text, they compress, and they let the analysis be recomputed -- which is what makes a saved session
@@ -398,7 +398,7 @@ function applySettings(o, opts = {}) {
   { const s2 = o.objective.secondary, sj = s2 ? L.rxn.get(s2.reaction) : undefined;
     S.cfg.secondary = sj !== undefined && !S.model.rxns[sj].removed && sj !== S.cfg.objective ? { rxn: sj, maximize: s2.maximize !== false, frac: Math.min(1, Math.max(0, +s2.keep || 0)) } : null; }
   const pm = o.pools?.mode;
-  S.poolMode = pm === "moma" || pm === "mdf" || pm === "both" ? pm : "none";
+  S.poolMode = pm === "none" || pm === "moma" || pm === "mdf" || pm === "both" ? pm : "both";
   S.poolPred = null;
   if ($("poolMode")) $("poolMode").value = S.poolMode;
   $("dynHours").value = o.dynamic.hours; $("dynBiomass").value = o.dynamic.biomass; $("dynPool").value = o.dynamic.pool;
@@ -4161,8 +4161,11 @@ async function run() {
     if (S.view?.kind === "focus" && S.view.center?.type === "pathquery" && PQ.fromBase >= 0 && PQ.toBase >= 0) runPathQuery(true);
     else if (S.view?.kind === "focus" && S.view.center?.type === "reroute") runReroute(true);
     else { applyFrame(); applyGhosts(true); renderDetails(); }
-    if (S.poolMode !== "none" && last.status === "optimal") runPoolPred();
-    if (mode === "dynamic" && res.frames.length > 1) { S.frameIdx = 0; $("timeSlider").value = 0; applyFrame(); startPlay(); }
+    if (mode === "dynamic" && res.frames.length > 1) {
+      S.frameIdx = 0; $("timeSlider").value = 0; applyFrame(); startPlay();
+    } else if (S.poolMode !== "none" && last.status === "optimal") {
+      schedulePoolPred();
+    }
   } catch (err) {
     if (err === SUPERSEDED) return;
     if (seq === S.runSeq) setStatus(() => t("status.error", { msg: err.message }), true);
@@ -6674,13 +6677,13 @@ function poolSummaryHtml(f) {
   } else if (p.mode === "moma") {
     h += `<div class="note">${t("pool.needRef")}</div>`;
   } else if (p.mode === "both") {
-    h += `<p class="hint" style="margin:2px 0 5px">${t("pool.bothNeedRefHint")}</p>`;
+    if (S.layer === "pools") h += `<p class="hint" style="margin:2px 0 5px">${t("pool.bothNeedRefHint")}</p>`;
   }
 
   // --- Standard single-state MDF report (always shown in mdf / both) ---
   if (p.mdf?.ok && p.mdf.rows?.length) {
     hasData = true;
-    const openAttr = p.hasRef ? "" : " open";
+    const openAttr = !p.hasRef && (S.layer === "pools" || p.mode === "mdf") ? " open" : "";
     h += `<details class="rna-sec"${openAttr}><summary>${t("pool.mdfTitle")} (${p.mdf.rows.length} · B* = ${p.mdf.Bstar.toFixed(2)} kJ/mol)</summary>`
       + `<p class="hint" style="margin:2px 0 5px">${t("pool.mdfHint", { n: p.mdf.nRxns, out: p.mdf.nOutliers })}</p>`
       + `<table class="mo-tbl"><thead><tr><th>${t("rna.scThMet")}</th><th class="num">${t("pool.thConc")}</th><th>${t("pool.thPressure")}</th></tr></thead><tbody>`
@@ -8551,7 +8554,7 @@ async function importSession(o, fileMeta = null) {
   mtbClear(false);
   regClear(false);
   protClear(false);
-  S.poolMode = "none"; S.poolPred = null; S.ctxRescuedRna = new Set();
+  S.poolMode = "both"; S.poolPred = null; S.ctxRescuedRna = new Set();
   if (o.model?.slug && o.model.slug !== S.slug) {
     if (![...sel.options].some((x) => x.value === o.model.slug)) throw new Error(t("imp.noModel", { slug: o.model.slug }));
     sel.value = o.model.slug;

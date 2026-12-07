@@ -41,7 +41,7 @@ function toCapturedComponents(model, items) {
     context: { id: null, mode: "complex", rescued: [] },
     perturbations: [],
     objective: { reaction: defBio, maximize: true, parsimonious: true, secondary: null },
-    pools: { mode: "none" },
+    pools: { mode: "both" },
     dynamic: { hours: 24, biomass: 0.5, pool: 0.5 },
     events: [],
     omics: { exo: null, mtb: null, rna: null, mapping: {} },

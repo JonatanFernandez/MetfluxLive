@@ -378,7 +378,7 @@ export async function runDemo(demo, api) {
   if (demo.needs?.model) await api.model(demo.needs.model);
   // Reset any lingering comparison or pool predictor from a previous demo so single-condition examples stay clean.
   if (api.compare) await api.compare(null);
-  if (api.poolMode) await api.poolMode("none");
+  if (api.poolMode) await api.poolMode("both");
   for (const [what, ...args] of demo.actions) {
     const fn = api[what];
     if (!fn) { api.note?.(`demo ${demo.id}: no handler for "${what}"`); continue; }
