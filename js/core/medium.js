@@ -27,9 +27,9 @@ export const DEFAULT_MEDIUM = [
   ["linoleate", 0.05, 0.004, 0.02], ["linolenate", 0.05, 0.004, 0.02],
   ["retinoate", 0.001, 0.0005, 0.0005], ["alpha-tocopherol", 0.001, 0.0005, 0.0005],
   ["gamma-tocopherol", 0.001, 0.0005, 0.0005],
-  // unlimited inorganic components
+  // unlimited inorganic components (incl. trace iodide for endogenous thyroid hormone synthesis)
   ["H2O", null], ["H+", null], ["Pi", null], ["sulfate", null], ["Fe2+", null], ["Na+", null],
-  ["K+", null], ["Ca2+", null], ["Mg2+", null], ["chloride", null], ["HCO3-", null], ["NH4+", null, 0],
+  ["K+", null], ["Ca2+", null], ["Mg2+", null], ["chloride", null], ["HCO3-", null], ["iodide", null], ["NH4+", null, 0],
 ];
 
 // ---------------------------------------------------------------- physiological media ----
@@ -63,15 +63,19 @@ const PLASMA_LIKE = [
 // Not in Table S1 but needed by the biomass reaction; in the real media they come with the serum
 // (2.5 % FBS in Plasmax, 10 % dialysed FBS in HPLM). Concentrations are those of the standard medium above.
 const SERUM = ["linoleate", "linolenate", "retinoate", "alpha-tocopherol", "gamma-tocopherol", "lipoic acid"];
-// bulk salts and trace metals are never limiting here
-const INORGANIC = ["H2O", "H+", "Pi", "sulfate", "Na+", "K+", "Ca2+", "Mg2+", "chloride", "HCO3-", "Fe2+", "Fe3+", "zinc", "Cu2+"];
+// bulk salts and trace metals are never limiting here (iodide enables thyroid T3/T4 synthesis without affecting biomass)
+const INORGANIC = ["H2O", "H+", "Pi", "sulfate", "Na+", "K+", "Ca2+", "Mg2+", "chloride", "HCO3-", "Fe2+", "Fe3+", "zinc", "Cu2+", "iodide"];
 
 // Vmax (mmol/gDW/h), Km (mM) for components that the standard medium does not list. Orders of magnitude.
 const KINETICS = {
   "L-lactate": [0.2, 2], pyruvate: [0.1, 0.3], acetate: [0.05, 0.2], glycerol: [0.02, 0.2],
-  "(R)-3-hydroxybutanoate": [0.03, 0.5], citrate: [0.01, 0.2], succinate: [0.01, 0.2],
-  fructose: [0.05, 5], galactose: [0.05, 1], "NH4+": [0.02, 0.1], urea: [0.005, 1], urate: [0.002, 0.2],
-  ascorbate: [0.002, 0.05], uridine: [0.002, 0.01], uracil: [0.002, 0.01],
+  "(R)-3-hydroxybutanoate": [0.03, 0.5], acetoacetate: [0.03, 0.5], citrate: [0.01, 0.2], succinate: [0.01, 0.2],
+  fructose: [0.05, 5], galactose: [0.05, 1], sucrose: [0.3, 2], trehalose: [0.3, 2],
+  "NH4+": [0.02, 0.1], urea: [0.005, 1], urate: [0.002, 0.2],
+  ascorbate: [0.002, 0.05], uridine: [0.002, 0.01], uracil: [0.002, 0.01], inosine: [0.002, 0.01],
+  adenine: [0.002, 0.01], guanine: [0.002, 0.01], cytosine: [0.002, 0.01],
+  palmitate: [0.02, 0.05], oleate: [0.02, 0.05], cholesterol: [0.002, 0.02], heme: [0.002, 0.01],
+  taurine: [0.01, 0.1], putrescine: [0.002, 0.01], "L-carnitine": [0.005, 0.05],
 };
 const KIN_FALLBACK = [0.005, 0.05];
 /** Uptake kinetics [Vmax, Km] used for a metabolite added by hand: the built-in value when there is one. */
@@ -163,12 +167,152 @@ const DMEM = [
 ];
 function classic(list, serumExtra = []) {
   const std = new Map(DEFAULT_MEDIUM.map((d) => [d[0], d]));
-  const rows = list.map(([n, c]) => [n, c, ...(std.get(n)?.slice(2, 4) || KINETICS[n] || KIN_FALLBACK)]);
-  rows.splice(2, 0, std.get("O2"));
-  for (const n of [...SERUM, ...serumExtra]) rows.push(std.get(n));
-  for (const n of INORGANIC) rows.push([n, null]);
+  const seen = new Set();
+  const rows = [];
+  const push = (row) => {
+    if (!row) return;
+    const k = row[0].toLowerCase();
+    if (seen.has(k)) return;
+    seen.add(k);
+    rows.push(row);
+  };
+  for (const entry of list) {
+    const [n, c, vmax, km] = entry;
+    const kin = vmax !== undefined ? [vmax, km ?? 0.1] : (std.get(n)?.slice(2, 4) || KINETICS[n] || KIN_FALLBACK);
+    push([n, c, ...kin]);
+  }
+  rows.splice(Math.min(2, rows.length), 0, std.get("O2"));
+  seen.add("o2");
+  for (const n of [...SERUM, ...serumExtra]) push(std.get(n));
+  for (const n of INORGANIC) push([n, null]);
   return rows;
 }
+
+// Additional mammalian media (DMEM/F-12, Neurobasal, IMDM, Fasting/Ketogenic plasma)
+// DMEM/F-12 (1:1, Gibco 11320; Barnes & Sato, Anal Biochem 102:255, 1980)
+const DMEM_F12 = [
+  ["glucose", 17.5], ["glutamine", 2.5], ["pyruvate", 0.5],
+  ["glycine", 0.25], ["alanine", 0.05], ["arginine", 0.7], ["asparagine", 0.05], ["aspartate", 0.05],
+  ["cysteine", 0.1], ["cystine", 0.1], ["glutamate", 0.05], ["histidine", 0.15], ["isoleucine", 0.416],
+  ["leucine", 0.451], ["lysine", 0.499], ["methionine", 0.116], ["phenylalanine", 0.215], ["proline", 0.15],
+  ["serine", 0.25], ["threonine", 0.449], ["tryptophan", 0.044], ["tyrosine", 0.214], ["valine", 0.452],
+  ["hypoxanthine", 0.015], ["thymidine", 0.0015], ["putrescine", 0.0005], ["linoleate", 0.00015], ["lipoic acid", 0.0005],
+  ["biotin", 0.000014], ["choline", 0.064], ["pantothenate", 0.0047], ["folate", 0.006], ["nicotinamide", 0.0166],
+  ["pyridoxine", 0.0098], ["riboflavin", 0.00058], ["thiamin", 0.0064], ["aquacob(III)alamin", 0.0005], ["inositol", 0.07],
+];
+
+// Neurobasal (Gibco 21103; Brewer et al., J Neurosci Res 35:567, 1993) + B27 antioxidants/lipids; no glutamate/aspartate
+const NEUROBASAL = [
+  ["glucose", 25.0], ["glutamine", 0.5], ["pyruvate", 0.227],
+  ["glycine", 0.4], ["alanine", 0.0225], ["arginine", 0.398], ["asparagine", 0.006], ["cysteine", 0.26],
+  ["histidine", 0.2], ["isoleucine", 0.802], ["leucine", 0.802], ["lysine", 0.798], ["methionine", 0.201],
+  ["phenylalanine", 0.4], ["proline", 0.067], ["serine", 0.4], ["threonine", 0.798], ["tryptophan", 0.078],
+  ["tyrosine", 0.398], ["valine", 0.803],
+  ["choline", 0.0286], ["pantothenate", 0.0084], ["folate", 0.0091], ["nicotinamide", 0.0328],
+  ["pyridoxine", 0.0194], ["riboflavin", 0.00106], ["thiamin", 0.0119], ["inositol", 0.04],
+  ["biotin", 0.001], ["aquacob(III)alamin", 0.0005], ["GSH", 0.003], ["L-carnitine", 0.01],
+];
+
+// IMDM (Iscove's Modified Dulbecco's Medium, Gibco 12440; Iscove & Melchers, J Exp Med 147:923, 1978)
+const IMDM = [
+  ["glucose", 25.0], ["glutamine", 4.0], ["pyruvate", 1.0],
+  ["glycine", 0.4], ["alanine", 0.281], ["arginine", 0.398], ["asparagine", 0.189], ["aspartate", 0.226],
+  ["cystine", 0.292], ["glutamate", 0.51], ["histidine", 0.2], ["isoleucine", 0.802], ["leucine", 0.802],
+  ["lysine", 0.798], ["methionine", 0.201], ["phenylalanine", 0.4], ["proline", 0.348], ["serine", 0.4],
+  ["threonine", 0.798], ["tryptophan", 0.078], ["tyrosine", 0.462], ["valine", 0.803],
+  ["biotin", 0.000053], ["choline", 0.0286], ["pantothenate", 0.0084], ["folate", 0.0091], ["nicotinamide", 0.0328],
+  ["pyridoxine", 0.0194], ["riboflavin", 0.00106], ["thiamin", 0.0119], ["aquacob(III)alamin", 0.0000096], ["inositol", 0.04],
+];
+
+// Fasting / Ketogenic human plasma (Owen et al., J Clin Invest 46:1589, 1967; Cahill, Annu Rev Nutr 26:1, 2006)
+const FASTING_PLASMA = [
+  ["glucose", 3.8], ["glutamine", 0.45],
+  ["(R)-3-hydroxybutanoate", 2.0, 0.08, 0.5], ["acetoacetate", 0.5, 0.04, 0.3],
+  ["palmitate", 0.6, 0.05, 0.1], ["oleate", 0.6, 0.05, 0.1], ["linoleate", 0.2, 0.02, 0.05],
+  ["glycerol", 0.25], ["L-lactate", 1.0], ["pyruvate", 0.06],
+  ["alanine", 0.22], ["arginine", 0.07], ["asparagine", 0.04], ["aspartate", 0.01], ["cysteine", 0.03],
+  ["cystine", 0.05], ["glutamate", 0.05], ["glycine", 0.22], ["histidine", 0.08], ["isoleucine", 0.09],
+  ["leucine", 0.18], ["lysine", 0.18], ["methionine", 0.025], ["phenylalanine", 0.06], ["proline", 0.15],
+  ["serine", 0.10], ["threonine", 0.14], ["tryptophan", 0.045], ["tyrosine", 0.055], ["valine", 0.26],
+  ["taurine", 0.08], ["citrulline", 0.04], ["ornithine", 0.06], ["L-carnitine", 0.04], ["creatine", 0.03], ["cholesterol", 0.1],
+  ["biotin", 0.004], ["choline", 0.007], ["folate", 0.0023], ["inositol", 0.011], ["nicotinamide", 0.008],
+  ["pantothenate", 0.004], ["pyridoxine", 0.005], ["riboflavin", 0.0003], ["thiamin", 0.003], ["aquacob(III)alamin", 0.0005],
+];
+
+// ---------------------------------------------------------------- zebrafish media ----
+// Leibovitz's L-15 (Gibco 11415; Leibovitz 1963; Driever & Rangini 1993): CO2-independent medium for zebrafish cell lines (ZFL, ZF4, PAC2)
+const ZF_L15 = [
+  ["galactose", 5.0, 0.5, 1.0], ["pyruvate", 5.0, 0.5, 0.5],
+  ["alanine", 2.53], ["arginine", 2.87], ["asparagine", 1.89], ["cysteine", 0.99], ["glutamine", 2.05],
+  ["glycine", 2.67], ["histidine", 1.61], ["isoleucine", 0.95], ["leucine", 0.95], ["lysine", 0.51],
+  ["methionine", 0.50], ["phenylalanine", 0.76], ["serine", 1.90], ["threonine", 2.52], ["tryptophan", 0.098],
+  ["tyrosine", 1.66], ["valine", 0.85],
+  ["choline", 0.007], ["pantothenate", 0.0021], ["folate", 0.0023], ["inositol", 0.011], ["nicotinamide", 0.0082],
+  ["pyridoxine", 0.0049], ["riboflavin", 0.00027], ["thiamin", 0.003], ["biotin", 0.001], ["aquacob(III)alamin", 0.0005],
+];
+
+// Zebrafish physiological plasma (Eames et al. 2010; Pedroso et al. 2012)
+const ZF_PLASMA = [
+  ["glucose", 4.0], ["glutamine", 0.5], ["L-lactate", 1.5], ["pyruvate", 0.1],
+  ["palmitate", 0.15, 0.02, 0.05], ["oleate", 0.15, 0.02, 0.05], ["cholesterol", 0.1], ["taurine", 0.2],
+  ["alanine", 0.45], ["arginine", 0.12], ["asparagine", 0.05], ["aspartate", 0.02], ["cysteine", 0.04],
+  ["glutamate", 0.08], ["glycine", 0.35], ["histidine", 0.12], ["isoleucine", 0.15], ["leucine", 0.22],
+  ["lysine", 0.25], ["methionine", 0.06], ["phenylalanine", 0.09], ["proline", 0.20], ["serine", 0.18],
+  ["threonine", 0.22], ["tryptophan", 0.05], ["tyrosine", 0.09], ["valine", 0.25],
+  ["biotin", 0.002], ["choline", 0.01], ["folate", 0.002], ["inositol", 0.02], ["nicotinamide", 0.01],
+  ["pantothenate", 0.004], ["pyridoxine", 0.005], ["riboflavin", 0.0005], ["thiamin", 0.003], ["aquacob(III)alamin", 0.0005],
+];
+
+// ---------------------------------------------------------------- fruitfly media ----
+// Drosophila Holidic Diet (Piper et al., Nat Methods 11:100, 2014; Yaa amino acid ratios)
+const DROS_HOLIDIC = [
+  ["sucrose", 50.0, 0.6, 1.5], ["glucose", 5.0],
+  ["alanine", 12.4], ["arginine", 4.7], ["asparagine", 7.8], ["aspartate", 8.8], ["cysteine", 2.8],
+  ["glutamate", 10.3], ["glutamine", 7.6], ["glycine", 10.2], ["histidine", 4.2], ["isoleucine", 8.5],
+  ["leucine", 15.5], ["lysine", 10.7], ["methionine", 4.0], ["phenylalanine", 6.1], ["proline", 7.0],
+  ["serine", 13.1], ["threonine", 9.3], ["tryptophan", 1.6], ["tyrosine", 5.1], ["valine", 10.2],
+  ["cholesterol", 0.78], ["choline", 0.36], ["inositol", 0.028], ["uridine", 0.25], ["inosine", 0.25],
+  ["thiamin", 0.004], ["riboflavin", 0.002], ["nicotinamide", 0.05], ["pantothenate", 0.02],
+  ["pyridoxine", 0.008], ["biotin", 0.001], ["folate", 0.001], ["aquacob(III)alamin", 0.0005],
+];
+
+// Drosophila larval/adult hemolymph (Wyatt 1961; Tennessen et al., Methods 68:105, 2014)
+const DROS_HEMOLYMPH = [
+  ["trehalose", 35.0, 0.6, 2.0], ["glucose", 1.5], ["proline", 15.0, 0.2, 1.0], ["glutamine", 10.0, 0.15, 0.5],
+  ["alanine", 5.0], ["glycine", 4.0], ["serine", 3.0], ["tyrosine", 2.0], ["glutamate", 2.0],
+  ["arginine", 2.0], ["lysine", 3.0], ["histidine", 2.0], ["threonine", 2.0], ["valine", 2.0],
+  ["leucine", 1.5], ["isoleucine", 1.0], ["methionine", 0.5], ["phenylalanine", 0.5], ["tryptophan", 0.2],
+  ["aspartate", 0.5], ["asparagine", 0.5], ["cysteine", 0.3], ["beta-alanine", 1.0], ["cholesterol", 0.1],
+  ["choline", 0.03], ["inositol", 0.04], ["thiamin", 0.01], ["folate", 0.01], ["biotin", 0.001],
+  ["pantothenate", 0.01], ["nicotinamide", 0.03], ["pyridoxine", 0.02], ["riboflavin", 0.001], ["aquacob(III)alamin", 0.0005],
+];
+
+// ---------------------------------------------------------------- C. elegans media ----
+// CeMM axenic medium (Szewczyk et al., BMC Biotechnol 3:19, 2003): chemically defined with cholesterol & heme
+const CE_MM = [
+  ["glucose", 222.0],
+  ["arginine", 5.6], ["histidine", 1.8], ["lysine", 5.4], ["tryptophan", 0.9], ["methionine", 2.6],
+  ["threonine", 6.0], ["leucine", 10.9], ["isoleucine", 6.6], ["valine", 8.7], ["phenylalanine", 4.9],
+  ["tyrosine", 1.5], ["glutamate", 3.7], ["glutamine", 10.0], ["glycine", 9.6], ["alanine", 15.7],
+  ["aspartate", 12.2], ["asparagine", 5.5], ["proline", 5.7], ["serine", 7.5], ["cysteine", 1.6],
+  ["cholesterol", 0.013], ["heme", 0.02],
+  ["adenine", 0.3], ["guanine", 0.3], ["cytosine", 0.3], ["uracil", 0.3], ["thymidine", 0.1],
+  ["choline", 0.05], ["inositol", 0.04], ["thiamin", 0.01], ["folate", 0.01], ["biotin", 0.002],
+  ["pantothenate", 0.01], ["nicotinamide", 0.03], ["pyridoxine", 0.02], ["riboflavin", 0.005], ["aquacob(III)alamin", 0.001],
+];
+
+// NGM + E. coli OP50 bacterial-lawn nutrient supply (Brenner 1974; Yilmaz & Walhout, Cell 165:1303, 2016)
+const CE_NGM_OP50 = [
+  ["glucose", 5.0], ["trehalose", 2.0],
+  ["alanine", 1.2], ["arginine", 0.6], ["asparagine", 0.5], ["aspartate", 0.7], ["cysteine", 0.2],
+  ["glutamate", 1.0], ["glutamine", 0.8], ["glycine", 1.0], ["histidine", 0.3], ["isoleucine", 0.6],
+  ["leucine", 1.0], ["lysine", 0.7], ["methionine", 0.3], ["phenylalanine", 0.4], ["proline", 0.5],
+  ["serine", 0.6], ["threonine", 0.6], ["tryptophan", 0.15], ["tyrosine", 0.35], ["valine", 0.8],
+  ["palmitate", 0.2, 0.02, 0.05], ["oleate", 0.2, 0.02, 0.05], ["linoleate", 0.05],
+  ["cholesterol", 0.013], ["heme", 0.02], ["hypoxanthine", 0.05], ["uracil", 0.05], ["thymidine", 0.02],
+  ["choline", 0.03], ["inositol", 0.04], ["thiamin", 0.01], ["folate", 0.01], ["biotin", 0.001],
+  ["pantothenate", 0.01], ["nicotinamide", 0.03], ["pyridoxine", 0.02], ["riboflavin", 0.001], ["aquacob(III)alamin", 0.0005],
+];
 
 // ---------------------------------------------------------------- microbial media ----
 // Concentrations in mM from the published recipes (sources in docs, "Media"). Uptake kinetics are the microbes' own
@@ -211,26 +355,72 @@ const ANAER = [["ergosterol", 0.025, 0.01, 0.001], ["oleate", 0.32, 0.2, 0.01], 
 // cholesterol, and their synthesis genes come out essential in every cell line, against DepMap (docs section 4).
 const SERUM_LIPIDS = [["L-carnitine", 0.005, 0.0005, 0.001], ["cholesterol", 0.1, 0.002, 0.02], ["palmitate", 0.02, 0.002, 0.004], ["oleate", 0.02, 0.002, 0.004]];
 
+// Rich microbial amino acids + nucleobases (NOTE: Yeast-GEM r_1879 and E. coli EX_arg__L_e map L-arginine to "D-arginine")
+const MICRO_AA_YPD = [
+  ["alanine", 3.0], ["D-arginine", 1.5], ["asparagine", 1.5], ["aspartate", 2.5], ["cysteine", 0.5],
+  ["glutamate", 3.5], ["glutamine", 2.0], ["glycine", 3.0], ["histidine", 0.8], ["isoleucine", 1.5],
+  ["leucine", 2.5], ["lysine", 2.0], ["methionine", 0.8], ["phenylalanine", 1.2], ["proline", 2.0],
+  ["serine", 1.8], ["threonine", 1.8], ["tryptophan", 0.5], ["tyrosine", 0.8], ["valine", 2.0],
+  ["adenine", 0.3], ["guanine", 0.2], ["cytosine", 0.2], ["uracil", 0.3],
+];
+// LB rich broth (Bertani 1951; Sezonov et al., J Bacteriol 189:8746, 2007): carbohydrate-depleted tryptone + yeast extract
+const LB_ROWS = [
+  ["glucose", 0.05, 2.0, 0.05],
+  ...MICRO_AA_YPD.map(([n, c]) => [n, c, 1.0, 0.1]),
+  ["thiamin", 0.01, 0.01, 0.001], ["nicotinate", 0.02, 0.02, 0.001], ["pantothenate", 0.01, 0.01, 0.001],
+  ["pyridoxine", 0.01, 0.01, 0.001], ["biotin", 0.001, 0.001, 0.0005],
+];
+
+export const MEDIA_GROUPS = ["mammals", "zebrafish", "fruitfly", "worm", "yeast", "ecoli"];
+export function mediaGroupForSlug(slug) {
+  if (slug === "zebrafish-gem") return "zebrafish";
+  if (slug === "fruitfly-gem") return "fruitfly";
+  if (slug === "worm-gem") return "worm";
+  if (slug === "yeast-gem") return "yeast";
+  if (slug === "ecoli-gem") return "ecoli";
+  return "mammals";
+}
+
 export const MEDIA = [
-  { id: "default", rows: DEFAULT_MEDIUM },
-  { id: "defaultSerum", rows: [...DEFAULT_MEDIUM, ...SERUM_LIPIDS] },
-  { id: "plasmax", rows: plasmaLike(1) },
-  { id: "hplm", rows: plasmaLike(2) },
-  { id: "williamsE", rows: williamsE() },
-  { id: "rpmi1640", rows: classic(RPMI1640) },
-  { id: "dmem", rows: classic(DMEM, ["biotin", "aquacob(III)alamin"]) },
-  { id: "schneider", rows: schneider() },
-  // E. coli
-  { id: "m9glc", org: "ecoli-gem", rows: M9("glucose", 22.2, 10.5, 0.01) },
-  { id: "m9glcAnaer", org: "ecoli-gem", rows: M9("glucose", 22.2, 26, 0.01, 0) },
-  { id: "m9glyc", org: "ecoli-gem", rows: M9("glycerol", 43.4, 8, 0.05) },
-  { id: "m9ace", org: "ecoli-gem", rows: M9("acetate", 48.8, 25, 0.5) },
-  { id: "m9succ", org: "ecoli-gem", rows: M9("succinate", 33.9, 10, 0.5) },
+  // Mammals (Human, Mouse, Rat)
+  { id: "default", group: "mammals", rows: DEFAULT_MEDIUM },
+  { id: "defaultSerum", group: "mammals", rows: [...DEFAULT_MEDIUM, ...SERUM_LIPIDS] },
+  { id: "plasmax", group: "mammals", rows: plasmaLike(1) },
+  { id: "hplm", group: "mammals", rows: plasmaLike(2) },
+  { id: "williamsE", group: "mammals", rows: williamsE() },
+  { id: "rpmi1640", group: "mammals", rows: classic(RPMI1640) },
+  { id: "dmem", group: "mammals", rows: classic(DMEM, ["biotin", "aquacob(III)alamin"]) },
+  { id: "dmemF12", group: "mammals", rows: classic(DMEM_F12) },
+  { id: "neurobasal", group: "mammals", rows: classic(NEUROBASAL) },
+  { id: "imdm", group: "mammals", rows: classic(IMDM) },
+  { id: "fastingPlasma", group: "mammals", rows: classic(FASTING_PLASMA) },
+  // Zebrafish (Danio rerio)
+  { id: "zfL15", group: "zebrafish", rows: classic(ZF_L15) },
+  { id: "zfPlasma", group: "zebrafish", rows: classic(ZF_PLASMA) },
+  // Fruitfly (Drosophila melanogaster)
+  { id: "schneider", group: "fruitfly", rows: schneider() },
+  { id: "drosHolidic", group: "fruitfly", rows: classic(DROS_HOLIDIC) },
+  { id: "drosHemolymph", group: "fruitfly", rows: classic(DROS_HEMOLYMPH) },
+  // Worm (Caenorhabditis elegans)
+  { id: "ceMM", group: "worm", rows: classic(CE_MM) },
+  { id: "ceNgmOp50", group: "worm", rows: classic(CE_NGM_OP50) },
   // S. cerevisiae
-  { id: "verduyn", org: "yeast-gem", rows: microRows([yglc(111), ...yvit(VITS_VERDUYN)], YEAST_O2) },
-  { id: "verduynAnaer", org: "yeast-gem", rows: microRows([yglc(111), ...yvit(VITS_VERDUYN), ...ANAER], 0) },
-  { id: "ynb", org: "yeast-gem", rows: microRows([yglc(111), ...yvit(VITS_YNB)], YEAST_O2) },
-  { id: "sc", org: "yeast-gem", rows: microRows([yglc(111), ...yvit(VITS_YNB), ...CSM.map(([n, c]) => [n, c, 0.5, 0.05])], YEAST_O2) },
+  { id: "verduyn", group: "yeast", org: "yeast-gem", rows: microRows([yglc(111), ...yvit(VITS_VERDUYN)], YEAST_O2) },
+  { id: "verduynAnaer", group: "yeast", org: "yeast-gem", rows: microRows([yglc(111), ...yvit(VITS_VERDUYN), ...ANAER], 0) },
+  { id: "ynb", group: "yeast", org: "yeast-gem", rows: microRows([yglc(111), ...yvit(VITS_YNB)], YEAST_O2) },
+  { id: "sc", group: "yeast", org: "yeast-gem", rows: microRows([yglc(111), ...yvit(VITS_YNB), ...CSM.map(([n, c]) => [n, c, 0.5, 0.05])], YEAST_O2) },
+  { id: "ypd", group: "yeast", org: "yeast-gem", rows: microRows([yglc(111), ...yvit(VITS_YNB), ...MICRO_AA_YPD.map(([n, c]) => [n, c, 0.5, 0.05])], YEAST_O2) },
+  { id: "ynbGal", group: "yeast", org: "yeast-gem", rows: microRows([["galactose", 111, 12, 1], ...yvit(VITS_YNB)], YEAST_O2) },
+  { id: "ynbEth", group: "yeast", org: "yeast-gem", rows: microRows([["ethanol", 171, 10, 0.5], ...yvit(VITS_YNB)], YEAST_O2) },
+  // E. coli
+  { id: "m9glc", group: "ecoli", org: "ecoli-gem", rows: M9("glucose", 22.2, 10.5, 0.01) },
+  { id: "m9glcAnaer", group: "ecoli", org: "ecoli-gem", rows: M9("glucose", 22.2, 26, 0.01, 0) },
+  { id: "m9glyc", group: "ecoli", org: "ecoli-gem", rows: M9("glycerol", 43.4, 8, 0.05) },
+  { id: "m9ace", group: "ecoli", org: "ecoli-gem", rows: M9("acetate", 48.8, 25, 0.5) },
+  { id: "m9succ", group: "ecoli", org: "ecoli-gem", rows: M9("succinate", 33.9, 10, 0.5) },
+  { id: "m9xyl", group: "ecoli", org: "ecoli-gem", rows: M9("D-xylose", 26.6, 10, 0.05) },
+  { id: "m9pyr", group: "ecoli", org: "ecoli-gem", rows: M9("pyruvate", 45.4, 15, 0.1) },
+  { id: "lb", group: "ecoli", org: "ecoli-gem", rows: microRows(LB_ROWS, 15) },
 ];
 
 export const UNLIMITED = 1000;

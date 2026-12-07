@@ -406,9 +406,32 @@ export function buildCellLayout(model, index) {
   }
   if (!cell) return null;
 
+  // ---- shared non-currency metabolite coupling between every pair of (location, pathway) groups
+  const metGroups = new Map();
+  groups.forEach((g, gi) => {
+    for (const j of g.rxns) {
+      for (const m of model.rxns[j].m) {
+        if (index.currency[model.mets[m].b]) continue;
+        if (!metGroups.has(m)) metGroups.set(m, new Set());
+        metGroups.get(m).add(gi);
+      }
+    }
+  });
+  const pairW = new Map();
+  for (const gs of metGroups.values()) {
+    const arr = [...gs];
+    if (arr.length < 2 || arr.length > 16) continue;
+    for (let i = 0; i < arr.length; i++) for (let k = i + 1; k < arr.length; k++) {
+      const a = Math.min(arr[i], arr[k]), b = Math.max(arr[i], arr[k]);
+      const key = a * 10000 + b;
+      pairW.set(key, (pairW.get(key) || 0) + 1);
+    }
+  }
+  const weightOf = (a, b) => pairW.get(Math.min(a, b) * 10000 + Math.max(a, b)) || 0;
+
   // Orient each organelle's membrane ring(s) so its transport hub (or largest membrane pathway) faces the
   // central cytosol (e.g. mitochondrial "Transport reactions" on the left side of the mitochondrion), then
-  // translate into cell coordinates BEFORE computing cytosolic affinity targets.
+  // translate into cell coordinates BEFORE computing plasma/extracellular alignment and cytosolic targets.
   const orientRing = (arr, E, B) => {
     if (!arr || !arr.length) return;
     let best = 0;
@@ -426,29 +449,93 @@ export function buildCellLayout(model, index) {
     for (const n of o.members) { n.x += B.x; n.y += B.y; }
   }
 
+  // ---- align concentric cell-envelope rings (plasma -> periplasm -> outer membrane -> extracellular)
+  // Without this, each ring starts at an arbitrary subsystem index, putting Exchange/demand reactions
+  // opposite plasma-membrane Transport reactions (140°-180° apart in 7 of 8 bundled GEMs) and drawing
+  // a massive flux highway straight across the cell.
+  const HUB_A = -Math.PI * 0.30; // upper-right (~-54°), clear of 12-o'clock compartment labels
+  const wrapPos = (a) => ((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+  const alignEnvelopeRing = (ring, E, refNodes, fallbackPhase = HUB_A) => {
+    if (!ring.length) return;
+    const refArr = refNodes.filter((v) => v);
+    const info = ring.map((u, idx) => {
+      let sx = 0, sy = 0, sw = 0;
+      for (const v of refArr) {
+        const w = weightOf(u.ref, v.ref);
+        if (!w) continue;
+        const a = Math.atan2(v.y / E.ry, v.x / E.rx);
+        sx += w * Math.cos(a); sy += w * Math.sin(a); sw += w;
+      }
+      return { u, idx, sw, ang: sw > 0 ? Math.atan2(sy, sx) : null };
+    });
+    // Pick the anchor hub: highest coupling to the reference ring(s), breaking ties by transport flag then size
+    let anchor = info[0];
+    for (let i = 1; i < info.length; i++) {
+      const it = info[i];
+      if (it.sw > anchor.sw
+        || (it.sw === anchor.sw && index.isTransportSub[it.u.ss] && !index.isTransportSub[anchor.u.ss])
+        || (it.sw === anchor.sw && index.isTransportSub[it.u.ss] === index.isTransportSub[anchor.u.ss] && it.u.size > anchor.u.size)) {
+        anchor = it;
+      }
+    }
+    const phase = anchor.ang !== null ? anchor.ang : fallbackPhase;
+    const rest = info.filter((it) => it !== anchor);
+    rest.sort((a, b) => {
+      const da = a.ang !== null ? wrapPos(a.ang - phase) : Math.PI + (a.idx / ring.length) * 0.5;
+      const db = b.ang !== null ? wrapPos(b.ang - phase) : Math.PI + (b.idx / ring.length) * 0.5;
+      return (da - db) || (b.u.size - a.u.size);
+    });
+    const ordered = [anchor.u, ...rest.map((it) => it.u)];
+    placeRing(ordered, E, phase, true);
+  };
+
+  // 1) Plasma membrane: anchor the main outer-facing transport hub (strongest coupling to outer/ext rings) at HUB_A
+  if (plasma.length) {
+    const outerPool = [...periIn, ...outer, ...ext];
+    const orgMembers = placed.flatMap(({ o }) => o.members);
+    const pInfo = plasma.map((u, idx) => {
+      let outW = 0, sx = 0, sy = 0, sw = 0;
+      for (const v of outerPool) outW += weightOf(u.ref, v.ref);
+      for (const v of orgMembers) {
+        const w = weightOf(u.ref, v.ref);
+        if (!w) continue;
+        const a = Math.atan2(v.y / cell.E.ry, v.x / cell.E.rx);
+        sx += w * Math.cos(a); sy += w * Math.sin(a); sw += w;
+      }
+      return { u, idx, outW, sw, ang: sw > 0 ? Math.atan2(sy, sx) : null };
+    });
+    let pAnchor = pInfo[0];
+    for (let i = 1; i < pInfo.length; i++) {
+      const it = pInfo[i];
+      if (it.outW > pAnchor.outW
+        || (it.outW === pAnchor.outW && index.isTransportSub[it.u.ss] && !index.isTransportSub[pAnchor.u.ss])
+        || (it.outW === pAnchor.outW && index.isTransportSub[it.u.ss] === index.isTransportSub[pAnchor.u.ss] && it.u.size > pAnchor.u.size)) {
+        pAnchor = it;
+      }
+    }
+    const pRest = pInfo.filter((it) => it !== pAnchor);
+    pRest.sort((a, b) => {
+      const da = a.ang !== null ? wrapPos(a.ang - HUB_A) : Math.PI + (a.idx / plasma.length) * 0.5;
+      const db = b.ang !== null ? wrapPos(b.ang - HUB_A) : Math.PI + (b.idx / plasma.length) * 0.5;
+      return (da - db) || (b.u.size - a.u.size);
+    });
+    placeRing([pAnchor.u, ...pRest.map((it) => it.u)], cell.E, HUB_A, true);
+  }
+  // 2) Align each outer ring radially to the already-placed inner envelope ring(s)
+  const placedEnv = [...plasma];
+  if (peri) {
+    const ePeri = { x: 0, y: 0, rx: cell.E.rx + dPeri, ry: cell.E.ry + dPeri };
+    const eOuter = { x: 0, y: 0, rx: cell.E.rx + dOuter, ry: cell.E.ry + dOuter };
+    alignEnvelopeRing(periIn, ePeri, placedEnv, HUB_A);
+    placedEnv.push(...periIn);
+    alignEnvelopeRing(outer, eOuter, placedEnv, HUB_A);
+    placedEnv.push(...outer);
+  }
+  alignEnvelopeRing(ext, cell.O, placedEnv, HUB_A);
+
   // ---- topology-guided cytosolic layout: place pathways next to the organelles and neighbours they exchange with
   if (cyt.length > 1) {
     const cytSet = new Set(cyt);
-    const metGroups = new Map();
-    groups.forEach((g, gi) => {
-      for (const j of g.rxns) {
-        for (const m of model.rxns[j].m) {
-          if (index.currency[model.mets[m].b]) continue;
-          if (!metGroups.has(m)) metGroups.set(m, new Set());
-          metGroups.get(m).add(gi);
-        }
-      }
-    });
-    const pairW = new Map();
-    for (const gs of metGroups.values()) {
-      const arr = [...gs];
-      if (arr.length < 2 || arr.length > 16) continue;
-      for (let i = 0; i < arr.length; i++) for (let k = i + 1; k < arr.length; k++) {
-        const a = Math.min(arr[i], arr[k]), b = Math.max(arr[i], arr[k]);
-        const key = a * 10000 + b;
-        pairW.set(key, (pairW.get(key) || 0) + 1);
-      }
-    }
     const cytEdges = [];
     const cytAdj = new Map(cyt.map((n) => [n, []]));
     const ancSum = new Map(cyt.map((n) => [n, { x: 0, y: 0, w: 0 }]));

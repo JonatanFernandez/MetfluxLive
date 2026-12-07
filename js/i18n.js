@@ -257,6 +257,27 @@ const es = {
   "sum.noTracer": "Sin trazador. Pulsa <b>⚛</b> junto a un metabolito del medio (p. ej. glucosa) para marcar átomos y seguir su destino.",
   "sum.tracerIdle": "El trazador no se está consumiendo en esta solución (captación nula).",
   "sum.uptake": "Captación", "sum.secretion": "Excreción",
+  // carbon / nitrogen budget: where the carbon or nitrogen taken up ends up (js/core/carbonbudget.js)
+  "cb.el.C": "Carbono (C)",
+  "cb.el.N": "Nitrógeno (N)",
+  "cb.title": "Reparto del carbono",
+  "cb.titleN": "Reparto del nitrógeno",
+  "cb.more": "y {n} más",
+  "cb.unit": "proporción del carbono captado",
+  "cb.unitN": "proporción del nitrógeno captado",
+  "cb.biomass": "Biomasa",
+  "cb.drained": "demanda interna",
+  "cb.biomassTip": "Carbono absorbido por la biomasa: la reacción objetivo y lo que llena sus pools ({n} reacciones en total). Sale de la red sin ningún producto que lo lleve, y por eso no aparece ni en la captación ni en la excreción.",
+  "cb.biomassTipN": "Nitrógeno absorbido por la biomasa: la reacción de crecimiento y lo que llena sus pools ({n} reacciones en total). Sale de la red sin ningún producto que lo lleve, y por eso no aparece ni en la captación ni en la excreción.",
+  "cb.total": "Entran {x} mmol C/gDW/h en forma de {src}",
+  "cb.totalN": "Entran {x} mmol N/gDW/h en forma de {src}",
+  "cb.noUptake": "Sin captación de {el} en esta solución.",
+  "cb.gap": "{x} mmol C/gDW/h ({p}) desaparecen en {n} reacción(es) cuya estequiometría no cuadra en carbono: {list}. Es un defecto del modelo, no de la solución.",
+  "cb.gapN": "{x} mmol N/gDW/h ({p}) desaparecen en {n} reacción(es) cuya estequiometría no cuadra en nitrógeno: {list}. Es un defecto del modelo, no de la solución.",
+  "cb.opaque": "{x} mmol C/gDW/h ({p}) pasan por metabolitos cuya fórmula deja el número de átomos sin definir (R, X o Y), así que no se pueden situar.",
+  "cb.opaqueN": "{x} mmol N/gDW/h ({p}) pasan por metabolitos cuya fórmula deja el número de átomos sin definir (R, X o Y), así que no se pueden situar.",
+  "exo.balanceBio": "Del carbono captado, el {bio} % va a biomasa: contándolo, queda explicado el {acc} %.",
+
   "sum.injection": "{n} (inyección)",
   "sum.changed": "Reacciones más alteradas", "sum.changedUnit": "referencia → perturbado · {n} cambian",
   "sum.noChange": "Las perturbaciones no cambian ningún flujo en esta solución.",
@@ -550,6 +571,27 @@ const en = {
   "sum.noTracer": "No tracer. Press <b>⚛</b> next to a medium metabolite (e.g. glucose) to label atoms and follow their fate.",
   "sum.tracerIdle": "The tracer is not being consumed in this solution (zero uptake).",
   "sum.uptake": "Uptake", "sum.secretion": "Secretion",
+  // carbon / nitrogen budget: where the carbon or nitrogen taken up ends up (js/core/carbonbudget.js)
+  "cb.el.C": "Carbon (C)",
+  "cb.el.N": "Nitrogen (N)",
+  "cb.title": "Carbon budget",
+  "cb.titleN": "Nitrogen budget",
+  "cb.more": "and {n} more",
+  "cb.unit": "share of the carbon taken up",
+  "cb.unitN": "share of the nitrogen taken up",
+  "cb.biomass": "Biomass",
+  "cb.drained": "internal demand",
+  "cb.biomassTip": "Carbon drained by biomass: the objective reaction and whatever fills its pools ({n} reactions in all). It leaves the network with no product carrying it, which is why it appears in neither the uptake nor the secretion list.",
+  "cb.biomassTipN": "Nitrogen drained by biomass: the growth reaction and whatever fills its pools ({n} reactions in all). It leaves the network with no product carrying it, which is why it appears in neither the uptake nor the secretion list.",
+  "cb.total": "{x} mmol C/gDW/h enter as {src}",
+  "cb.totalN": "{x} mmol N/gDW/h enter as {src}",
+  "cb.noUptake": "No {el} uptake in this solution.",
+  "cb.gap": "{x} mmol C/gDW/h ({p}) disappear in {n} reaction(s) whose stoichiometry does not balance in carbon: {list}. That is a defect of the model, not of the solution.",
+  "cb.gapN": "{x} mmol N/gDW/h ({p}) disappear in {n} reaction(s) whose stoichiometry does not balance in nitrogen: {list}. That is a defect of the model, not of the solution.",
+  "cb.opaque": "{x} mmol C/gDW/h ({p}) pass through metabolites whose formula leaves the atom count open (R, X or Y), so they cannot be placed.",
+  "cb.opaqueN": "{x} mmol N/gDW/h ({p}) pass through metabolites whose formula leaves the atom count open (R, X or Y), so they cannot be placed.",
+  "exo.balanceBio": "Of the carbon taken up, {bio} % goes into biomass: counting that, {acc} % of it is accounted for.",
+
   "sum.injection": "{n} (injection)",
   "sum.changed": "Most changed reactions", "sum.changedUnit": "reference → perturbed · {n} change",
   "sum.noChange": "The perturbations do not change any flux in this solution.",
@@ -731,6 +773,49 @@ const enEdit = {
   "imp.sessionConfirm": "Load this session? It replaces the current settings and model edits and recomputes {n} scenario(s).",
   "imp.noModel": "This app has no model «{slug}».", "imp.scenario": "Recomputing scenario {i}/{n}: {name}…",
   "imp.done": "Session imported ({n} scenario(s)).", "imp.lost": "{n} entr(y/ies) had no counterpart in this model and were skipped.",
+  "sess.inspect": "Inspect", "sess.inspectTitle": "Review everything modified vs. defaults and all loaded datasets",
+  "sess.exportBtn": "Export session…", "sess.close": "Close",
+  "sess.barDefault": "Default setup", "sess.barMod": "{n} modified", "sess.barData": "{n} dataset(s)",
+  "sess.titleImport": "Session loaded — summary of changes", "sess.titleCurrent": "Current session summary",
+  "sess.nMod": "{n} modified", "sess.nDef": "{n} at default",
+  "sess.allDefault": "Everything is currently at the base model defaults.",
+  "sess.modifiedTag": "Modified", "sess.atDefault": "default", "sess.defaultsTitle": "Left at default ({n})",
+  "sess.gotoSection": "Go to section →", "sess.reviewBtn": "Review / edit", "sess.clearBtn": "Clear",
+  "sess.defaultLbl": "Default", "sess.currentLbl": "Current", "sess.colItem": "Component", "sess.colDetail": "Change",
+  "sess.removed": "removed", "sess.compareActive": "Comparing against",
+  "sess.exoMeta": "{m}/{n} mapped", "sess.appliedFba": "applied to FBA", "sess.unmappedN": "{n} unmapped", "sess.tfsN": "{n} active TFs",
+  "sess.cat.edits": "Model edits", "sess.cat.context": "Cell type", "sess.cat.medium": "Culture medium",
+  "sess.cat.measured": "Measured fluxes", "sess.cat.objective": "Objective", "sess.cat.perturbations": "Knockouts & perturbations",
+  "sess.cat.pools": "Metabolite pool prediction", "sess.cat.dynamic": "Dynamic simulation & events", "sess.cat.scenarios": "Saved scenarios & comparison",
+  "sess.cat.exo": "Exometabolomics", "sess.cat.mtb": "Intracellular metabolomics", "sess.cat.rna": "RNA-seq", "sess.cat.prot": "Proteomics & phosphoproteomics", "sess.cat.view": "Map & view options",
+  "st.edits": "{n} edit(s)", "st.custom": "custom", "st.perturb": "{n} active", "st.events": "{n} event(s)",
+  "st.loaded": "loaded", "st.matched": "{n} matched", "st.basal": "basal", "st.genes": "{n} genes", "st.prot": "{n} prot",
+  "data.protTitle": "Proteomics & phosphoproteomics", "data.protCardTitle": "Differential or basal proteomics",
+  "data.protHint": "Split post-transcriptional bottlenecks, apply differential relative flux ceilings (E_B/E_A), or rescue silenced enzymes in cell-type contexts.",
+  "data.phosphoCardTitle": "Phosphoproteomics (covalent sites)", "data.phosphoHint": "Annotate reactions with open-licensed regulatory phosphosites (e.g. PDHA1 Ser293, ACACA Ser80, icd Ser113).",
+  "prot.open": "＋ Proteomics (diff / basal)…", "prot.openTitle": "Load differential (log2FC) or basal (iBAQ/LFQ) proteomics table",
+  "prot.openPhospho": "＋ Phosphoproteomics…", "prot.openPhosphoTitle": "Load phosphoproteomics table (gene/UniProt, site, log2FC)",
+  "prot.title": "Proteomics & phosphoproteomics", "prot.tabDiff": "Differential (log2FC)", "prot.tabBasal": "Basal (iBAQ / LFQ)", "prot.tabPhospho": "Phosphosites",
+  "prot.howH": "Table format & protein-group rules",
+  "prot.howDiff": "<p>TSV/CSV with <code>protein</code> (UniProt, FASTA or gene symbol; semicolon-separated protein groups like <code>P00338;P07195</code> supported), <code>log2FC</code>, and optional <code>padj</code>. Splits post-transcriptional bottlenecks into translational vs. allosteric vs. unresolved and enables relative flux ceilings (E<sub>B</sub>/E<sub>A</sub>).</p>",
+  "prot.howBasal": "<p>TSV/CSV with <code>protein</code> and positive abundance (<code>iBAQ</code>, <code>LFQ</code>, <code>intensity</code>). Asymmetric rule: detected proteins can rescue enzymes silenced in an RNA-seq cell-type context, never switch genes off.</p>",
+  "prot.howPhospho": "<p>TSV/CSV with <code>protein</code>, <code>site</code> (e.g. <code>S293</code> or <code>Ser293</code>), <code>log2FC</code>, and optional <code>sign</code> (<code>+1</code>/<code>-1</code>/<code>activates</code>/<code>inhibits</code>). Priority: your <code>sign</code> column &gt; optional local PhosphoSitePlus <code>Regulatory_sites</code> &gt; built-in open curated sites (UniProtKB / Signor, CC BY 4.0).</p>",
+  "prot.pspTitle": "Optional: load your own PhosphoSitePlus Regulatory_sites (.gz / .txt)",
+  "prot.pspHint": "Parsed locally in your browser (never uploaded or saved in session.json). See Docs for step-by-step download instructions.",
+  "prot.pspLoaded": "{n} signed metabolic phosphosites loaded locally for {org}.",
+  "prot.pspNone": "No signed metabolic phosphorylation sites matched this organism in that file.",
+  "prot.rxnLabel": "Proteomics", "prot.ambigTag": "ambiguous group", "prot.capTag": "cap {p}%",
+  "prot.rnaCmpTitle": "RNA-seq vs. Proteomics concordance", "prot.rnaCmpMeta": "{conc} concordant · {dn} protein-only down · {up} protein-only up.",
+  "prot.file": "Proteomics file", "prot.pasteDiff": "…or paste protein, log2FC [, padj] table here", "prot.pasteBasal": "…or paste protein, intensity/iBAQ table here", "prot.pastePhospho": "…or paste protein, site, log2FC table here",
+  "prot.run": "Load & analyze", "prot.clear": "Clear", "prot.errEmpty": "Load a file or paste a table first.", "prot.errNone": "No model proteins matched.",
+  "prot.summary": "{n} metabolic proteins matched ({rows} rows; {unm} unmapped).",
+  "prot.projMeta": "GPR projection: {res} reactions resolved · {amb} ambiguous protein-group reactions left unconstrained.",
+  "prot.capsApply": "Apply relative flux ceilings ({n} reactions)", "prot.capsRemove": "Remove relative flux ceilings ({n} reactions)",
+  "prot.rescueBtn": "Rescue {n} detected enzyme(s) in cell-type context",
+  "prot.phosphoMeta": "{known} curated regulatory site(s) matched · {moved} moved (|log2FC| ≥ 0.35).",
+  "reg.mechTr": "translational / stability", "reg.mechCov": "covalent (phospho)", "reg.mechAllo": "allosteric / substrate", "reg.mechUnres": "unresolved (protein not detected)",
+  "exp.protReactions": "Proteomics by reaction (CSV)", "exp.phosphoSites": "Annotated phosphosites (CSV)",
+  "exp.na.prot": " — load proteomics first", "exp.na.phospho": " — load phosphoproteomics first",
 };
 
 const esEdit = {
@@ -863,6 +948,49 @@ const esEdit = {
   "imp.sessionConfirm": "¿Cargar esta sesión? Reemplaza los ajustes y las ediciones actuales y recalcula {n} escenario(s).",
   "imp.noModel": "Esta aplicación no tiene el modelo «{slug}».", "imp.scenario": "Recalculando el escenario {i}/{n}: {name}…",
   "imp.done": "Sesión importada ({n} escenario(s)).", "imp.lost": "{n} entrada(s) no tenían equivalente en este modelo y se omitieron.",
+  "sess.inspect": "Inspeccionar", "sess.inspectTitle": "Revisar todo lo modificado respecto a los valores por defecto y los datos cargados",
+  "sess.exportBtn": "Exportar sesión…", "sess.close": "Cerrar",
+  "sess.barDefault": "Configuración por defecto", "sess.barMod": "{n} modificado(s)", "sess.barData": "{n} dataset(s)",
+  "sess.titleImport": "Sesión cargada — resumen de cambios", "sess.titleCurrent": "Resumen de la sesión actual",
+  "sess.nMod": "{n} modificado(s)", "sess.nDef": "{n} por defecto",
+  "sess.allDefault": "Todo está actualmente en los valores por defecto del modelo base.",
+  "sess.modifiedTag": "Modificado", "sess.atDefault": "por defecto", "sess.defaultsTitle": "Dejado por defecto ({n})",
+  "sess.gotoSection": "Ir a la sección →", "sess.reviewBtn": "Revisar / editar", "sess.clearBtn": "Limpiar",
+  "sess.defaultLbl": "Por defecto", "sess.currentLbl": "Actual", "sess.colItem": "Componente", "sess.colDetail": "Cambio",
+  "sess.removed": "eliminado", "sess.compareActive": "Comparando con",
+  "sess.exoMeta": "{m}/{n} mapeados", "sess.appliedFba": "aplicado al FBA", "sess.unmappedN": "{n} sin mapear", "sess.tfsN": "{n} TFs activos",
+  "sess.cat.edits": "Ediciones del modelo", "sess.cat.context": "Tipo celular", "sess.cat.medium": "Medio de cultivo",
+  "sess.cat.measured": "Flujos medidos", "sess.cat.objective": "Objetivo", "sess.cat.perturbations": "Knockouts y perturbaciones",
+  "sess.cat.pools": "Predicción de pools", "sess.cat.dynamic": "Simulación dinámica y eventos", "sess.cat.scenarios": "Escenarios y comparación",
+  "sess.cat.exo": "Exometabolómica", "sess.cat.mtb": "Metabolómica intracelular", "sess.cat.rna": "RNA-seq", "sess.cat.prot": "Proteómica y fosfoproteómica", "sess.cat.view": "Opciones de mapa y vista",
+  "st.edits": "{n} edición(es)", "st.custom": "personalizado", "st.perturb": "{n} activa(s)", "st.events": "{n} evento(s)",
+  "st.loaded": "cargado", "st.matched": "{n} mapeados", "st.basal": "basal", "st.genes": "{n} genes", "st.prot": "{n} prot",
+  "data.protTitle": "Proteómica y fosfoproteómica", "data.protCardTitle": "Proteómica diferencial o basal",
+  "data.protHint": "Desglosa cuellos de botella post-transcripcionales, aplica techos relativos de flujo (E_B/E_A) o rescata enzimas detectadas en contextos celulares.",
+  "data.phosphoCardTitle": "Fosfoproteómica (sitios covalentes)", "data.phosphoHint": "Anota reacciones con fosfositios regulatorios de licencia abierta (p. ej. PDHA1 Ser293, ACACA Ser80, icd Ser113).",
+  "prot.open": "＋ Proteómica (dif. / basal)…", "prot.openTitle": "Cargar tabla de proteómica diferencial (log2FC) o basal (iBAQ/LFQ)",
+  "prot.openPhospho": "＋ Fosfoproteómica…", "prot.openPhosphoTitle": "Cargar tabla de fosfoproteómica (gen/UniProt, sitio, log2FC)",
+  "prot.title": "Proteómica y fosfoproteómica", "prot.tabDiff": "Diferencial (log2FC)", "prot.tabBasal": "Basal (iBAQ / LFQ)", "prot.tabPhospho": "Fosfositios",
+  "prot.howH": "Formato de tabla y reglas de protein groups",
+  "prot.howDiff": "<p>TSV/CSV con <code>protein</code> (UniProt, FASTA o símbolo génico; admite grupos con punto y coma como <code>P00338;P07195</code>), <code>log2FC</code> y opcional <code>padj</code>. Separa cuellos de botella post-transcripcionales en traduccional, alostérico o sin resolver y permite techos relativos (E<sub>B</sub>/E<sub>A</sub>).</p>",
+  "prot.howBasal": "<p>TSV/CSV con <code>protein</code> y abundancia positiva (<code>iBAQ</code>, <code>LFQ</code>, <code>intensity</code>). Regla asimétrica: una proteína detectada puede rescatar enzimas apagadas en un contexto celular, nunca apagar genes.</p>",
+  "prot.howPhospho": "<p>TSV/CSV con <code>protein</code>, <code>site</code> (p. ej. <code>S293</code> o <code>Ser293</code>), <code>log2FC</code> y columna opcional <code>sign</code> (<code>+1</code>/<code>-1</code>/<code>activates</code>/<code>inhibits</code>). Prioridad: tu columna <code>sign</code> &gt; <code>Regulatory_sites</code> local de PhosphoSitePlus &gt; sitios abiertos curados (UniProtKB / Signor, CC BY 4.0).</p>",
+  "prot.pspTitle": "Opcional: carga tu propio Regulatory_sites de PhosphoSitePlus (.gz / .txt)",
+  "prot.pspHint": "Se procesa en local en tu navegador (nunca se sube ni se guarda en session.json). Consulta Docs para descargarlo paso a paso.",
+  "prot.pspLoaded": "{n} fosfositios metabólicos con signo cargados en local para {org}.",
+  "prot.pspNone": "No se encontraron fosfositios metabólicos con signo para este organismo en ese archivo.",
+  "prot.rxnLabel": "Proteómica", "prot.ambigTag": "grupo ambiguo", "prot.capTag": "techo {p}%",
+  "prot.rnaCmpTitle": "Concordancia RNA-seq vs. Proteómica", "prot.rnaCmpMeta": "{conc} concordantes · {dn} baja solo proteína · {up} sube solo proteína.",
+  "prot.file": "Fichero de proteómica", "prot.pasteDiff": "…o pega aquí la tabla protein, log2FC [, padj]", "prot.pasteBasal": "…o pega aquí la tabla protein, intensity/iBAQ", "prot.pastePhospho": "…o pega aquí la tabla protein, site, log2FC",
+  "prot.run": "Cargar y analizar", "prot.clear": "Limpiar", "prot.errEmpty": "Carga un fichero o pega primero una tabla.", "prot.errNone": "No coincidió ninguna proteína del modelo.",
+  "prot.summary": "{n} proteínas metabólicas mapeadas ({rows} filas; {unm} sin mapear).",
+  "prot.projMeta": "Proyección GPR: {res} reacciones resueltas · {amb} reacciones con grupo ambiguo sin restringir.",
+  "prot.capsApply": "Aplicar techos relativos de flujo ({n} reacciones)", "prot.capsRemove": "Quitar techos relativos de flujo ({n} reacciones)",
+  "prot.rescueBtn": "Rescatar {n} enzima(s) detectada(s) en el contexto celular",
+  "prot.phosphoMeta": "{known} sitio(s) regulatorio(s) curado(s) · {moved} cambiado(s) (|log2FC| ≥ 0,35).",
+  "reg.mechTr": "traduccional / estabilidad", "reg.mechCov": "covalente (fosfo)", "reg.mechAllo": "alostérico / sustrato", "reg.mechUnres": "sin resolver (proteína no detectada)",
+  "exp.protReactions": "Proteómica por reacción (CSV)", "exp.phosphoSites": "Fosfositios anotados (CSV)",
+  "exp.na.prot": " — carga proteómica primero", "exp.na.phospho": " — carga fosfoproteómica primero",
 };
 
 const enQty = {
@@ -1268,8 +1396,8 @@ Object.assign(en, {"demo.button": "Examples", "demo.buttonTitle": "Worked exampl
 Object.assign(es, {"demo.button": "Ejemplos", "demo.buttonTitle": "Ejemplos resueltos con datos publicados: qué se eligió en cada entrada y cómo leer el resultado", "demo.title": "Ejemplos resueltos", "demo.intro": "Cada uno configura la aplicación a partir de un experimento publicado y luego te lo explica paso a paso. Tu configuración actual se sustituye, así que guarda una sesión antes si quieres conservarla.", "demo.switchModel": "Este ejemplo necesita el modelo {model}. ¿Cambiar a él?", "demo.failed": "El ejemplo se detuvo: {msg}", "demo.ko.title": "Anular una enzima y comparar las dos células", "demo.ko.what": "Se quita la succinato deshidrogenasa y el resultado se compara con la misma célula antes del knockout.", "demo.exo.title": "Flujos de intercambio desde un medio gastado", "demo.exo.what": "Las concentraciones medidas en el medio se convierten en tasas de captación y secreción, y después se comprueban contra la red.", "demo.mtb.title": "Un contraste de metabolómica entre dos líneas celulares", "demo.mtb.what": "Dos condiciones de un panel intracelular se sitúan en la red, con los pasos que podrían explicar la diferencia.", "tour.demo.ko.1.t": "El objetivo", "tour.demo.ko.1.b": "Crecimiento sin la reserva de cofactores. La biomasa normal exige trazas de vitaminas y hemo que las células guardan almacenadas, lo que hace que los genes que las fabrican parezcan esenciales; este objetivo las deja fuera y crece a la misma tasa.", "tour.demo.ko.2.t": "El medio", "tour.demo.ko.2.b": "Estándar con los lípidos que aporta un 10 % de suero. Sin carnitina y colesterol la célula tiene que fabricarlos, y su síntesis sale esencial en todas las líneas, lo que contradicen los cribados CRISPR.", "tour.demo.ko.3.t": "El knockout", "tour.demo.ko.3.b": "SDHB al 0 % de actividad. El gen actúa a través de las reglas del modelo: la succinato deshidrogenasa necesita todas sus subunidades, así que perder una detiene el paso.", "tour.demo.ko.4.t": "La célula antes del knockout", "tour.demo.ko.4.b": "La simulación sin perturbar se guardó como escenario, así que ahora hay dos células que comparar: A sin el knockout y B con él.", "tour.demo.ko.5.t": "Leer la diferencia", "tour.demo.ko.5.b": "Cambia entre A, B y B vs A. En la vista B vs A el color es el tamaño del cambio y el grosor la cantidad de flujo que se movió; una línea discontinua con ⇄ significa que la reacción se invirtió, que es otra cosa que llevar más o menos.", "tour.demo.ko.6.t": "De qué depende ahora la célula", "tour.demo.ko.6.b": "El cribado de vulnerabilidades condicionales pregunta de qué nutrientes y genes podía prescindir antes y ya no. Ahí es donde aparece una letalidad sintética.", "tour.demo.exo.1.t": "La tabla", "tour.demo.exo.1.b": "Una fila por condición, réplica, tiempo y metabolito. Estos números son un curso de 48 h construido a partir de las tasas que publicaron Dietmair y colegas, así que el importador tiene que devolver esas mismas tasas.", "tour.demo.exo.2.t": "Masa seca por célula", "tour.demo.exo.2.b": "514 pg, el valor que midió ese artículo. Esta conversión no es un detalle: leer la misma tabla con 300 pg sobreestimaría todas las tasas un 71 %.", "tour.demo.exo.3.t": "Las tasas", "tour.demo.exo.3.b": "Positivo es captación, negativo secreción, en mmol por gramo de peso seco y hora. Un ⚠ marca lo que limita una tasa: solo dos tiempos, falta de control sin células, un metabolito que se agotó.", "tour.demo.exo.4.t": "La tasa de crecimiento", "tour.demo.exo.4.b": "Sacada de los recuentos celulares. Importa para el paso siguiente: se trata como una medida más, así que el ajuste no puede salir bien dejando que la célula deje de crecer.", "tour.demo.exo.5.t": "Comprobar contra la red", "tour.demo.exo.5.b": "Esto pregunta si una sola distribución de flujos puede satisfacer todas las tasas a la vez. Lee la desviación junto con el balance de debajo: un ajuste perfecto con un cociente respiratorio de 30 no es un resultado, es un aviso.", "tour.demo.mtb.1.t": "La tabla", "tour.demo.mtb.1.b": "Metabolitos en las filas, muestras en las columnas, con una fila de grupo que nombra la condición de cada una. Nueve metabolitos del panel de Dietmair y colegas, línea productora frente a su parental.", "tour.demo.mtb.2.t": "Los dos lados", "tour.demo.mtb.2.b": "Un trozo de los nombres de muestra, o de su grupo, elige cada lado. Aquí los grupos venían nombrados en la tabla, así que los dos campos se rellenaron solos.", "tour.demo.mtb.3.t": "Qué cambió, y los cocientes", "tour.demo.mtb.3.b": "El cociente ATP/AMP cae a la mitad en la productora: la carga energética bajó, que es lo que los autores concluyeron de su transcriptómica por otro camino. Un cociente entre dos metabolitos solo se muestra como su cambio, porque es la única forma que admiten los datos relativos.", "tour.demo.mtb.4.t": "Los pasos candidatos", "tour.demo.mtb.4.b": "Una reacción cuyos sustratos medidos subieron mientras sus productos bajaron. Lee la línea de permutación que va debajo: si el ruido alcanza la misma puntuación a menudo, el mejor candidato es sugerente y nada más.", "tour.demo.mtb.5.t": "Lo que no se pudo emparejar", "tour.demo.mtb.5.b": "Las etiquetas que el modelo no reconoce se listan aparte con los metabolitos más cercanos y su parecido, para que las mapees a mano. Tus elecciones se recuerdan para este modelo."});
 Object.assign(en, {"data.mtbHint": "Compare two conditions from an intracellular metabolomics table: project fold changes onto the map, see which reactions the panel can observe, and test candidate bottlenecks.", "mtb.showMap": "Show on map", "mtb.clear": "Clear", "mtb.openPath": "Open pathway on map", "mtb.testBlock": "Test block in model", "mtb.baseline": "Baseline", "mtb.ddg": "Δ(ΔG′) = {x} kJ/mol ({m}/{n} reactants)", "mtb.ddgPartial": "Δ(ΔG′) = {x} kJ/mol (partial, {m}/{n} reactants)", "mtb.legendTitle": "Intracellular metabolomics (log2FC)", "mtb.legendUnmeas": "Not measured by panel", "mtb.legendUnobs": "Reaction not observable on both sides", "mtb.legendTop": "Candidate bottleneck step", "mtb.metLine": "Metabolomics: log2FC {fc} ({fold}), q = {q}.", "mtb.rxnObs": "Observable on both sides by panel", "mtb.rxnUnobs": "Not observable on both sides by panel", "mtb.crossRna": "Cross-check with differential RNA-seq (TFs & mechanism)…"});
 Object.assign(es, {"data.mtbHint": "Compara dos condiciones de una tabla de metabolómica intracelular: proyecta los cambios sobre el mapa, mira qué reacciones ve el panel y prueba bloqueos candidatos.", "mtb.showMap": "Mostrar en el mapa", "mtb.clear": "Limpiar", "mtb.openPath": "Abrir ruta en el mapa", "mtb.testBlock": "Probar bloqueo en el modelo", "mtb.baseline": "Referencia", "mtb.ddg": "Δ(ΔG′) = {x} kJ/mol ({m}/{n} reactivos)", "mtb.ddgPartial": "Δ(ΔG′) = {x} kJ/mol (parcial, {m}/{n} reactivos)", "mtb.legendTitle": "Metabolómica intracelular (log2FC)", "mtb.legendUnmeas": "No medido por el panel", "mtb.legendUnobs": "Reacción no observable por ambos lados", "mtb.legendTop": "Paso candidato a cuello de botella", "mtb.metLine": "Metabolómica: log2FC {fc} ({fold}), q = {q}.", "mtb.rxnObs": "Observable por ambos lados en el panel", "mtb.rxnUnobs": "No observable por ambos lados en el panel", "mtb.crossRna": "Cruzar con RNA-seq diferencial (TFs y mecanismo)…"});
-Object.assign(en, {"reg.open": "＋ Regulators (TFs) from differential RNA-seq…", "reg.openTitle": "Estimate transcription factor activities (ULM) from a differential expression table (A vs B), highlight their metabolic regulon on the map, and cross-check with metabolomics", "reg.noModel": "No signed regulatory network is available for this organism yet (available for Human, Mouse and E. coli).", "reg.title": "Regulatory hypotheses (TFs from differential RNA-seq)", "reg.howH": "What the table has to look like", "reg.how": "<p>A differential expression table (TSV or CSV, e.g. from DESeq2, edgeR or limma) comparing two conditions A vs B, with a gene symbol column and a <code>log2FC</code> column (optional <code>stat</code>/<code>t</code> and <code>padj</code> columns are used when present).</p><pre>gene\tlog2FC\tstat\tpadj\nLDHA\t1.85\t6.4\t1.2e-5\nPDK1\t2.10\t7.1\t3.4e-6\nSDHB\t-0.95\t-3.8\t0.004</pre><p>TF activities are estimated with a signed Univariate Linear Model (ULM, equivalent to decoupleR) on CollecTRI (human/mouse) or RegulonDB (<i>E. coli</i>). If you also loaded intracellular metabolomics, candidate bottlenecks are classified as transcriptional vs. post-transcriptional/allosteric and 3-step concordant chains (TF → enzyme mRNA → reaction) are highlighted.</p>", "reg.file": "Differential RNA-seq file", "reg.paste": "…or paste gene, log2FC [, stat, padj] table here", "reg.run": "Infer regulators", "reg.clear": "Clear", "reg.loading": "Loading signed regulatory network…", "reg.meta": "{src} · {n} TFs", "reg.errEmpty": "Load a file or paste a differential RNA-seq table first.", "reg.errFew": "Only {n} valid gene rows found (need at least 20 genes with numeric log2FC).", "reg.summary": "{g} genes matched; {n} TFs evaluated ({sig} with q < 0.05).", "reg.linkedMet": "Cross-checked with loaded intracellular metabolomics ({rxns} observable reactions).", "reg.rnaOnlyNote": "Load intracellular metabolomics as well to classify transcriptional vs. post-transcriptional bottlenecks.", "reg.topTfs": "Candidate regulators (TFs)", "reg.noTfs": "No TF had enough measured target genes in this table.", "reg.tfMeta": "{obs}/{tot} targets · {met} concordant metabolic genes ({rxns} reactions)", "reg.chains": "{n} concordant TF→mRNA→metabolite chain(s)", "reg.topMet": "Metabolic targets", "reg.markMap": "Highlight regulon on map", "reg.testKd": "Test knockdown in model", "reg.marked": "Regulon {tf} highlighted ({n} reactions)", "reg.loaded": "{n} TFs evaluated ({sig} with q < 0.05).", "reg.mechTitle": "Mechanism of candidate metabolic bottlenecks", "reg.mechTx": "transcriptional", "reg.mechPtx": "post-transcriptional / allosteric", "reg.mechUnk": "enzyme not in RNA-seq", "reg.noRnaGene": "No GPR gene matched in RNA-seq table.", "demo.reg.title": "Infer a deleted regulator from differential RNA-seq", "demo.reg.what": "RNA-seq of an E. coli ΔarcA mutant against wild type is scored on RegulonDB: ArcA comes out first with negative activity.", "tour.demo.reg.1.t": "The differential table", "tour.demo.reg.1.b": "An unbiased 1-in-10 genomic stride of 419 expressed genes from ΔarcA vs wild-type E. coli (GSE153906), with log2FC and moderated t-statistic.", "tour.demo.reg.2.t": "The signed regulatory network", "tour.demo.reg.2.b": "RegulonDB v14.5.1 (or CollecTRI for human and mouse) supplies curated activating (+) and repressing (−) links from each transcription factor to its target genes.", "tour.demo.reg.3.t": "ArcA ranked #1", "tour.demo.reg.3.b": "The signed ULM estimator recovers the deleted regulator ArcA at rank 1 with negative activity (↓). From here you can highlight its metabolic regulon on the map or test knocking down its repressed enzymes in the model."});
-Object.assign(es, {"reg.open": "＋ Reguladores (TFs) desde RNA-seq diferencial…", "reg.openTitle": "Estima la actividad de factores de transcripción (ULM) desde una tabla de expresión diferencial (A frente a B), resalta su regulón metabólico en el mapa y crúzalo con la metabolómica", "reg.noModel": "Aún no hay red regulatoria firmada para este organismo (disponible para Humano, Ratón y E. coli).", "reg.title": "Hipótesis regulatorias (TFs desde RNA-seq diferencial)", "reg.howH": "Cómo tiene que ser la tabla", "reg.how": "<p>Una tabla de expresión diferencial (TSV o CSV, p.ej. de DESeq2, edgeR o limma) comparando dos condiciones A frente a B, con una columna de símbolo génico y otra de <code>log2FC</code> (las columnas opcionales <code>stat</code>/<code>t</code> y <code>padj</code> se usan si están presentes).</p><pre>gene\tlog2FC\tstat\tpadj\nLDHA\t1.85\t6.4\t1.2e-5\nPDK1\t2.10\t7.1\t3.4e-6\nSDHB\t-0.95\t-3.8\t0.004</pre><p>La actividad de cada TF se estima mediante un modelo lineal univariado con signo (ULM, equivalente a decoupleR) sobre CollecTRI (humano/ratón) o RegulonDB (<i>E. coli</i>). Si además cargaste metabolómica intracelular, los cuellos de botella candidatos se clasifican en transcripcionales frente a post-transcripcionales/alostéricos y se destacan las cadenas causales concordantes (TF → mRNA enzima → reacción).</p>", "reg.file": "Fichero de RNA-seq diferencial", "reg.paste": "…o pega aquí la tabla gene, log2FC [, stat, padj]", "reg.run": "Inferir reguladores", "reg.clear": "Limpiar", "reg.loading": "Cargando red regulatoria firmada…", "reg.meta": "{src} · {n} TFs", "reg.errEmpty": "Carga un fichero o pega primero una tabla de RNA-seq diferencial.", "reg.errFew": "Solo se encontraron {n} filas válidas de genes (se necesitan al menos 20 genes con log2FC numérico).", "reg.summary": "{g} genes leídos; {n} TFs evaluados ({sig} con q < 0,05).", "reg.linkedMet": "Cruzado con la metabolómica intracelular cargada ({rxns} reacciones observables).", "reg.rnaOnlyNote": "Carga también metabolómica intracelular para distinguir cuellos de botella transcripcionales de post-transcripcionales.", "reg.topTfs": "Reguladores candidatos (TFs)", "reg.noTfs": "Ningún TF tuvo suficientes genes diana medidos en esta tabla.", "reg.tfMeta": "{obs}/{tot} dianas · {met} genes metabólicos concordantes ({rxns} reacciones)", "reg.chains": "{n} cadena(s) concordante(s) TF→mRNA→metabolito", "reg.topMet": "Dianas metabólicas", "reg.markMap": "Resaltar regulón en el mapa", "reg.testKd": "Probar knockdown en el modelo", "reg.marked": "Regulón {tf} resaltado ({n} reacciones)", "reg.loaded": "{n} TFs evaluados ({sig} con q < 0,05).", "reg.mechTitle": "Mecanismo de los cuellos de botella metabólicos candidatos", "reg.mechTx": "transcripcional", "reg.mechPtx": "post-transcripcional / alostérico", "reg.mechUnk": "enzima no presente en RNA-seq", "reg.noRnaGene": "Ningún gen GPR encontrado en la tabla de RNA-seq.", "demo.reg.title": "Inferir un regulador borrado desde RNA-seq diferencial", "demo.reg.what": "Se puntúa el RNA-seq de un mutante ΔarcA de E. coli frente al silvestre en RegulonDB: ArcA sale en primer lugar con actividad negativa.", "tour.demo.reg.1.t": "La tabla diferencial", "tour.demo.reg.1.b": "Una muestra sin sesgo (1 de cada 10 genes expresados, 419 genes) de E. coli ΔarcA frente a silvestre (GSE153906), con log2FC y estadístico t moderado.", "tour.demo.reg.2.t": "La red regulatoria firmada", "tour.demo.reg.2.b": "RegulonDB v14.5.1 (o CollecTRI en humano y ratón) aporta enlaces curados de activación (+) y represión (−) entre cada factor de transcripción y sus genes diana.", "tour.demo.reg.3.t": "ArcA en el puesto #1", "tour.demo.reg.3.b": "El estimador ULM con signo recupera al regulador eliminado ArcA en primer lugar con actividad negativa (↓). Desde aquí puedes resaltar su regulón metabólico en el mapa o probar el knockdown de sus enzimas reprimidas en el modelo."});
+Object.assign(en, {"reg.open": "＋ Regulators (TFs) from differential RNA-seq…", "reg.openTitle": "Estimate transcription factor activities (ULM) from a differential expression table (A vs B), highlight their metabolic regulon on the map, and cross-check with metabolomics", "reg.noModel": "No signed regulatory network is available for this organism yet (available for Human, Mouse and E. coli).", "reg.title": "Regulatory hypotheses (TFs from differential RNA-seq)", "reg.howH": "What the table has to look like", "reg.how": "<p>A differential expression table (TSV or CSV, e.g. from DESeq2, edgeR or limma) comparing two conditions A vs B, with a gene symbol column and a <code>log2FC</code> column (optional <code>stat</code>/<code>t</code> and <code>padj</code> columns are used when present).</p><pre>gene\tlog2FC\tstat\tpadj\nLDHA\t1.85\t6.4\t1.2e-5\nPDK1\t2.10\t7.1\t3.4e-6\nSDHB\t-0.95\t-3.8\t0.004</pre><p>TF activities are estimated with a signed Univariate Linear Model (ULM, equivalent to decoupleR) on CollecTRI (human/mouse) or RegulonDB (<i>E. coli</i>). If you also loaded intracellular metabolomics, candidate bottlenecks are classified as transcriptional vs. post-transcriptional/allosteric and 3-step concordant chains (TF → enzyme mRNA → reaction) are highlighted.</p>", "reg.file": "Differential RNA-seq file", "reg.paste": "…or paste gene, log2FC [, stat, padj] table here", "reg.run": "Infer regulators", "reg.clear": "Clear", "reg.loading": "Loading signed regulatory network…", "reg.meta": "{src} · {n} TFs", "reg.errEmpty": "Load a file or paste a differential RNA-seq table first.", "reg.errFew": "Only {n} valid gene rows found (need at least 20 genes with numeric log2FC).", "reg.summary": "{g} genes matched; {n} TFs evaluated ({sig} with q < 0.05).", "reg.linkedMet": "Cross-checked with loaded intracellular metabolomics ({rxns} observable reactions).", "reg.rnaOnlyNote": "Load intracellular metabolomics as well to classify transcriptional vs. post-transcriptional bottlenecks.", "reg.topTfs": "Candidate regulators (TFs)", "reg.topTfsShift": "Regulon expression shifts (unsigned network)", "reg.unsignedWarn": "Unsigned binding network (TFLink + JASPAR): edges have no activation/repression sign. Scores measure the mean expression shift of each TF's bound targets, not TF activity direction (inverted for repressors). 3-step causal chains and FBA knockdown tests are disabled.", "reg.broadTag": "broad >10%", "reg.broadTip": "This unsigned regulon covers ≥10% of the measured gene universe and reflects global expression shifts more than TF-specific regulation; interpret with caution.", "reg.lineBound": "Bound by (unsigned)", "gene.binds": "binds", "reg.noTfs": "No TF had enough measured target genes in this table.", "reg.tfMeta": "{obs}/{tot} targets · {met} concordant metabolic genes ({rxns} reactions)", "reg.chains": "{n} concordant TF→mRNA→metabolite chain(s)", "reg.topMet": "Metabolic targets", "reg.markMap": "Highlight regulon on map", "reg.testKd": "Test knockdown in model", "reg.marked": "Regulon {tf} highlighted ({n} reactions)", "reg.loaded": "{n} TFs evaluated ({sig} with q < 0.05).", "reg.mechTitle": "Mechanism of candidate metabolic bottlenecks", "reg.mechTx": "transcriptional", "reg.mechPtx": "post-transcriptional / allosteric", "reg.mechUnk": "enzyme not in RNA-seq", "reg.noRnaGene": "No GPR gene matched in RNA-seq table.", "demo.reg.title": "Infer a deleted regulator from differential RNA-seq", "demo.reg.what": "RNA-seq of an E. coli ΔarcA mutant against wild type is scored on RegulonDB: ArcA comes out first with negative activity.", "tour.demo.reg.1.t": "The differential table", "tour.demo.reg.1.b": "An unbiased 1-in-10 genomic stride of 419 expressed genes from ΔarcA vs wild-type E. coli (GSE153906), with log2FC and moderated t-statistic.", "tour.demo.reg.2.t": "The signed regulatory network", "tour.demo.reg.2.b": "RegulonDB v14.5.1 (or CollecTRI for human and mouse) supplies curated activating (+) and repressing (−) links from each transcription factor to its target genes.", "tour.demo.reg.3.t": "ArcA ranked #1", "tour.demo.reg.3.b": "The signed ULM estimator recovers the deleted regulator ArcA at rank 1 with negative activity (↓). From here you can highlight its metabolic regulon on the map or test knocking down its repressed enzymes in the model."});
+Object.assign(es, {"reg.open": "＋ Reguladores (TFs) desde RNA-seq diferencial…", "reg.openTitle": "Estima la actividad de factores de transcripción (ULM) desde una tabla de expresión diferencial (A frente a B), resalta su regulón metabólico en el mapa y crúzalo con la metabolómica", "reg.noModel": "Aún no hay red regulatoria firmada para este organismo (disponible para Humano, Ratón y E. coli).", "reg.title": "Hipótesis regulatorias (TFs desde RNA-seq diferencial)", "reg.howH": "Cómo tiene que ser la tabla", "reg.how": "<p>Una tabla de expresión diferencial (TSV o CSV, p.ej. de DESeq2, edgeR o limma) comparando dos condiciones A frente a B, con una columna de símbolo génico y otra de <code>log2FC</code> (las columnas opcionales <code>stat</code>/<code>t</code> y <code>padj</code> se usan si están presentes).</p><pre>gene\tlog2FC\tstat\tpadj\nLDHA\t1.85\t6.4\t1.2e-5\nPDK1\t2.10\t7.1\t3.4e-6\nSDHB\t-0.95\t-3.8\t0.004</pre><p>La actividad de cada TF se estima mediante un modelo lineal univariado con signo (ULM, equivalente a decoupleR) sobre CollecTRI (humano/ratón) o RegulonDB (<i>E. coli</i>). Si además cargaste metabolómica intracelular, los cuellos de botella candidatos se clasifican en transcripcionales frente a post-transcripcionales/alostéricos y se destacan las cadenas causales concordantes (TF → mRNA enzima → reacción).</p>", "reg.file": "Fichero de RNA-seq diferencial", "reg.paste": "…o pega aquí la tabla gene, log2FC [, stat, padj]", "reg.run": "Inferir reguladores", "reg.clear": "Limpiar", "reg.loading": "Cargando red regulatoria firmada…", "reg.meta": "{src} · {n} TFs", "reg.errEmpty": "Carga un fichero o pega primero una tabla de RNA-seq diferencial.", "reg.errFew": "Solo se encontraron {n} filas válidas de genes (se necesitan al menos 20 genes con log2FC numérico).", "reg.summary": "{g} genes leídos; {n} TFs evaluados ({sig} con q < 0,05).", "reg.linkedMet": "Cruzado con la metabolómica intracelular cargada ({rxns} reacciones observables).", "reg.rnaOnlyNote": "Carga también metabolómica intracelular para distinguir cuellos de botella transcripcionales de post-transcripcionales.", "reg.topTfs": "Reguladores candidatos (TFs)", "reg.topTfsShift": "Desplazamiento de expresión del regulón (red sin signo)", "reg.unsignedWarn": "Red de unión sin signo (TFLink + JASPAR): las aristas no indican activación ni represión. La puntuación mide el desplazamiento medio de expresión de las dianas del TF, no su dirección de actividad (invertida en represores). Las cadenas causales de 3 pasos y el knockdown FBA están desactivados.", "reg.broadTag": "amplio >10%", "reg.broadTip": "Este regulón sin signo cubre ≥10 % del universo génico medido y refleja tendencias globales más que regulación específica; interpretar con cautela.", "reg.lineBound": "Unido por (sin signo)", "gene.binds": "se une a", "reg.noTfs": "Ningún TF tuvo suficientes genes diana medidos en esta tabla.", "reg.tfMeta": "{obs}/{tot} dianas · {met} genes metabólicos concordantes ({rxns} reacciones)", "reg.chains": "{n} cadena(s) concordante(s) TF→mRNA→metabolito", "reg.topMet": "Dianas metabólicas", "reg.markMap": "Resaltar regulón en el mapa", "reg.testKd": "Probar knockdown en el modelo", "reg.marked": "Regulón {tf} resaltado ({n} reacciones)", "reg.loaded": "{n} TFs evaluados ({sig} con q < 0,05).", "reg.mechTitle": "Mecanismo de los cuellos de botella metabólicos candidatos", "reg.mechTx": "transcripcional", "reg.mechPtx": "post-transcripcional / alostérico", "reg.mechUnk": "enzima no presente en RNA-seq", "reg.noRnaGene": "Ningún gen GPR encontrado en la tabla de RNA-seq.", "demo.reg.title": "Inferir un regulador borrado desde RNA-seq diferencial", "demo.reg.what": "Se puntúa el RNA-seq de un mutante ΔarcA de E. coli frente al silvestre en RegulonDB: ArcA sale en primer lugar con actividad negativa.", "tour.demo.reg.1.t": "La tabla diferencial", "tour.demo.reg.1.b": "Una muestra sin sesgo (1 de cada 10 genes expresados, 419 genes) de E. coli ΔarcA frente a silvestre (GSE153906), con log2FC y estadístico t moderado.", "tour.demo.reg.2.t": "La red regulatoria firmada", "tour.demo.reg.2.b": "RegulonDB v14.5.1 (o CollecTRI en humano y ratón) aporta enlaces curados de activación (+) y represión (−) entre cada factor de transcripción y sus genes diana.", "tour.demo.reg.3.t": "ArcA en el puesto #1", "tour.demo.reg.3.b": "El estimador ULM con signo recupera al regulador eliminado ArcA en primer lugar con actividad negativa (↓). Desde aquí puedes resaltar su regulón metabólico en el mapa o probar el knockdown de sus enzimas reprimidas en el modelo."});
 Object.assign(en, {
   // General walkthrough: 3 main tabs & input<->result alternating steps
   "tour.taskTabs.t": "Three main analysis workspaces",
@@ -1698,11 +1826,15 @@ Object.assign(en, {
     + "<tr><td><b>Seahorse XF</b></td><td>O₂ uptake, glycoPER L-lactate secretion, coupling %, proton leak %, spare capacity %, % glycolytic ATP.</td></tr>"
     + "<tr><td><b>Intracellular LC-MS</b></td><td>Welch t-test/FDR, physiological sensors (energy, redox, ROS, methylation, TCA), reaction bottlenecks + permutation null, Δ(ΔG′) vs. FBA coherence, tracer designer.</td></tr>"
     + "<tr><td><b>Basal RNA-seq (TPM)</b></td><td>Custom cell-type context switching off absent enzymes while keeping essential core metabolic functions active.</td></tr>"
-    + "<tr><td><b>Diff. RNA-seq (log2FC)</b></td><td>Signed ULM TF activities (CollecTRI / RegulonDB), pathway &amp; isoenzyme shifts, ranked testable metabolites + 1-step ratios (CSV) for targeted LC-MS.</td></tr>"
+    + "<tr><td><b>Diff. RNA-seq (log2FC)</b></td><td>ULM TF activities (signed CollecTRI / RegulonDB; unsigned TFLink for <i>Drosophila</i>), pathway &amp; isoenzyme shifts, ranked testable metabolites + 1-step ratios (CSV).</td></tr>"
+    + "<tr><td><b>Basal proteomics (iBAQ / LFQ)</b></td><td>GPR enzyme projection (<code>sum</code> OR / <code>min</code> AND, protein-group aware) across all 8 GEMs.</td></tr>"
+    + "<tr><td><b>Diff. proteomics (log2FC)</b></td><td>GPR projection + differential relative flux ceilings (<i>E</i><sub>B</sub>/<i>E</i><sub>A</sub>, cancelling <i>k</i><sub>cat</sub>).</td></tr>"
+    + "<tr><td><b>Phosphoproteomics</b></td><td>Covalent site annotation on GEM reactions (curated signed coordinates for Human, Mouse, Rat, Yeast &amp; <i>E. coli</i>; unsigned projection for all 8 organisms).</td></tr>"
     + "<tr class='guide-combo'><td><b>Spent medium + Seahorse</b></td><td>Merges O₂ &amp; lactate bioenergetics with glucose/amino-acid fluxes to lock the glycolysis vs. OXPHOS split.</td></tr>"
     + "<tr class='guide-combo'><td><b>Diff. RNA-seq + Intracellular LC-MS</b></td><td>3-step TF→mRNA→metabolite chains, transcriptional vs. post-transcriptional/allosteric bottlenecks, and RNA-seq vs. Metabolomics prediction scorecard.</td></tr>"
+    + "<tr class='guide-combo'><td><b>Diff. RNA-seq + Diff. proteomics + LC-MS (+ Phospho)</b></td><td>4-layer bottleneck split: transcriptional vs. translational vs. covalent (phospho) vs. allosteric vs. unresolved (protein not detected).</td></tr>"
     + "<tr class='guide-combo'><td><b>Diff. RNA-seq + 2-cond. Exo / B vs A</b></td><td>Joint permutation test checking whether measured/simulated flux shifts agree with each TF's regulon.</td></tr>"
-    + "<tr class='guide-combo'><td><b>Catalogue cell type + Diff. RNA-seq</b></td><td>Masks inactive isoenzymes in GPR mapping and alerts you if your RNA-seq induces genes switched off in the catalogue (with 1-click rescue).</td></tr>"
+    + "<tr class='guide-combo'><td><b>Cell type + Basal proteomics / Diff. RNA-seq</b></td><td>Asymmetric rescue of detected proteins or induced mRNAs switched off in the cell-type context (missing proteins never switch genes off).</td></tr>"
     + "</tbody></table>",
   "data.exoMedTitle": "1. Spent-medium concentrations (time course → Exchange fluxes)",
   "data.exoShTitle": "2. Seahorse XF bioenergetics (OCR / ECAR → O₂ & lactate)",
@@ -2047,11 +2179,15 @@ Object.assign(es, {
     + "<tr><td><b>Seahorse XF</b></td><td>Captación de O₂, secreción de L-lactato (glycoPER), acoplamiento %, fuga H⁺ %, reserva respiratoria %, % ATP glucolítico.</td></tr>"
     + "<tr><td><b>LC-MS intracelular</b></td><td>Test t de Welch/FDR, sensores fisiológicos (energía, redox, ROS, metilación, TCA), cuellos de botella + permutación, coherencia Δ(ΔG′) vs. FBA y diseño de trazadores.</td></tr>"
     + "<tr><td><b>RNA-seq basal (TPM)</b></td><td>Contexto celular propio que apaga enzimas no expresadas manteniendo activas las funciones metabólicas esenciales.</td></tr>"
-    + "<tr><td><b>RNA-seq diferencial</b></td><td>Actividad ULM de TFs (CollecTRI / RegulonDB), cambios de rutas/isoenzimas y panel priorizado de metabolitos + cocientes para LC-MS dirigida (CSV).</td></tr>"
+    + "<tr><td><b>RNA-seq diferencial</b></td><td>Actividad ULM de TFs (CollecTRI / RegulonDB con signo; TFLink sin signo en <i>Drosophila</i>), cambios de rutas/isoenzimas y metabolitos testables (CSV).</td></tr>"
+    + "<tr><td><b>Proteómica basal (iBAQ / LFQ)</b></td><td>Proyección enzimática GPR (<code>sum</code> OR / <code>min</code> AND, consciente de <i>protein groups</i>) en los 8 GEMs.</td></tr>"
+    + "<tr><td><b>Proteómica diferencial (log2FC)</b></td><td>Proyección GPR y techos relativos diferenciales de flujo (<i>E</i><sub>B</sub>/<i>E</i><sub>A</sub>, cancelando <i>k</i><sub>cat</sub>).</td></tr>"
+    + "<tr><td><b>Fosfoproteómica</b></td><td>Anotación covalente en reacciones del GEM (coordenadas con signo curadas en Humano, Ratón, Rata, Levadura y <i>E. coli</i>; proyección sin signo en los 8 organismos).</td></tr>"
     + "<tr class='guide-combo'><td><b>Medio gastado + Seahorse</b></td><td>Combina bioenergética de O₂ y lactato con flujos de glucosa/aminoácidos para fijar el reparto glucólisis vs. OXPHOS.</td></tr>"
     + "<tr class='guide-combo'><td><b>RNA-seq dif. + LC-MS intracelular</b></td><td>Cadenas de 3 pasos TF→mRNA→metabolito, cuellos de botella transcripcionales vs. post-transcripcionales/alostéricos y tabla de concordancia RNA-seq vs. Metabolómica.</td></tr>"
+    + "<tr class='guide-combo'><td><b>RNA-seq dif. + Proteómica dif. + LC-MS (+ Fosfo)</b></td><td>Desglose de cuellos de botella en 4 capas: transcripcional, traduccional, covalente (fosfo), alostérico o sin resolver (proteína no detectada).</td></tr>"
     + "<tr class='guide-combo'><td><b>RNA-seq dif. + Exo 2 cond. / B vs A</b></td><td>Test conjunto por permutación para comprobar si los cambios de flujo acompañan al regulón de cada TF.</td></tr>"
-    + "<tr class='guide-combo'><td><b>Tipo celular catálogo + RNA-seq dif.</b></td><td>Filtra isoenzimas inactivas en GPR y avisa si tu RNA-seq induce genes apagados en el catálogo (con rescate en 1 clic).</td></tr>"
+    + "<tr class='guide-combo'><td><b>Tipo celular + Proteómica basal / RNA-seq dif.</b></td><td>Rescate asimétrico de enzimas detectadas o inducidas que estaban apagadas en el contexto (una proteína ausente nunca apaga genes).</td></tr>"
     + "</tbody></table>",
   "data.exoMedTitle": "1. Concentraciones en medio gastado (serie temporal → Flujos)",
   "data.exoShTitle": "2. Bioenergética Seahorse XF (OCR / ECAR → O₂ y lactato)",
@@ -2389,3 +2525,384 @@ Object.assign(es, {
   "tour.demo.pools.4.t": "Paso 4 · Leer pools forzados bajos, CSV y límites",
   "tour.demo.pools.4.b": "Los pools marcados <b>Forzado bajo</b> (1–2 µM) — como <b>3-fosfonooxipiruvato</b>, <b>carbamoil-fosfato</b> y <b>triptófano</b> — son productos de pasos termodinámicamente cuesta arriba que la célula mantiene agotados para arrastrar el flujo. Exporta la tabla con <b>Descargar predicciones de pools (CSV)</b> y recuerda que MDF no incluye <i>K</i><sub>m</sub> ni alosteria: léelo como una hipótesis termodinámica priorizada.",
 });
+
+
+// ---- Organism-grouped culture media & expanded tissue-diverse objectives ----
+Object.assign(en, {
+  // Media organism groups
+  "medium.group.mammals": "Mammals (Human, Mouse, Rat)",
+  "medium.group.zebrafish": "Zebrafish (Danio rerio)",
+  "medium.group.fruitfly": "Fruitfly (Drosophila melanogaster)",
+  "medium.group.worm": "Worm (Caenorhabditis elegans)",
+  "medium.group.yeast": "Yeast (Saccharomyces cerevisiae)",
+  "medium.group.ecoli": "E. coli (K-12 MG1655)",
+
+  // New mammalian media
+  "medium.name.dmemF12": "DMEM/F-12 (1:1, Gibco 11320)",
+  "medium.note.dmemF12": "1:1 mixture of DMEM and Ham's F-12 (Barnes & Sato 1980): 17.5 mM glucose, 2.5 mM glutamine, 0.5 mM pyruvate, all 20 amino acids, hypoxanthine, thymidine, putrescine and vitamins. Workhorse for primary epithelial, endocrine (thyroid, pituitary, adrenal) and stem-cell cultures.",
+  "medium.name.neurobasal": "Neurobasal + B27 (CNS neurons)",
+  "medium.note.neurobasal": "Neurobasal formulation (Brewer et al. 1993) with 25 mM glucose, 0.5 mM glutamine, pyruvate and B27 lipids/antioxidants (GSH, L-carnitine, fatty acids), omitting glutamate and aspartate to prevent excitotoxicity in primary CNS neurons.",
+  "medium.name.imdm": "IMDM (hematopoietic & immune, Gibco 12440)",
+  "medium.note.imdm": "Iscove's Modified Dulbecco's Medium (Iscove & Melchers 1978): 25 mM glucose, 4 mM glutamine, 1 mM pyruvate, enriched non-essential amino acids, biotin and vitamin B12. Standard medium for lymphocytes, thymocytes and hematopoietic progenitors.",
+  "medium.name.fastingPlasma": "Fasting / Ketogenic plasma",
+  "medium.note.fastingPlasma": "Human fasting/ketotic plasma (Owen et al. 1967; Cahill 2006): 3.8 mM glucose, elevated non-esterified fatty acids (0.6 mM palmitate, 0.6 mM oleate, 0.2 mM linoleate), 2.0 mM β-hydroxybutyrate, 0.5 mM acetoacetate, 0.25 mM glycerol and physiological fasting amino acids.",
+
+  // New zebrafish media
+  "medium.name.zfL15": "Leibovitz's L-15 (zebrafish cells, Gibco 11415)",
+  "medium.note.zfL15": "CO₂-independent medium used for zebrafish cell lines such as ZFL, ZF4 and PAC2 (Leibovitz 1963; Driever & Rangini 1993): 5 mM galactose and 5 mM pyruvate instead of glucose, buffered by high free-base amino acids (arginine, alanine, glycine, serine).",
+  "medium.name.zfPlasma": "Zebrafish physiological plasma",
+  "medium.note.zfPlasma": "Adult Danio rerio plasma-like composition (Eames et al. 2010; Pedroso et al. 2012): 4.0 mM glucose, 0.5 mM glutamine, 1.5 mM lactate, free fatty acids, cholesterol, taurine, physiological amino acids and inorganic ions including iodide.",
+
+  // New fruitfly media
+  "medium.name.drosHolidic": "Drosophila Holidic Diet (Piper 2014)",
+  "medium.note.drosHolidic": "Chemically defined adult Drosophila diet (Piper et al. 2014, Nat Methods 11:100): 50 mM sucrose, 5 mM glucose, all 20 amino acids in Yaa proportions, 0.78 mM cholesterol, nucleosides, choline, inositol and vitamins.",
+  "medium.name.drosHemolymph": "Drosophila hemolymph (physiological)",
+  "medium.note.drosHemolymph": "Physiological larval/adult Drosophila hemolymph (Wyatt 1961; Tennessen et al. 2014): 35 mM trehalose as main circulating sugar, 15 mM proline (flight-muscle fuel), 10 mM glutamine, high alanine/glycine/tyrosine and cholesterol.",
+
+  // New C. elegans media
+  "medium.name.ceMM": "CeMM axenic medium (Szewczyk 2003)",
+  "medium.note.ceMM": "C. elegans Maintenance Medium (Szewczyk et al. 2003, BMC Biotechnol 3:19): chemically defined axenic medium with 222 mM glucose, all 20 amino acids, nucleobases, vitamins, essential sterol (cholesterol) and exogenous heme (C. elegans is a heme auxotroph).",
+  "medium.name.ceNgmOp50": "NGM + E. coli OP50 diet",
+  "medium.note.ceNgmOp50": "Nutrient supply approximating a standard NGM agar plate seeded with E. coli OP50 (Brenner 1974; Yilmaz & Walhout 2016): bacterial amino acids, palmitate/oleate/linoleate, glucose, trehalose, cholesterol (5 mg/L from NGM), heme and vitamins.",
+
+  // New yeast media
+  "medium.name.ypd": "YPD rich medium (yeast)",
+  "medium.note.ypd": "Yeast extract–Peptone–Dextrose (Sherman 2002): 2 % glucose (111 mM) with all 20 amino acids, purines, pyrimidines and vitamins, aerobic (O₂ uptake 8 mmol/gDW/h). Supports fast respiro-fermentative growth.",
+  "medium.name.ynbGal": "YNB galactose (2 %, yeast)",
+  "medium.note.ynbGal": "Difco YNB minimal medium with 2 % galactose (111 mM; Adams 1972; Bro et al. 2005): induces the GAL4/Leloir pathway and relieves Mig1 glucose repression.",
+  "medium.name.ynbEth": "YNB ethanol (1 %, yeast)",
+  "medium.note.ynbEth": "Difco YNB minimal medium with 1 % ethanol (171 mM; Verduyn et al. 1992): purely respiratory and gluconeogenic post-diauxic growth using the glyoxylate shunt and PEPCK.",
+
+  // New E. coli media
+  "medium.name.m9xyl": "M9 D-xylose (E. coli)",
+  "medium.note.m9xyl": "M9 minimal medium with 0.4 % D-xylose (26.6 mM; Sambrook & Russell 2001), aerobic: enters central carbon metabolism through the non-oxidative pentose phosphate pathway.",
+  "medium.name.m9pyr": "M9 pyruvate (E. coli)",
+  "medium.note.m9pyr": "M9 minimal medium with 0.4 % pyruvate (45.4 mM; Monk et al. 2017), aerobic: feeds the TCA cycle directly and requires gluconeogenesis for hexoses and pentoses.",
+  "medium.name.lb": "LB rich broth (E. coli)",
+  "medium.note.lb": "Lysogeny Broth (Bertani 1951; Sezonov et al. 2007): carbohydrate-depleted tryptone and yeast extract supplying all 20 amino acids, nucleobases and vitamins as primary carbon and nitrogen sources.",
+
+  // Objective groups
+  "obj.group.endocrine": "Endocrine glands (adrenal, thyroid, pituitary, pineal)",
+  "obj.group.gonads": "Reproductive tissues (testis, ovary, placenta)",
+  "obj.group.muscle": "Muscle (skeletal, cardiac, smooth) & vascular",
+  "obj.group.immune": "Blood, bone marrow, thymus & immune cells",
+  "obj.group.adiposeGut": "Adipose (white & brown), gut, skin & connective",
+  "obj.group.invertebrate": "Invertebrate physiology (Drosophila & C. elegans)",
+
+  // Updated notes for multi-tissue objectives
+  "obj.note.gaba": "Maximises 4-aminobutyrate (GABA) release (MAR09091), made from glutamate by GAD1/2 in GABAergic neurons (Petroff 2002) and co-secreted as a paracrine signal by pancreatic β-cells (Franklin & Wollheim 2004).",
+  "obj.note.protein": "Maximises a demand of the cell's protein pool (MFL_DM_protein, open only while it is the objective): models high-rate secretory cells — plasma cells secreting antibodies (Tellier & Nutt 2019), pancreatic exocrine acinar cells secreting digestive zymogens (Logsdon & Ji 2013), and anterior pituitary endocrine cells. About 0.25 mmol pool/gDW/h, limited by amino acids.",
+
+  // New liver objectives
+  "obj.name.acetoacetate": "Acetoacetate output (ketogenesis)",
+  "obj.note.acetoacetate": "Maximises acetoacetate release (MAR09132): primary ketone body produced by hepatic mitochondria via HMGCS2 and HMGCL during fasting (Cahill 2006). ~1.05 mmol/gDW/h.",
+  "obj.name.taurocholate": "Taurocholate output (rodent/human bile acid)",
+  "obj.note.taurocholate": "Maximises taurocholate release (MAR09282): cholate conjugated with taurine (BAAT), the dominant primary bile acid in mouse and rat liver and a major conjugate in humans (Russell 2003).",
+  "obj.name.urate": "Uric acid output (purine catabolism)",
+  "obj.note.urate": "Maximises urate release (MAR09075): end-product of purine degradation via xanthine oxidoreductase (XDH) in liver and intestine (Gille et al. 2010). ~0.14 mmol/gDW/h.",
+  "obj.name.ascorbate": "Ascorbate / Vitamin C synthesis (rodent liver)",
+  "obj.note.ascorbate": "Maximises L-ascorbate release (MAR09158) via L-gulonolactone oxidase (Gulo): active in mouse and rat liver (~0.74 mmol/gDW/h), whereas humans lost functional GULO and are vitamin C auxotrophs (Nishikimi et al. 1994).",
+  "obj.name.bilirubin": "Bilirubin output (heme catabolism)",
+  "obj.note.bilirubin": "Maximises bilirubin release (MAR09273): heme oxygenase (HMOX1) and biliverdin reductase pathway degrading heme in splenic macrophages and hepatocytes (Ponka 1997). ~0.11 mmol/gDW/h.",
+
+  // New kidney objectives
+  "obj.name.calcitriol": "Calcitriol / 1,25-(OH)₂D₃ (kidney endocrine)",
+  "obj.note.calcitriol": "Maximises calcitriol release (MAR11965): renal proximal tubule 1α-hydroxylase (CYP27B1) activating vitamin D3 into its active endocrine hormone (Bikle 2014). ~0.095 mmol/gDW/h.",
+  "obj.name.betaine": "Betaine synthesis (renal medulla osmolyte)",
+  "obj.note.betaine": "Maximises betaine release (MAR09341): synthesized from choline (CHDH/ALDH7A1) as a protective organic osmolyte in the hypertonic renal inner medulla and a hepatic methyl donor (Burg & Ferraris 2008).",
+  "obj.name.taurine": "Taurine synthesis (renal/cardiac osmolyte)",
+  "obj.note.taurine": "Maximises taurine release (MAR09418) via cysteine dioxygenase (CDO1) and CSAD: essential organic osmolyte in kidney, heart and retina and substrate for bile acid conjugation (Huxtable 1992).",
+
+  // New endocrine objectives (adrenal, thyroid, pineal, pituitary)
+  "obj.name.corticosterone": "Corticosterone output (rodent adrenal cortex)",
+  "obj.note.corticosterone": "Maximises corticosterone release (MAR09294): the primary glucocorticoid of mouse and rat adrenal cortex (zona fasciculata, Cyp11b1; Miller & Auchus 2011). ~0.10 mmol/gDW/h.",
+  "obj.name.aldosterone": "Aldosterone output (adrenal zona glomerulosa)",
+  "obj.note.aldosterone": "Maximises aldosterone release (MAR09261): mineralocorticoid synthesized by CYP11B2 in the adrenal zona glomerulosa to regulate renal Na⁺/K⁺ balance (Miller & Auchus 2011). ~0.095 mmol/gDW/h.",
+  "obj.name.dhea": "DHEA output (adrenal zona reticularis)",
+  "obj.note.dhea": "Maximises dehydroepiandrosterone release (MAR11850): adrenal androgen precursor produced by CYP17A1 in the zona reticularis (Miller & Auchus 2011). ~0.098 mmol/gDW/h.",
+  "obj.name.adrenaline": "Adrenaline / Epinephrine (adrenal medulla)",
+  "obj.note.adrenaline": "Maximises adrenaline release (MAR09095): synthesized from tyrosine via dopamine and noradrenaline (PNMT) in adrenal medulla chromaffin cells (Flatmark 2000). Limited by tyrosine/phenylalanine (~0.019 mmol/gDW/h).",
+  "obj.name.noradrenaline": "Noradrenaline / Norepinephrine (adrenal medulla, sympathetic)",
+  "obj.note.noradrenaline": "Maximises noradrenaline release (MAR09093): synthesized from dopamine by dopamine β-hydroxylase (DBH) in adrenal chromaffin cells, locus coeruleus and sympathetic neurons (Flatmark 2000).",
+  "obj.name.thyroxine": "Thyroxine / T4 output (thyroid follicular cell)",
+  "obj.note.thyroxine": "Maximises thyroxine (T4) release (MAR09424): thyroid peroxidase (TPO) iodination and coupling of two tyrosine residues using iodide taken up by NIS (Carvalho & Dupuy 2017). ~0.0096 mmol/gDW/h, limited by aromatic amino acids.",
+  "obj.name.triiodothyronine": "Triiodothyronine / T3 output (thyroid follicular cell)",
+  "obj.note.triiodothyronine": "Maximises triiodothyronine (T3) release (MAR09427): the biologically active thyroid hormone produced by thyroid follicular cells and peripheral deiodinases (Carvalho & Dupuy 2017). ~0.0096 mmol/gDW/h.",
+  "obj.name.melatonin": "Melatonin output (pineal gland)",
+  "obj.note.melatonin": "Maximises melatonin release (MAR11920): circadian hormone synthesized from tryptophan via serotonin (AANAT/ASMT) in pinealocytes (Reiter et al. 2014). Limited by tryptophan (~0.0025 mmol/gDW/h).",
+  "obj.name.camp": "cAMP production (pituitary & endocrine GPCR signaling)",
+  "obj.note.camp": "Maximises cyclic AMP release (MAR09275): second messenger generated by adenylyl cyclase in anterior pituitary (CRH/GHRH/TSH) and endocrine GPCR signaling (Sutherland & Rall 1958; Kamenetsky et al. 2006). ~0.11 mmol/gDW/h.",
+
+  // New gonadal / reproductive objectives
+  "obj.name.testosterone": "Testosterone output (testis Leydig cell)",
+  "obj.note.testosterone": "Maximises testosterone release (MAR09429): androgen steroidogenesis from cholesterol via CYP11A1, CYP17A1 and HSD17B3 in testicular Leydig cells (Miller & Auchus 2011). ~0.10 mmol/gDW/h.",
+  "obj.name.estradiol": "17β-Estradiol output (ovarian granulosa cell)",
+  "obj.note.estradiol": "Maximises 17β-estradiol release (MAR09314): estrogen synthesis via aromatase (CYP19A1) in ovarian granulosa cells and placenta (Miller & Auchus 2011). ~0.10 mmol/gDW/h.",
+  "obj.name.progesterone": "Progesterone output (corpus luteum & placenta)",
+  "obj.note.progesterone": "Maximises progesterone release (MAR09393): synthesized from cholesterol via pregnenolone (HSD3B2) in corpus luteum and placental syncytiotrophoblasts (Miller & Auchus 2011). ~0.096 mmol/gDW/h.",
+  "obj.name.fructose": "Fructose output (seminal vesicle polyol pathway)",
+  "obj.note.fructose": "Maximises fructose release (MAR09139): synthesized from glucose via aldose reductase (AKR1B1) and sorbitol dehydrogenase (SORD) in seminal vesicles to fuel spermatozoa (Mann 1964). ~0.74 mmol/gDW/h.",
+
+  // New muscle & vascular objectives
+  "obj.name.carnosine": "Carnosine synthesis (fast-twitch skeletal muscle)",
+  "obj.note.carnosine": "Maximises carnosine (β-alanyl-L-histidine) release (MAR08644): synthesized by CARNS1 as the principal intracellular H⁺ buffer in fast-twitch striated skeletal muscle (Boldyrev et al. 2013). Limited by histidine (~0.0067 mmol/gDW/h).",
+  "obj.name.pgi2": "Prostacyclin / PGI₂ (vascular endothelium & smooth muscle)",
+  "obj.note.pgi2": "Maximises prostaglandin I₂ release (MAR04094): synthesized by PTGIS in vascular endothelium to relax vascular smooth muscle and inhibit platelet aggregation (Moncada & Vane 1979). Limited by essential fatty acids (~0.0057 mmol/gDW/h).",
+  "obj.name.cgmp": "cGMP production (vascular & visceral smooth muscle)",
+  "obj.note.cgmp": "Maximises cyclic GMP release (MAR09220): mediator of nitric oxide–soluble guanylyl cyclase (NO–sGC–cGMP) relaxation in vascular and visceral smooth muscle (Murad 1986; Ignarro et al. 1987). ~0.11 mmol/gDW/h.",
+  "obj.name.adenosine": "Adenosine release (myocardium & smooth muscle vasodilation)",
+  "obj.note.adenosine": "Maximises adenosine release (MAR09254): local metabolic vasodilator released by cardiomyocytes and vascular smooth muscle when O₂ demand exceeds supply (Berne 1980). ~0.11 mmol/gDW/h.",
+
+  // New neuro / glia objectives
+  "obj.name.serotonin": "Serotonin / 5-HT (raphe neuron, gut & pancreatic β-cell)",
+  "obj.note.serotonin": "Maximises serotonin release (MAR09412) from tryptophan (TPH1/2, DDC): neurotransmitter of CNS raphe neurons, mucosal signal of enterochromaffin cells (>90 % of body 5-HT) and autocrine regulator of pancreatic β-cells (Berger et al. 2009; Kim et al. 2010).",
+  "obj.name.acetylcholine": "Acetylcholine (cholinergic neuron & neuromuscular junction)",
+  "obj.note.acetylcholine": "Maximises acetylcholine release (MAR09247) from choline and acetyl-CoA (ChAT): neurotransmitter of cholinergic neurons, parasympathetic ganglia and the neuromuscular junction (Dale 1914; Oda 1999).",
+  "obj.name.kynurenine": "Kynurenine (astrocyte, microglia & IDO1 immunotolerance)",
+  "obj.note.kynurenine": "Maximises kynurenine release (MAR09857): tryptophan catabolism via IDO1/TDO2 in astrocytes, microglia and immunotolerant niches (Platten et al. 2019). Limited by tryptophan (~0.0025 mmol/gDW/h).",
+  "obj.name.serine": "De novo L-serine synthesis (astrocyte & neural progenitor)",
+  "obj.note.serine": "Maximises net L-serine release (MAR09069) via the phosphorylated pathway (PHGDH–PSAT1–PSPH): astrocytes synthesize L-serine to supply neurons and one-carbon metabolism (Yang & Vousden 2016). ~0.52 mmol/gDW/h.",
+  "obj.name.homocarnosine": "Homocarnosine (CNS GABA–histidine dipeptide)",
+  "obj.note.homocarnosine": "Maximises homocarnosine release (MAR10248): brain-specific dipeptide of GABA and L-histidine synthesized by CARNS1 with antioxidant and neuroprotective roles (Boldyrev et al. 2013).",
+
+  // New immune / thymus objectives
+  "obj.name.pgd2": "Prostaglandin D₂ (mast cell & Th2 lymphocyte)",
+  "obj.note.pgd2": "Maximises PGD₂ release (MAR09395): eicosanoid synthesized by hematopoietic PGD synthase (HPGDS) in mast cells and Th2 lymphocytes during allergic inflammation (Ricciotti & FitzGerald 2011).",
+  "obj.name.deoxycytidine": "Deoxycytidine / dNTP supply (thymus, developing thymocytes)",
+  "obj.note.deoxycytidine": "Maximises deoxycytidine release (MAR09296): developing thymocytes in the thymus undergo massive proliferation and uniquely depend on pyrimidine de novo synthesis and deoxycytidine kinase (dCK) salvage for T-cell maturation (Toy et al. 2010). ~0.18 mmol/gDW/h.",
+
+  // New adipose, gut, skin & connective tissue objectives
+  "obj.name.glycerolRelease": "Glycerol release (white adipocyte lipolysis)",
+  "obj.note.glycerolRelease": "Maximises glycerol release (MAR09085): white adipocytes lack glycerol kinase and export glycerol during triacylglycerol lipolysis for hepatic gluconeogenesis (Lafontan & Langin 2009). ~1.28 mmol/gDW/h.",
+  "obj.name.thermogenesis": "Mitochondrial proton leak / UCP1 (brown adipocyte)",
+  "obj.note.thermogenesis": "Maximises mitochondrial proton leak H⁺[i] → H⁺[m] (MAR13080, Htmi): models UCP1-mediated non-shivering thermogenesis in brown adipose tissue, dissipating the proton gradient as heat instead of ATP (Cannon & Nedergaard 2004). ~50 mmol H⁺/gDW/h, limited by O₂.",
+  "obj.name.citrulline": "Citrulline output (intestinal enterocyte, gut–kidney axis)",
+  "obj.note.citrulline": "Maximises citrulline release (MAR09201): small intestinal enterocytes are the primary net producers of plasma citrulline from glutamine and proline, which the kidney converts to arginine (Curis et al. 2005). ~0.20 mmol/gDW/h.",
+  "obj.name.sialicAcid": "Sialic acid / Neu5Ac (goblet cell & mucosal mucin)",
+  "obj.note.sialicAcid": "Maximises N-acetylneuraminate release (MAR11348): terminal sialic acid synthesized via the hexosamine–GNE pathway for intestinal mucins and endothelial glycocalyx (Varki 2008). ~0.42 mmol/gDW/h.",
+  "obj.name.eumelanin": "Eumelanin synthesis (skin melanocyte & RPE)",
+  "obj.note.eumelanin": "Maximises eumelanin release (MAR09708): photoprotective pigment synthesized from L-tyrosine via tyrosinase (TYR) and dopachrome tautomerase in skin melanocytes and retinal pigment epithelium (Slominski et al. 2004). ~0.0096 mmol/gDW/h.",
+  "obj.name.squalene": "Squalene output (sebaceous gland sebocyte)",
+  "obj.note.squalene": "Maximises squalene release (MAR11842): human sebocytes arrest sterol synthesis at squalene (~12 % of human sebum lipids) for skin barrier protection (Picardo et al. 2009). ~0.10 mmol/gDW/h.",
+  "obj.name.hydroxyproline": "Hydroxyproline (fibroblast, osteoblast & chondrocyte ECM)",
+  "obj.note.hydroxyproline": "Maximises trans-4-hydroxy-L-proline release (MAR08386): hallmark post-translational modification of collagen triple helices in fibroblasts, osteoblasts and chondrocytes (Shoulders & Raines 2009). ~0.55 mmol/gDW/h.",
+
+  // New invertebrate objectives
+  "obj.name.flyProline": "Proline output (Drosophila flight fuel & worm cuticle)",
+  "obj.note.flyProline": "Maximises proline release (MAR09068): in Drosophila, fat body synthesizes proline as a high-energy flight muscle fuel (Bursell 1981); in C. elegans, proline is a major precursor of cuticle collagens.",
+  "obj.name.flyUrate": "Urate excretion (Drosophila Malpighian tubule)",
+  "obj.note.flyUrate": "Maximises urate release (MAR09075): uricotelic nitrogen excretion by insect Malpighian tubules, conserving water in terrestrial Drosophila (Dow & Davies 2003).",
+  "obj.name.invMalate": "Malate output (C. elegans hypoxic/dauer dismutation)",
+  "obj.note.invMalate": "Maximises malate release (MAR11404): key intermediate of anaerobic malate dismutation in hypoxic and dauer-stage C. elegans (Braeckman et al. 2009) and insect hemolymph organic acid metabolism.",
+  "obj.name.invTyramine": "Tyramine (invertebrate neuromodulator)",
+  "obj.note.invTyramine": "Maximises tyramine release (MAR11439) from tyrosine via tyrosine decarboxylase (Tdc): major biogenic amine neuromodulator and octopamine precursor in Drosophila and C. elegans (Roeder 2005).",
+
+  // New microbial objectives
+  "obj.name.ergosterol": "Ergosterol (yeast membrane sterol)",
+  "obj.note.ergosterol": "Maximises ergosterol release (r_1757): primary fungal plasma-membrane sterol and industrial precursor of vitamin D₂, synthesized via the mevalonate/ERG pathway (Jordá & Puig 2020).",
+  "obj.name.citrateMicro": "Citrate production (organic acid)",
+  "obj.note.citrateMicro": "Maximises citrate release: TCA-cycle organic acid widely produced by microbial fermentation (Abbott et al. 2009).",
+  "obj.name.malateMicro": "L-Malate production (C4 dicarboxylic acid)",
+  "obj.note.malateMicro": "Maximises L-malate release via reductive TCA / pyruvate carboxylation: a top bio-based C4 platform chemical (Abbott et al. 2009).",
+  "obj.name.palmitateYeast": "Palmitate / Free fatty acid (yeast oleochemicals)",
+  "obj.note.palmitateYeast": "Maximises palmitate release (r_1993): de novo fatty acid synthesis for yeast oleochemical and biofuel engineering (Zhou et al. 2016).",
+  "obj.name.glutamateMicro": "L-Glutamate production (E. coli)",
+  "obj.note.glutamateMicro": "Maximises L-glutamate release (EX_glu__L_e) from α-ketoglutarate via GdhA/GltBD: flagship industrial amino acid fermentation (Wendisch 2020).",
+  "obj.name.threonineMicro": "L-Threonine production (E. coli)",
+  "obj.note.threonineMicro": "Maximises L-threonine release (EX_thr__L_e) via the aspartate-family pathway (ThrABC): major industrial feed amino acid produced in E. coli (Wendisch 2020).",
+  "obj.name.tryptophanMicro": "L-Tryptophan production (E. coli shikimate pathway)",
+  "obj.note.tryptophanMicro": "Maximises L-tryptophan release (EX_trp__L_e) via the shikimate and chorismate pathways (AroG/TrpEDCBA; Wendisch 2020).",
+  "obj.name.putrescineMicro": "Putrescine production (E. coli bio-nylon monomer)",
+  "obj.note.putrescineMicro": "Maximises putrescine release (EX_ptrc_e) from ornithine/arginine (SpeC/SpeF): bio-based diamine monomer for nylon-4,6 (Qian et al. 2009).",
+});
+
+Object.assign(es, {
+  // Grupos de medios por organismo
+  "medium.group.mammals": "Mamíferos (Humano, Ratón, Rata)",
+  "medium.group.zebrafish": "Pez cebra (Danio rerio)",
+  "medium.group.fruitfly": "Mosca de la fruta (Drosophila melanogaster)",
+  "medium.group.worm": "Gusano (Caenorhabditis elegans)",
+  "medium.group.yeast": "Levadura (Saccharomyces cerevisiae)",
+  "medium.group.ecoli": "E. coli (K-12 MG1655)",
+
+  // Nuevos medios mamíferos
+  "medium.name.dmemF12": "DMEM/F-12 (1:1, Gibco 11320)",
+  "medium.note.dmemF12": "Mezcla 1:1 de DMEM y Ham F-12 (Barnes y Sato 1980): 17,5 mM glucosa, 2,5 mM glutamina, 0,5 mM piruvato, los 20 aminoácidos, hipoxantina, timidina, putrescina y vitaminas. Estándar para cultivos primarios epiteliales, endocrinos (tiroides, hipófisis, suprarrenal) y células madre.",
+  "medium.name.neurobasal": "Neurobasal + B27 (neuronas del SNC)",
+  "medium.note.neurobasal": "Formulación Neurobasal (Brewer et al. 1993) con 25 mM glucosa, 0,5 mM glutamina, piruvato y lípidos/antioxidantes B27 (GSH, L-carnitina, ácidos grasos), sin glutamato ni aspartato para evitar excitotoxicidad en neuronas primarias.",
+  "medium.name.imdm": "IMDM (hematopoyético e inmune, Gibco 12440)",
+  "medium.note.imdm": "Medio de Dulbecco modificado por Iscove (Iscove y Melchers 1978): 25 mM glucosa, 4 mM glutamina, 1 mM piruvato, aminoácidos no esenciales enriquecidos, biotina y vitamina B12. Medio clásico para linfocitos, timocitos y progenitores hematopoyéticos.",
+  "medium.name.fastingPlasma": "Plasma en ayuno / cetogénico",
+  "medium.note.fastingPlasma": "Plasma humano en ayuno/cetosis (Owen et al. 1967; Cahill 2006): 3,8 mM glucosa, ácidos grasos libres elevados (0,6 mM palmitato, 0,6 mM oleato, 0,2 mM linoleato), 2,0 mM β-hidroxibutirato, 0,5 mM acetoacetato, 0,25 mM glicerol y aminoácidos de ayuno.",
+
+  // Nuevos medios pez cebra
+  "medium.name.zfL15": "Leibovitz L-15 (células de pez cebra, Gibco 11415)",
+  "medium.note.zfL15": "Medio independiente de CO₂ usado en líneas celulares de pez cebra como ZFL, ZF4 y PAC2 (Leibovitz 1963; Driever y Rangini 1993): 5 mM galactosa y 5 mM piruvato en lugar de glucosa, tamponado por altas concentraciones de aminoácidos.",
+  "medium.name.zfPlasma": "Plasma fisiológico de pez cebra",
+  "medium.note.zfPlasma": "Composición tipo plasma de Danio rerio adulto (Eames et al. 2010; Pedroso et al. 2012): 4,0 mM glucosa, 0,5 mM glutamina, 1,5 mM lactato, ácidos grasos libres, colesterol, taurina, aminoácidos fisiológicos e iones inorgánicos incluido yoduro.",
+
+  // Nuevos medios Drosophila
+  "medium.name.drosHolidic": "Dieta holídica de Drosophila (Piper 2014)",
+  "medium.note.drosHolidic": "Dieta químicamente definida para Drosophila adulta (Piper et al. 2014, Nat Methods 11:100): 50 mM sacarosa, 5 mM glucosa, los 20 aminoácidos en proporciones Yaa, 0,78 mM colesterol, nucleósidos, colina, inositol y vitaminas.",
+  "medium.name.drosHemolymph": "Hemolinfa de Drosophila (fisiológica)",
+  "medium.note.drosHemolymph": "Hemolinfa fisiológica larvaria/adulta de Drosophila (Wyatt 1961; Tennessen et al. 2014): 35 mM trehalosa como azúcar circulante principal, 15 mM prolina (combustible del músculo de vuelo), 10 mM glutamina, alta alanina/glicina/tirosina y colesterol.",
+
+  // Nuevos medios C. elegans
+  "medium.name.ceMM": "Medio axénico CeMM (Szewczyk 2003)",
+  "medium.note.ceMM": "C. elegans Maintenance Medium (Szewczyk et al. 2003, BMC Biotechnol 3:19): medio axénico químicamente definido con 222 mM glucosa, los 20 aminoácidos, nucleobases, vitaminas, colesterol esencial y hemo exógeno (C. elegans es auxótrofo de hemo).",
+  "medium.name.ceNgmOp50": "Dieta NGM + E. coli OP50",
+  "medium.note.ceNgmOp50": "Suministro de nutrientes equivalente a una placa NGM con césped bacteriano de E. coli OP50 (Brenner 1974; Yilmaz y Walhout 2016): aminoácidos bacterianos, palmitato/oleato/linoleato, glucosa, trehalosa, colesterol (5 mg/L del NGM), hemo y vitaminas.",
+
+  // Nuevos medios levadura
+  "medium.name.ypd": "Medio rico YPD (levadura)",
+  "medium.note.ypd": "Extracto de levadura–Peptona–Dextrosa (Sherman 2002): 2 % glucosa (111 mM) con los 20 aminoácidos, purinas, pirimidinas y vitaminas, aerobio (captación de O₂ 8 mmol/gDW/h).",
+  "medium.name.ynbGal": "YNB galactosa (2 %, levadura)",
+  "medium.note.ynbGal": "Medio mínimo Difco YNB con 2 % galactosa (111 mM; Adams 1972; Bro et al. 2005): induce la ruta de Leloir (GAL4) y levanta la represión por glucosa mediada por Mig1.",
+  "medium.name.ynbEth": "YNB etanol (1 %, levadura)",
+  "medium.note.ynbEth": "Medio mínimo Difco YNB con 1 % etanol (171 mM; Verduyn et al. 1992): crecimiento post-diáuxico puramente respiratorio y gluconeogénico mediante el ciclo del glioxilato y PEPCK.",
+
+  // Nuevos medios E. coli
+  "medium.name.m9xyl": "M9 D-xilosa (E. coli)",
+  "medium.note.m9xyl": "Medio mínimo M9 con 0,4 % D-xilosa (26,6 mM; Sambrook y Russell 2001), aerobio: entra en el metabolismo central por la vía no oxidativa de las pentosas fosfato.",
+  "medium.name.m9pyr": "M9 piruvato (E. coli)",
+  "medium.note.m9pyr": "Medio mínimo M9 con 0,4 % piruvato (45,4 mM; Monk et al. 2017), aerobio: alimenta directamente el ciclo TCA y exige gluconeogénesis para hexosas y pentosas.",
+  "medium.name.lb": "Caldo rico LB (E. coli)",
+  "medium.note.lb": "Caldo de lisogenia (Bertani 1951; Sezonov et al. 2007): triptona y extracto de levadura pobres en carbohidratos que aportan los 20 aminoácidos, nucleobases y vitaminas como fuentes principales de carbono y nitrógeno.",
+
+  // Grupos de objetivos
+  "obj.group.endocrine": "Glándulas endocrinas (suprarrenal, tiroides, hipófisis, pineal)",
+  "obj.group.gonads": "Tejidos reproductivos (testículo, ovario, placenta)",
+  "obj.group.muscle": "Músculo (esquelético, cardiaco, liso) y vascular",
+  "obj.group.immune": "Sangre, médula ósea, timo y células inmunes",
+  "obj.group.adiposeGut": "Adiposo (blanco y pardo), intestino, piel y conectivo",
+  "obj.group.invertebrate": "Fisiología de invertebrados (Drosophila y C. elegans)",
+
+  // Notas actualizadas para objetivos multitejido
+  "obj.note.gaba": "Maximiza la liberación de 4-aminobutirato (GABA, MAR09091), sintetizado desde glutamato por GAD1/2 en neuronas GABAérgicas (Petroff 2002) y cosecretado como señal paracrina por células β pancreáticas (Franklin y Wollheim 2004).",
+  "obj.note.protein": "Maximiza una demanda de la reserva proteica celular (MFL_DM_protein, abierta sólo mientras es el objetivo): modela células secretoras de alta tasa — células plasmáticas secretando anticuerpos (Tellier y Nutt 2019), células acinares del páncreas exocrino secretando zimógenos (Logsdon y Ji 2013) y células endocrinas de la hipófisis anterior. ~0,25 mmol/gDW/h, limitado por aminoácidos.",
+
+  // Nuevos objetivos hígado
+  "obj.name.acetoacetate": "Salida de acetoacetato (cetogénesis)",
+  "obj.note.acetoacetate": "Maximiza la salida de acetoacetato (MAR09132): cuerpo cetónico primario producido por mitocondrias hepáticas vía HMGCS2 y HMGCL en ayuno (Cahill 2006). ~1,05 mmol/gDW/h.",
+  "obj.name.taurocholate": "Salida de taurocolato (ácido biliar roedor/humano)",
+  "obj.note.taurocholate": "Maximiza la salida de taurocolato (MAR09282): colato conjugado con taurina (BAAT), ácido biliar primario dominante en hígado de ratón y rata y conjugado mayoritario en humanos (Russell 2003).",
+  "obj.name.urate": "Salida de ácido úrico (catabolismo de purinas)",
+  "obj.note.urate": "Maximiza la salida de urato (MAR09075): producto final de la degradación de purinas vía xantina oxidorreductasa (XDH) en hígado e intestino (Gille et al. 2010). ~0,14 mmol/gDW/h.",
+  "obj.name.ascorbate": "Síntesis de ascorbato / vitamina C (hígado roedor)",
+  "obj.note.ascorbate": "Maximiza la salida de L-ascorbato (MAR09158) vía L-gulonolactona oxidasa (Gulo): activa en hígado de ratón y rata (~0,74 mmol/gDW/h), mientras que los humanos perdieron GULO y son auxótrofos de vitamina C (Nishikimi et al. 1994).",
+  "obj.name.bilirubin": "Salida de bilirrubina (catabolismo del hemo)",
+  "obj.note.bilirubin": "Maximiza la salida de bilirrubina (MAR09273): vía hemo oxigenasa (HMOX1) y biliverdina reductasa en macrófagos esplénicos y hepatocitos (Ponka 1997). ~0,11 mmol/gDW/h.",
+
+  // Nuevos objetivos riñón
+  "obj.name.calcitriol": "Calcitriol / 1,25-(OH)₂D₃ (riñón endocrino)",
+  "obj.note.calcitriol": "Maximiza la salida de calcitriol (MAR11965): 1α-hidroxilasa (CYP27B1) del túbulo proximal renal que activa la vitamina D3 en hormona endocrina (Bikle 2014). ~0,095 mmol/gDW/h.",
+  "obj.name.betaine": "Síntesis de betaína (osmolito de médula renal)",
+  "obj.note.betaine": "Maximiza la salida de betaína (MAR09341): sintetizada desde colina (CHDH/ALDH7A1) como osmolito orgánico protector en la médula renal hipertónica y donador de metilos hepático (Burg y Ferraris 2008).",
+  "obj.name.taurine": "Síntesis de taurina (osmolito renal y cardiaco)",
+  "obj.note.taurine": "Maximiza la salida de taurina (MAR09418) vía cisteína dioxigenasa (CDO1) y CSAD: osmolito orgánico esencial en riñón, corazón y retina y sustrato para conjugación biliar (Huxtable 1992).",
+
+  // Nuevos objetivos endocrinos (suprarrenal, tiroides, pineal, hipófisis)
+  "obj.name.corticosterone": "Salida de corticosterona (corteza suprarrenal roedor)",
+  "obj.note.corticosterone": "Maximiza la salida de corticosterona (MAR09294): glucocorticoide primario de la corteza suprarrenal de ratón y rata (zona fasciculada, Cyp11b1; Miller y Auchus 2011). ~0,10 mmol/gDW/h.",
+  "obj.name.aldosterone": "Salida de aldosterona (zona glomerulosa suprarrenal)",
+  "obj.note.aldosterone": "Maximiza la salida de aldosterona (MAR09261): mineralocorticoide sintetizado por CYP11B2 en la zona glomerulosa suprarrenal para regular el balance renal de Na⁺/K⁺ (Miller y Auchus 2011). ~0,095 mmol/gDW/h.",
+  "obj.name.dhea": "Salida de DHEA (zona reticular suprarrenal)",
+  "obj.note.dhea": "Maximiza la salida de dehidroepiandrosterona (MAR11850): precursor androgénico suprarrenal producido por CYP17A1 en la zona reticular (Miller y Auchus 2011). ~0,098 mmol/gDW/h.",
+  "obj.name.adrenaline": "Adrenalina / Epinefrina (médula suprarrenal)",
+  "obj.note.adrenaline": "Maximiza la salida de adrenalina (MAR09095): sintetizada desde tirosina vía dopamina y noradrenalina (PNMT) en células cromafines de la médula suprarrenal (Flatmark 2000). Limitada por tirosina/fenilalanina (~0,019 mmol/gDW/h).",
+  "obj.name.noradrenaline": "Noradrenalina / Norepinefrina (médula suprarrenal, simpático)",
+  "obj.note.noradrenaline": "Maximiza la salida de noradrenalina (MAR09093): sintetizada desde dopamina por dopamina β-hidroxilasa (DBH) en células cromafines, locus coeruleus y neuronas simpáticas (Flatmark 2000).",
+  "obj.name.thyroxine": "Tiroxina / T4 (célula folicular tiroidea)",
+  "obj.note.thyroxine": "Maximiza la salida de tiroxina (T4, MAR09424): yodación y acoplamiento de dos tirosinas por peroxidasa tiroidea (TPO) usando yoduro captado por NIS (Carvalho y Dupuy 2017). ~0,0096 mmol/gDW/h, limitada por aminoácidos aromáticos.",
+  "obj.name.triiodothyronine": "Triyodotironina / T3 (célula folicular tiroidea)",
+  "obj.note.triiodothyronine": "Maximiza la salida de triyodotironina (T3, MAR09427): hormona tiroidea biológicamente activa producida por tirocitos foliculares y desyodasas periféricas (Carvalho y Dupuy 2017). ~0,0096 mmol/gDW/h.",
+  "obj.name.melatonin": "Salida de melatonina (glándula pineal)",
+  "obj.note.melatonin": "Maximiza la salida de melatonina (MAR11920): hormona circadiana sintetizada desde triptófano vía serotonina (AANAT/ASMT) en pinealocitos (Reiter et al. 2014). Limitada por triptófano (~0,0025 mmol/gDW/h).",
+  "obj.name.camp": "Producción de AMPc (hipófisis y señalización GPCR endocrina)",
+  "obj.note.camp": "Maximiza la salida de AMP cíclico (MAR09275): segundo mensajero generado por adenilato ciclasa en la hipófisis anterior (CRH/GHRH/TSH) y señalización GPCR endocrina (Sutherland y Rall 1958; Kamenetsky et al. 2006). ~0,11 mmol/gDW/h.",
+
+  // Nuevos objetivos gonadales / reproductivos
+  "obj.name.testosterone": "Salida de testosterona (célula de Leydig testicular)",
+  "obj.note.testosterone": "Maximiza la salida de testosterona (MAR09429): esteroidogénesis androgénica desde colesterol vía CYP11A1, CYP17A1 y HSD17B3 en células de Leydig (Miller y Auchus 2011). ~0,10 mmol/gDW/h.",
+  "obj.name.estradiol": "Salida de 17β-estradiol (célula de la granulosa ovárica)",
+  "obj.note.estradiol": "Maximiza la salida de 17β-estradiol (MAR09314): síntesis de estrógenos vía aromatasa (CYP19A1) en células de la granulosa ovárica y placenta (Miller y Auchus 2011). ~0,10 mmol/gDW/h.",
+  "obj.name.progesterone": "Salida de progesterona (cuerpo lúteo y placenta)",
+  "obj.note.progesterone": "Maximiza la salida de progesterona (MAR09393): sintetizada desde colesterol vía pregnenolona (HSD3B2) en cuerpo lúteo y sincitiotrofoblasto placentario (Miller y Auchus 2011). ~0,096 mmol/gDW/h.",
+  "obj.name.fructose": "Salida de fructosa (vesícula seminal, vía del poliol)",
+  "obj.note.fructose": "Maximiza la salida de fructosa (MAR09139): sintetizada desde glucosa vía aldosa reductasa (AKR1B1) y sorbitol deshidrogenasa (SORD) en vesículas seminales para nutrir espermatozoides (Mann 1964). ~0,74 mmol/gDW/h.",
+
+  // Nuevos objetivos músculo y vascular
+  "obj.name.carnosine": "Síntesis de carnosina (músculo esquelético rápido)",
+  "obj.note.carnosine": "Maximiza la salida de carnosina (β-alanil-L-histidina, MAR08644): sintetizada por CARNS1 como principal tampón intracelular de H⁺ en músculo estriado esquelético rápido (Boldyrev et al. 2013). Limitada por histidina (~0,0067 mmol/gDW/h).",
+  "obj.name.pgi2": "Prostaciclina / PGI₂ (endotelio vascular y músculo liso)",
+  "obj.note.pgi2": "Maximiza la salida de prostaglandina I₂ (MAR04094): sintetizada por PTGIS en el endotelio vascular para relajar el músculo liso vascular e inhibir la agregación plaquetaria (Moncada y Vane 1979). Limitada por ácidos grasos esenciales (~0,0057 mmol/gDW/h).",
+  "obj.name.cgmp": "Producción de GMPc (músculo liso vascular y visceral)",
+  "obj.note.cgmp": "Maximiza la salida de GMP cíclico (MAR09220): mediador de la relajación NO–guanilato ciclasa soluble–GMPc en músculo liso vascular y visceral (Murad 1986; Ignarro et al. 1987). ~0,11 mmol/gDW/h.",
+  "obj.name.adenosine": "Liberación de adenosina (miocardio y vasodilatación muscular)",
+  "obj.note.adenosine": "Maximiza la salida de adenosina (MAR09254): vasodilatador metabólico local liberado por cardiomiocitos y músculo liso vascular cuando la demanda de O₂ supera el aporte (Berne 1980). ~0,11 mmol/gDW/h.",
+
+  // Nuevos objetivos sistema nervioso y glía
+  "obj.name.serotonin": "Serotonina / 5-HT (neurona del rafe, intestino y célula β pancreática)",
+  "obj.note.serotonin": "Maximiza la salida de serotonina (MAR09412) desde triptófano (TPH1/2, DDC): neurotransmisor del rafe, señal mucosa de células enterocromafines (>90 % de la 5-HT corporal) y regulador autocrino de células β pancreáticas (Berger et al. 2009; Kim et al. 2010).",
+  "obj.name.acetylcholine": "Acetilcolina (neurona colinérgica y unión neuromuscular)",
+  "obj.note.acetylcholine": "Maximiza la salida de acetilcolina (MAR09247) desde colina y acetil-CoA (ChAT): neurotransmisor colinérgico central, parasimpático y de la placa neuromuscular (Dale 1914; Oda 1999).",
+  "obj.name.kynurenine": "Quinurenina (astrocito, microglía e inmunotolerancia IDO1)",
+  "obj.note.kynurenine": "Maximiza la salida de quinurenina (MAR09857): catabolismo de triptófano vía IDO1/TDO2 en astrocitos, microglía y nichos inmunotolerantes (Platten et al. 2019). Limitada por triptófano (~0,0025 mmol/gDW/h).",
+  "obj.name.serine": "Síntesis de novo de L-serina (astrocito y progenitor neural)",
+  "obj.note.serine": "Maximiza la salida neta de L-serina (MAR09069) por la vía fosforilada (PHGDH–PSAT1–PSPH): los astrocitos sintetizan L-serina para abastecer a las neuronas y el metabolismo de un carbono (Yang y Vousden 2016). ~0,52 mmol/gDW/h.",
+  "obj.name.homocarnosine": "Homocarnosina (dipéptido GABA–histidina del SNC)",
+  "obj.note.homocarnosine": "Maximiza la salida de homocarnosina (MAR10248): dipéptido cerebral de GABA y L-histidina sintetizado por CARNS1 con funciones antioxidantes y neuroprotectoras (Boldyrev et al. 2013).",
+
+  // Nuevos objetivos inmune y timo
+  "obj.name.pgd2": "Prostaglandina D₂ (mastocito y linfocito Th2)",
+  "obj.note.pgd2": "Maximiza la salida de PGD₂ (MAR09395): eicosanoide sintetizado por HPGDS en mastocitos y linfocitos Th2 durante la inflamación alérgica (Ricciotti y FitzGerald 2011).",
+  "obj.name.deoxycytidine": "Desoxicitidina / dNTP (timo, timocitos en desarrollo)",
+  "obj.note.deoxycytidine": "Maximiza la salida de desoxicitidina (MAR09296): los timocitos en maduración en el timo proliferan masivamente y dependen de forma crítica de la síntesis de pirimidinas y el rescate por desoxicitidina quinasa (dCK) (Toy et al. 2010). ~0,18 mmol/gDW/h.",
+
+  // Nuevos objetivos adiposo, intestino, piel y conectivo
+  "obj.name.glycerolRelease": "Liberación de glicerol (lipólisis en adipocito blanco)",
+  "obj.note.glycerolRelease": "Maximiza la salida de glicerol (MAR09085): los adipocitos blancos carecen de glicerol quinasa y exportan glicerol durante la lipólisis para la gluconeogénesis hepática (Lafontan y Langin 2009). ~1,28 mmol/gDW/h.",
+  "obj.name.thermogenesis": "Fuga protónica mitocondrial / UCP1 (adipocito pardo)",
+  "obj.note.thermogenesis": "Maximiza la fuga protónica mitocondrial H⁺[i] → H⁺[m] (MAR13080, Htmi): modela la termogénesis sin escalofríos mediada por UCP1 en tejido adiposo pardo, disipando el gradiente protónico en calor en lugar de ATP (Cannon y Nedergaard 2004). ~50 mmol H⁺/gDW/h, limitada por O₂.",
+  "obj.name.citrulline": "Salida de citrulina (enterocito intestinal, eje intestino–riñón)",
+  "obj.note.citrulline": "Maximiza la salida de citrulina (MAR09201): los enterocitos del intestino delgado son la fuente neta principal de citrulina plasmática desde glutamina y prolina, que el riñón convierte en arginina (Curis et al. 2005). ~0,20 mmol/gDW/h.",
+  "obj.name.sialicAcid": "Ácido siálico / Neu5Ac (célula caliciforme y mucina)",
+  "obj.note.sialicAcid": "Maximiza la salida de N-acetilneuraminato (MAR11348): ácido siálico terminal sintetizado por la vía hexosamina–GNE para mucinas intestinales y glucocálix endotelial (Varki 2008). ~0,42 mmol/gDW/h.",
+  "obj.name.eumelanin": "Síntesis de eumelanina (melanocito cutáneo y EPR)",
+  "obj.note.eumelanin": "Maximiza la salida de eumelanina (MAR09708): pigmento fotoprotector sintetizado desde L-tirosina vía tirosinasa (TYR) en melanocitos cutáneos y epitelio pigmentario de la retina (Slominski et al. 2004). ~0,0096 mmol/gDW/h.",
+  "obj.name.squalene": "Salida de escualeno (sebocito de glándula sebácea)",
+  "obj.note.squalene": "Maximiza la salida de escualeno (MAR11842): los sebocitos humanos detienen la síntesis de esteroles en escualeno (~12 % de los lípidos del sebo) para la barrera cutánea (Picardo et al. 2009). ~0,10 mmol/gDW/h.",
+  "obj.name.hydroxyproline": "Hidroxiprolina (fibroblasto, osteoblasto y condrocito, MEC)",
+  "obj.note.hydroxyproline": "Maximiza la salida de trans-4-hidroxi-L-prolina (MAR08386): modificación postraduccional característica de la triple hélice del colágeno en fibroblastos, osteoblastos y condrocitos (Shoulders y Raines 2009). ~0,55 mmol/gDW/h.",
+
+  // Nuevos objetivos invertebrados
+  "obj.name.flyProline": "Salida de prolina (combustible de vuelo en Drosophila y cutícula en gusano)",
+  "obj.note.flyProline": "Maximiza la salida de prolina (MAR09068): en Drosophila el cuerpo graso sintetiza prolina como combustible de alta energía del músculo de vuelo (Bursell 1981); en C. elegans es precursor clave del colágeno cuticular.",
+  "obj.name.flyUrate": "Excreción de urato (túbulo de Malpighi en Drosophila)",
+  "obj.note.flyUrate": "Maximiza la salida de urato (MAR09075): excreción nitrogenada uricotélica por los túbulos de Malpighi en insectos, ahorrando agua en Drosophila terrestre (Dow y Davies 2003).",
+  "obj.name.invMalate": "Salida de malato (dismutación hipóxica/dauer en C. elegans)",
+  "obj.note.invMalate": "Maximiza la salida de malato (MAR11404): intermediario clave de la dismutación anaerobia de malato en C. elegans hipóxico y estadio dauer (Braeckman et al. 2009) y metabolismo de ácidos orgánicos en hemolinfa.",
+  "obj.name.invTyramine": "Tiramina (neuromodulador de invertebrados)",
+  "obj.note.invTyramine": "Maximiza la salida de tiramina (MAR11439) desde tirosina vía tirosina descarboxilasa (Tdc): amina biógena neuromoduladora y precursora de octopamina en Drosophila y C. elegans (Roeder 2005).",
+
+  // Nuevos objetivos microbianos
+  "obj.name.ergosterol": "Ergosterol (esterol de membrana de levadura)",
+  "obj.note.ergosterol": "Maximiza la salida de ergosterol (r_1757): esterol principal de la membrana fúngica y precursor industrial de vitamina D₂, sintetizado por la vía del mevalonato/ERG (Jordá y Puig 2020).",
+  "obj.name.citrateMicro": "Producción de citrato (ácido orgánico)",
+  "obj.note.citrateMicro": "Maximiza la salida de citrato: ácido orgánico del ciclo TCA producido industrialmente por fermentación microbiana (Abbott et al. 2009).",
+  "obj.name.malateMicro": "Producción de L-malato (ácido dicarboxílico C4)",
+  "obj.note.malateMicro": "Maximiza la salida de L-malato vía TCA reductivo / carboxilación de piruvato: compuesto plataforma C4 de base biológica (Abbott et al. 2009).",
+  "obj.name.palmitateYeast": "Palmitato / Ácidos grasos libres (oleoquímica en levadura)",
+  "obj.note.palmitateYeast": "Maximiza la salida de palmitato (r_1993): síntesis de novo de ácidos grasos para ingeniería oleoquímica y biocombustibles en levadura (Zhou et al. 2016).",
+  "obj.name.glutamateMicro": "Producción de L-glutamato (E. coli)",
+  "obj.note.glutamateMicro": "Maximiza la salida de L-glutamato (EX_glu__L_e) desde α-cetoglutarato vía GdhA/GltBD: fermentación industrial clásica de aminoácidos (Wendisch 2020).",
+  "obj.name.threonineMicro": "Producción de L-treonina (E. coli)",
+  "obj.note.threonineMicro": "Maximiza la salida de L-treonina (EX_thr__L_e) por la vía de la familia del aspartato (ThrABC): aminoácido industrial producido en E. coli (Wendisch 2020).",
+  "obj.name.tryptophanMicro": "Producción de L-triptófano (E. coli, vía del siquimato)",
+  "obj.note.tryptophanMicro": "Maximiza la salida de L-triptófano (EX_trp__L_e) por las vías del siquimato y corismato (AroG/TrpEDCBA; Wendisch 2020).",
+  "obj.name.putrescineMicro": "Producción de putrescina (monómero bio-nylon en E. coli)",
+  "obj.note.putrescineMicro": "Maximiza la salida de putrescina (EX_ptrc_e) desde ornitina/arginina (SpeC/SpeF): diamina biológica monómero del nylon-4,6 (Qian et al. 2009).",
+});
+
+Object.assign(en, { "reg.limitations": "Network notes & limitations ({n})" });
+Object.assign(es, { "reg.limitations": "Notas y limitaciones de la red ({n})" });

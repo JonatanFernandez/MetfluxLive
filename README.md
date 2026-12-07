@@ -1,6 +1,6 @@
 # MetfluxLive
 
-**[English](#english)** · **[Español](#español)** · **[Changelog (v1.3)](CHANGELOG.md)**
+**[English](#english)** · **[Español](#español)** · **[Changelog (v1.4)](CHANGELOG.md)**
 
 ---
 
@@ -85,10 +85,12 @@ because it uses ES modules, a Web Worker and WebAssembly). No internet connectio
 - **Regulators & testable metabolites from differential RNA-seq (*Interpret*)** — separated clearly into **Basal
   expression (TPM → Cell type)** and **Differential expression (log2FC A vs B → Regulators)**. Scores transcription
   factor (TF) activities using sparse exact Univariate Linear Model (ULM, equivalent to decoupleR; Badia-i-Mompel
-  et al. 2022) against signed regulons bundled for **Human-GEM** (917 TFs, CollecTRI via OmniPath, CC BY-SA 4.0),
-  **Mouse-GEM** (838 TFs, CollecTRI orthology, CC BY-SA 4.0), **Rat-GEM** (837 TFs, CollecTRI orthology, CC BY-SA 4.0;
-  thinner coverage, 425 metabolic target genes) and **E. coli iML1515** (239 TFs, RegulonDB v14.5.1, academic licence),
-  with automatic warnings for DEG-filtered lists and **catalogue cell-type conflicts** (one-click rescue of induced
+  et al. 2022) against regulons bundled for **all 8 organisms**: **Human-GEM** (917 TFs, CollecTRI via OmniPath, CC BY-SA 4.0),
+  **Mouse-GEM** (838 TFs, CollecTRI orthology, CC BY-SA 4.0), **Rat-GEM** (407 TFs, 45.4 % coverage, CollecTRI + RGD curated orthology),
+  **Zebrafish-GEM** (393 TFs, 42.1 %, CollecTRI + ZFIN curated orthology, CC BY 4.0), **E. coli iML1515** (239 TFs, RegulonDB v14.5.1, academic licence),
+  **Yeast-GEM** (145 TFs, 81.3 %, YEASTRACT+ Direct signed), **Fruitfly-GEM** (89 TFs, 66.5 %, TFLink v1.0 + JASPAR 2024, unsigned) and
+  **Worm-GEM** (463 TFs, 78.2 %, CelEsT v1.1, unsigned weighted, CC0 / CC BY 4.0),
+  with automatic warnings for DEG-filtered lists, organism-specific `meta.limitations`, and **catalogue cell-type conflicts** (one-click rescue of induced
   genes or switch to penalty mode). Even from RNA-seq alone, MetfluxLive ranks **testable metabolites for targeted
   LC-MS/MS** by production-vs-consumption transcriptional imbalance (predicted accumulation `↑` vs. depletion `↓`,
   opposing-shift *Pinch* bottlenecks, extracellular *Medium* flags, top driving enzymes/TFs), recommends **1-step
@@ -97,6 +99,7 @@ because it uses ES modules, a Web Worker and WebAssembly). No internet connectio
   *Buffered* / *Not measured*), separates **transcriptional** from **post-transcriptional / allosteric** metabolic
   bottlenecks, traces 3-step `TF → mRNA → metabolite` chains, highlights TF-regulated reactions on the map, and tests
   TF-driven enzyme scaling directly in FBA. Docs › Regulatory hypotheses.
+- **Proteomics & phosphoproteomics (*Interpret*)** — works across all 8 GEMs (UniProt/FASTA/isoform resolution, protein-group GPR disambiguation, asymmetric basal context rescue, differential $E_B/E_A$ flux caps, RNA-vs-proteomics concordance, 4-layer bottleneck classification, organism-scoped curated phosphosites plus a 100 % local BYOD PhosphoSitePlus loader). Also includes **33 organism-grouped culture media** (6 sections) and **94 HiGHS-verified tissue-diverse objectives** with full bibliographic tables in Docs.
 - **Worked examples (*Examples*)** — eight reproducible guided experiments built directly from published data and
   aligned with each analysis workflow in the Docs, each with its own step-by-step walkthrough (where to enter data,
   required table format, and tour of the results): (1) `SDHB` knockout, A→B comparison, conditional screens and
@@ -205,10 +208,12 @@ application and live in a separate repository: **[MetfluxTools](https://github.c
 (version 26.0, CC BY-SA 4.0) and is distributed under
 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), with attribution to the Human Protein Atlas;
 its cell line descriptions come from Cellosaurus 57.0 (CC BY 4.0). `data/mouse-gem/contexts.json` is derived
-from Bgee 15.2 and is CC0. `data/human-gem/regulons.json`, `data/mouse-gem/regulons.json` and
-`data/rat-gem/regulons.json` are derived from CollecTRI (Müller-Dott et al. 2023) via OmniPath and distributed
-under CC BY-SA 4.0; the mouse and rat networks are CollecTRI mapped by orthology, not curated in those species.
-`data/ecoli-gem/regulons.json` is derived from RegulonDB v14.5.1 (Salgado et al. 2023, CCG-UNAM; academic licence).
+from Bgee 15.2 and is CC0. `data/human-gem/regulons.json` and `data/mouse-gem/regulons.json` are derived from CollecTRI (Müller-Dott et al. 2023) via OmniPath (CC BY-SA 4.0);
+`data/rat-gem/regulons.json` and `data/zebrafish-gem/regulons.json` project human CollecTRI through curated RGD (Vedi et al. 2025) and ZFIN (Bradford et al. 2022, CC BY 4.0) orthology.
+`data/ecoli-gem/regulons.json` is derived from RegulonDB v14.5.1 (Salgado et al. 2023, CCG-UNAM; academic licence),
+`data/yeast-gem/regulons.json` from YEASTRACT+ S288c (Coutinho et al. 2026; open academic resource),
+`data/fruitfly-gem/regulons.json` from TFLink v1.0 (Liska et al. 2022; non-commercial) + JASPAR 2024 (CC BY 4.0), and
+`data/worm-gem/regulons.json` from CelEsT v1.1 (Perez 2025; CC0 1.0 / CC BY 4.0).
 The licence is also written inside each file (`meta.license`).
 `data/tasks/metabolicTasks_Essential.txt` is copied unchanged from Human-GEM 2.1.1 (CC BY 4.0, Robinson et al. 2020);
 it is used to build cell types from the user's RNA-seq data in the browser.
@@ -294,16 +299,28 @@ spread over the products and the metabolite is drawn with a dashed border.
 
 ### Tests
 
-The test and validation scripts are in **[MetfluxTools](https://github.com/JonatanFernandez/MetfluxTools)** (cloned into `tools/`):
+The self-contained Node test suite lives in `tests/` (zero npm dependencies, Node ≥ 18) and runs automatically on every push and pull request via GitHub Actions (`.github/workflows/tests.yml`):
 
 ```bash
-node tools/test_fba.mjs    [human-gem|mouse-gem] [default|plasmax|hplm]   # FBA/pFBA on a built-in medium
-node tools/test_tracer.mjs [human-gem|mouse-gem]   # label fates in central metabolism
-node tools/test_isotopologues.mjs [human-gem|mouse-gem]   # isotopologue sampler vs positional tracer
-node tools/test_dynamic.mjs [human-gem|mouse-gem]   # scheduled events (pulse, chase) and isotopologues over time
-node tools/test_edits.mjs [human-gem|mouse-gem]   # model edits: validation, SMILES, atom maps, FBA + tracing on the edited model
+npm test                                           # syntax-check all JS modules + run all 8 assertion suites
+node tests/run.mjs carbonbudget demos              # run a subset of suites
+node tests/test_carbonbudget.mjs                   # carbon/nitrogen budget across all 8 GEMs
+node tests/test_exofit.mjs                         # exometabolome importer, cell-free decay and L1 fit
+node tests/test_layouts.mjs                        # layouts, pathfinder, Seahorse, reroute, orientation & 7-lang i18n
+node tests/test_demos.mjs                          # worked examples, walkthrough and published validation tables
+node tests/test_isotopologues.mjs [human-gem]      # isotopologue sampler vs positional tracer
+node tests/test_dynamic.mjs [human-gem]            # scheduled events (pulse, chase) and isotopologues over time
+node tests/test_edits.mjs [human-gem]              # model edits: validation, SMILES, atom maps, FBA + tracing
+node tests/test_contexts.mjs [human-gem] [n]       # cell-type context blocking and measured sets
+node tests/test_fba.mjs [human-gem] [default]      # diagnostic: FBA/pFBA on a built-in medium
+node tests/test_tracer.mjs [human-gem]             # diagnostic: label fates in central metabolism
+```
+
+Model-building scripts, Python utilities, and large literature validation benchmarks stay in **[MetfluxTools](https://github.com/JonatanFernandez/MetfluxTools)** (cloned into `tools/`):
+
+```bash
 tools/.venv/bin/python tools/map_reaction.py "A.B>>C.D"   # RXNMapper atom map to paste into the reaction editor
-node tools/diag_medium.mjs [human-gem|mouse-gem]   # which medium components limit the objective
+node tools/diag_medium.mjs [human-gem|mouse-gem]          # which medium components limit the objective
 tools/.venv/bin/python tools/inspect_map.py human-gem MAR04145   # show the atom map of a reaction
 ```
 
@@ -376,8 +393,7 @@ The files in `data/` are derived from public resources and keep their licences:
 - iML1515: as distributed by [BiGG Models](http://bigg.ucsd.edu) (University of California terms;
   commercial use may need their permission);
 - human cell-type contexts: CC BY-SA 4.0 (Human Protein Atlas); other animal contexts: CC0 (Bgee);
-- signed TF regulons: human and mouse derived from CollecTRI (Müller-Dott et al. 2023) via OmniPath (CC BY-SA 4.0);
-  *E. coli* derived from RegulonDB v14.5.1 (Salgado et al. 2023, CCG-UNAM; academic licence);
+- TF regulons (all 8 organisms): human and mouse from CollecTRI via OmniPath (CC BY-SA 4.0); rat and zebrafish via RGD / ZFIN curated orthology (CC BY 4.0); *E. coli* from RegulonDB v14.5.1 (academic licence); *S. cerevisiae* from YEASTRACT+ (open academic); *D. melanogaster* from TFLink v1.0 (non-commercial) + JASPAR 2024 (CC BY 4.0); *C. elegans* from CelEsT v1.1 (CC0 1.0 / CC BY 4.0);
 - metabolite structures from MetaNetX/MNXref: CC BY 4.0, used only when their source is ChEBI, SwissLipids
   or LIPID MAPS (CC BY 4.0).
 
@@ -471,10 +487,12 @@ porque usa módulos ES, un Web Worker y WebAssembly). No necesita conexión.
 - **Reguladores y metabolitos testables desde RNA-seq diferencial (*Interpretar*)** — separado en **Expresión basal
   (TPM → Tipo celular)** y **Expresión diferencial (log2FC A vs B → Reguladores)**. Puntúa la actividad de factores de
   transcripción (TF) mediante modelo lineal univariante disperso exacto (ULM, equivalente a decoupleR; Badia-i-Mompel
-  et al. 2022) frente a regulones con signo incluidos para **Human-GEM** (917 TFs, CollecTRI vía OmniPath, CC BY-SA 4.0),
-  **Mouse-GEM** (838 TFs, ortología CollecTRI, CC BY-SA 4.0), **Rat-GEM** (837 TFs, ortología CollecTRI, CC BY-SA 4.0;
-  cobertura más fina, 425 genes metabólicos diana) y **E. coli iML1515** (239 TFs, RegulonDB v14.5.1, licencia académica),
-  con avisos automáticos para tablas filtradas de DEGs y **conflictos con el tipo celular del catálogo** (rescate en un
+  et al. 2022) frente a regulones incluidos para **los 8 organismos**: **Human-GEM** (917 TFs, CollecTRI vía OmniPath, CC BY-SA 4.0),
+  **Mouse-GEM** (838 TFs, ortología CollecTRI, CC BY-SA 4.0), **Rat-GEM** (407 TFs, 45,4 %, CollecTRI + ortología curada RGD),
+  **Zebrafish-GEM** (393 TFs, 42,1 %, CollecTRI + ortología curada ZFIN, CC BY 4.0), **E. coli iML1515** (239 TFs, RegulonDB v14.5.1, licencia académica),
+  **Yeast-GEM** (145 TFs, 81,3 %, YEASTRACT+ Direct firmado), **Fruitfly-GEM** (89 TFs, 66,5 %, TFLink v1.0 + JASPAR 2024, sin signo) y
+  **Worm-GEM** (463 TFs, 78,2 %, CelEsT v1.1, sin signo ponderado, CC0 / CC BY 4.0),
+  con avisos automáticos para tablas filtradas de DEGs, `meta.limitations` por organismo y **conflictos con el tipo celular del catálogo** (rescate en un
   clic o paso a modo penalización). Incluso solo con RNA-seq, MetfluxLive prioriza **metabolitos testables para LC-MS/MS
   dirigida** según el desequilibrio transcripcional entre síntesis y consumo (`↑`/`↓`, cuellos tipo *Pinza*, etiqueta
   *Medio*, enzimas y TFs impulsores), recomienda **cocientes diagnósticos de 1 paso** y exporta el panel en CSV. Al
@@ -482,6 +500,7 @@ porque usa módulos ES, un Web Worker y WebAssembly). No necesita conexión.
   (*Confirmado* / *Contradicho* / *Amortiguado* / *No medido*), distingue cuellos **transcripcionales** de
   **postranscripcionales / alostéricos**, traza cadenas `TF → ARNm → metabolito`, marca regulones en el mapa y prueba
   en FBA el escalado enzimático impulsado por un TF. Docs › Hipótesis regulatorias.
+- **Proteómica y fosfoproteómica (*Interpretar*)** — disponible en los 8 GEMs (resolución UniProt/FASTA/isoformas, desambiguación de grupos proteicos en GPR, rescate basal asimétrico, techos de flujo diferenciales $E_B/E_A$, concordancia RNA-vs-proteómica, clasificador de cuellos de botella en 4 capas, fosfositios curados por organismo y cargador local BYOD de PhosphoSitePlus). Incluye además **33 medios de cultivo agrupados por organismo** (6 secciones) y **94 objetivos tisulares verificados por HiGHS** con tabla bibliográfica completa en Docs.
 - **Ejemplos guiados (*Ejemplos*)** — ocho experimentos reproducibles construidos a partir de datos publicados y
   alineados con cada tipo de análisis de la documentación, cada uno con su propio recorrido paso a paso (dónde
   pegar los datos, formato exacto de tabla y tour por los resultados): (1) knockout de `SDHB`, comparación A→B,
@@ -682,16 +701,28 @@ reparte entre los productos y el metabolito se dibuja con borde discontinuo.
 
 ### Pruebas
 
-Los scripts de pruebas y validación están en **[MetfluxTools](https://github.com/JonatanFernandez/MetfluxTools)** (clonado en `tools/`):
+La batería autocontenida de pruebas en Node está en `tests/` (sin dependencias de npm, Node ≥ 18) y se ejecuta automáticamente en cada push y pull request con GitHub Actions (`.github/workflows/tests.yml`):
 
 ```bash
-node tools/test_fba.mjs    [human-gem|mouse-gem] [default|plasmax|hplm]   # FBA/pFBA con un medio predefinido
-node tools/test_tracer.mjs [human-gem|mouse-gem]   # destinos de marca en metabolismo central
-node tools/test_isotopologues.mjs [human-gem|mouse-gem]   # isotopólogos frente al trazador posicional
-node tools/test_dynamic.mjs [human-gem|mouse-gem]   # eventos programados (pulso, caza) e isotopólogos en el tiempo
-node tools/test_edits.mjs [human-gem|mouse-gem]   # ediciones: validación, SMILES, mapas de átomos, FBA y trazado en el modelo editado
+npm test                                           # comprueba sintaxis de todos los JS + ejecuta las 8 suites
+node tests/run.mjs carbonbudget demos              # ejecutar un subconjunto de suites
+node tests/test_carbonbudget.mjs                   # reparto de carbono y nitrógeno en los 8 GEM
+node tests/test_exofit.mjs                         # importador de exometaboloma, control sin células y ajuste L1
+node tests/test_layouts.mjs                        # layouts, buscador de rutas, Seahorse, compensación, orientación e i18n
+node tests/test_demos.mjs                          # ejemplos guiados, recorrido y tablas publicadas de validación
+node tests/test_isotopologues.mjs [human-gem]      # isotopólogos frente al trazador posicional
+node tests/test_dynamic.mjs [human-gem]            # eventos programados (pulso, caza) e isotopólogos en el tiempo
+node tests/test_edits.mjs [human-gem]              # ediciones: validación, SMILES, mapas de átomos, FBA y trazado
+node tests/test_contexts.mjs [human-gem] [n]       # contextos celulares y conjuntos medidos
+node tests/test_fba.mjs [human-gem] [default]      # diagnóstico: FBA/pFBA con un medio predefinido
+node tests/test_tracer.mjs [human-gem]             # diagnóstico: destinos de marca en metabolismo central
+```
+
+Los scripts de construcción de modelos, utilidades en Python y validaciones pesadas de literatura siguen en **[MetfluxTools](https://github.com/JonatanFernandez/MetfluxTools)** (clonado en `tools/`):
+
+```bash
 tools/.venv/bin/python tools/map_reaction.py "A.B>>C.D"   # mapa de átomos de RXNMapper para pegar en el editor
-node tools/diag_medium.mjs [human-gem|mouse-gem]   # qué componentes del medio limitan el objetivo
+node tools/diag_medium.mjs [human-gem|mouse-gem]          # qué componentes del medio limitan el objetivo
 tools/.venv/bin/python tools/inspect_map.py human-gem MAR04145   # ver el mapa atómico de una reacción
 ```
 

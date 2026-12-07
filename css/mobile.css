@@ -23,9 +23,10 @@ body.mobile #autoBtn span { display: none; }
 body.mobile #runBtn { padding: 6px 10px; }
 
 /* map overlays */
-body.mobile #stageTop { top: 8px; left: 8px; right: 8px; gap: 5px; }
-body.mobile #stageLeft, body.mobile #stageRight { max-width: 100%; width: 100%; align-items: flex-start; margin-left: 0; }
-body.mobile #viewOpts { width: 100%; max-width: none; flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; scrollbar-width: none; }
+body.mobile #stageTop { top: 8px; left: 8px; right: 8px; display: flex; flex-direction: column; gap: 5px; }
+body.mobile #stageLeft, body.mobile #stageCenter, body.mobile #stageRight { max-width: 100%; width: 100%; align-items: flex-start; margin-left: 0; order: 0; }
+body.mobile #viewOpts { width: 100%; max-width: none; flex-direction: row; flex-wrap: nowrap; align-items: center; overflow-x: auto; justify-content: flex-start; border-radius: 20px; padding: 3px 6px 3px 12px; scrollbar-width: none; }
+body.mobile #viewOpts .vo-row { display: contents; }
 body.mobile #viewOpts::-webkit-scrollbar { display: none; }
 body.mobile #viewOpts select { font-size: 13px; flex: 0 0 auto; }
 body.mobile #mapFocusBar { width: 100%; flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; padding: 4px 8px; scrollbar-width: none; }

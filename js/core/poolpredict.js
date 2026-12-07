@@ -10,7 +10,8 @@
 //   3. Combined (MOMA-slack + MDF): reports both signals side by side and highlights consensus hits.
 
 const INF = 1e30;
-const RT = 8.314462618e-3 * 310.15; // kJ/mol at 310.15 K (~2.5787)
+const R_KJ = 8.314462618e-3; // kJ/(mol·K)
+const DEFAULT_T = 310.15;    // fallback when thermo.cond.T is not supplied
 const FIXED_AQUEOUS = /^(h2o|water|h\+|proton|oh-)$/i;
 const GAS_INORGANIC = /^(h2o|water|h\+|proton|oh-|o2|co2|hco3-|pi|ppi|nh4\+|nh3|h2o2|so4|cl-|na\+|k\+|ca2\+|mg2\+|fe2\+|fe3\+)$/i;
 const PSEUDO_OR_MACRO = /(?:biomass|_pool|\bpool\b|^\[protein|protein|tRNA|mRNA|^RNA$|^DNA$|glycogen|ubiquino|menaquino|cytochrome|ferredoxin|thioredoxin|glutaredoxin|flavodoxin|scaffold|ACP\b|lipoyl|porphyrin|heme\b|hemes\b|temp00)/i;
@@ -180,7 +181,10 @@ export function solveMomaSlack(highs, net, meta, vRef, lbB, ubB, opts = {}) {
 export function solveMdf(highs, net, meta, v, thermo, opts = {}) {
   const t0 = performance.now();
   const { minFlux = 1e-6, cMin = 1e-3, cMax = 10.0, cBase = 0.1, relaxTol = 0.5, useSd = true, limit = 30, pinnedMm = null } = opts;
-  if (!thermo || !v) return { ok: false, reason: "no_thermo", ms: 0, rows: [], allByBase: [] };
+  const rxnMap = thermo?.rxns || thermo;
+  if (!rxnMap || !v) return { ok: false, reason: "no_thermo", ms: 0, rows: [], allByBase: [] };
+  const T = Number.isFinite(opts.T) ? opts.T : (Number.isFinite(thermo?.cond?.T) ? thermo.cond.T : DEFAULT_T);
+  const RT = R_KJ * T;
 
   const pinMap = pinnedMm?.length ? new Map(pinnedMm) : null;
   const xMinDef = Math.log(cMin), xMaxDef = Math.log(cMax), xBaseDef = Math.log(cBase);
@@ -209,7 +213,7 @@ export function solveMdf(highs, net, meta, v, thermo, opts = {}) {
   for (let j = 0; j < net.nRxns; j++) {
     const vj = v[j];
     if (!Number.isFinite(vj) || Math.abs(vj) <= minFlux || meta.rxnRemoved[j]) continue;
-    const dg = thermo[meta.rxnIds[j]];
+    const dg = rxnMap[meta.rxnIds[j]];
     if (!Array.isArray(dg) || !Number.isFinite(dg[0])) continue;
     if (/transport|exchange|biomass|artificial/i.test(meta.rxnSs[j] || "")) continue;
     const ms = net.rxnMets[j], cs = net.rxnCoefs[j];

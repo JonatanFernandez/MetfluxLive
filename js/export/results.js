@@ -77,6 +77,7 @@ export const DATASETS = [
       tracers: c.supplies.filter((it) => it.label && it.label.some((x) => x > 0)).map((it) => { const [id, name, comp] = metRow(c, it.met); return { id, name, compartment: comp, labelled_atoms: Array.from(it.label, (x, a) => (x > 0 ? a : -1)).filter((a) => a >= 0), fraction: it.fraction }; }),
       perturbations: c.perturb.map((p) => ({ type: p.type, target: p.name, residual_activity: p.a })),
       perturbed_reactions: [...c.pert].map(([j, a]) => ({ reaction: c.model.rxns[j].id, residual_activity: a })),
+      proteomics_flux_caps: c.prot?.capsApplied && c.prot?.caps?.size ? [...c.prot.caps].map(([j, a]) => ({ reaction: c.model.rxns[j].id, relative_cap: a })) : [],
     }, null, 2),
   },
   {
@@ -441,23 +442,26 @@ export const DATASETS = [
   {
     id: "tfTable", kind: "table", file: "tf_activities.csv", anytime: true, when: (c) => !!c.reg?.tfs?.length,
     build: (c) => {
-      const r = c.reg, joint = r.joint || new Map(), fx = r.flux;
+      const r = c.reg, joint = r.joint || new Map(), fx = r.flux, signed = r.signed !== false;
       const rows = r.tfs.map((e, k) => {
         const jt = joint.get?.(e.tf);
         return [
-          k + 1, e.tf, e.dir > 0 ? "up" : "down", e.zRna, e.pRna, e.qRna, e.nObsRna, e.nTotalRna,
+          k + 1, e.tf, signed ? (e.dir > 0 ? "up" : "down") : (e.dir > 0 ? "shift_up" : "shift_down"), e.zRna, e.pRna, e.qRna, e.nObsRna, e.nTotalRna,
+          Number.isFinite(e.universePct) ? +(100 * e.universePct).toFixed(2) : "", e.broad ? "broad_>=10%" : "",
           e.nMetTargets, e.metGenes.length, e.metRxns.size,
           e.concordant.length, e.rnaOnly.length, e.discordant.length,
           ...(fx ? [e.fluxAgree, e.fluxDisagree, e.fluxIdle, jt?.p ?? "", jt?.reason ?? ""] : []),
           Number.isFinite(e.zMet) ? e.zMet : "", Number.isFinite(e.qMet) ? e.qMet : "", e.combinedScore,
         ];
       });
-      const head = ["rank", "tf", "activity", "ulm_t", "p", "q_BH", "targets_observed", "targets_total",
+      const head = ["rank", "tf", signed ? "activity" : "regulon_shift", "ulm_t", "p", "q_BH", "targets_observed", "targets_total",
+        "universe_pct", "broad_unsigned_flag",
         "metabolic_targets", "metabolic_targets_confirmed_by_mRNA", "reactions",
         "chains_concordant", "chains_rna_only", "chains_discordant",
         ...(fx ? ["flux_agree", "flux_disagree", "flux_unchanged", "joint_p", "joint_declined_because"] : []),
         "metabolomics_t", "metabolomics_q", "combined_score"];
       const meta = [["regulon_source", r.regulons?.source], ["regulon_organism", r.regulons?.organism],
+        ["regulon_signed", signed ? "yes" : "no (unsigned binding; score = regulon shift)"],
         ["regulon_built", r.regulons?.built], ["regulon_licence", r.regulons?.license],
         ["flux_change_source", fx?.source ?? "none"],
         ["flux_independent_of_transcriptome", fx ? (fx.independent ? "yes" : "no") : ""],
@@ -472,7 +476,8 @@ export const DATASETS = [
       for (const e of r.tfs.slice(0, 40)) {
         for (const g of e.metGenes) rows.push([
           e.tf, e.dir > 0 ? "up" : "down", e.qRna, g.gene,
-          g.regSign > 0 ? "activates" : "represses", g.expected > 0 ? "up" : "down",
+          g.regSign > 0 ? "activates" : g.regSign < 0 ? "represses" : "binds_unsigned",
+          g.expected > 0 ? "up" : g.expected < 0 ? "down" : "unsigned",
           g.log2fc, g.q ?? "", g.rxns.length,
           ...(fx ? [g.fluxDir === null ? "" : g.fluxDir > 0 ? "up" : g.fluxDir < 0 ? "down" : "unchanged",
             g.fluxAgree === 1 ? "agree" : g.fluxAgree === -1 ? "disagree" : g.fluxAgree === 0 ? "unchanged" : ""] : []),
@@ -492,7 +497,7 @@ export const DATASETS = [
       const v = c.frame?.v || null;
       const rows = [...e.metRxns].map((j) => {
         const d = e.metRxnDir?.get(j) ?? 0;
-        const drivers = (e.rxnDrivers?.get(j) || []).map((g) => `${g.gene}${g.regSign > 0 ? "+" : "-"}`).join(";");
+        const drivers = (e.rxnDrivers?.get(j) || []).map((g) => `${g.gene}${g.regSign > 0 ? "+" : g.regSign < 0 ? "-" : ""}`).join(";");
         const rx = c.model.rxns[j];
         return [rx.id, rx.n, c.model.subsystems[rx.ss] ?? "", d > 0 ? "up" : d < 0 ? "down" : "unclear",
           drivers, v ? v[j] : "", rx.g || ""];
@@ -500,6 +505,45 @@ export const DATASETS = [
       rows.sort((a, b) => Math.abs(+b[5] || 0) - Math.abs(+a[5] || 0));
       return csv(["reaction_id", "reaction_name", "pathway", "pushed", "regulating_genes",
         "flux_mmol_gDW_h", "gpr"], rows);
+    },
+  },
+  {
+    id: "protReactions", kind: "table", file: "proteomics_reactions.csv", anytime: true,
+    when: (c) => !!(c.prot?.diffProj?.byRxn?.size || c.prot?.basalProj?.byRxn?.size),
+    build: (c) => {
+      const rows = [];
+      const addProj = (mode, proj, caps) => {
+        if (!proj?.byRxn) return;
+        for (const [j, e] of proj.byRxn) {
+          const rx = c.model.rxns[j];
+          if (!rx) continue;
+          const cap = mode === "diff" && c.prot.capsApplied && caps?.has(j) ? caps.get(j) : "";
+          rows.push([rx.id, rx.n, c.model.subsystems[rx.ss] ?? "", mode, e.status,
+            Number.isFinite(e.log2fc) ? e.log2fc : "", Number.isFinite(e.abundance) ? e.abundance : "",
+            Number.isFinite(e.q) ? e.q : "", (e.genes || []).join(";"), cap]);
+        }
+      };
+      addProj("diff", c.prot.diffProj, c.prot.caps);
+      addProj("basal", c.prot.basalProj, null);
+      let out = csv(["reaction_id", "reaction_name", "pathway", "mode", "gpr_status", "log2fc", "abundance", "q", "genes", "relative_flux_cap"], rows);
+      const unm = [...(c.prot.diff?.unmapped || []), ...(c.prot.basal?.unmapped || [])];
+      if (unm.length) out += "\n" + csv(["unmapped_protein_label"], [...new Set(unm)].map((u) => [u]));
+      return out;
+    },
+  },
+  {
+    id: "phosphoSites", kind: "table", file: "phosphosites.csv", anytime: true,
+    when: (c) => !!c.prot?.phospho?.annotated?.length,
+    build: (c) => {
+      const rows = c.prot.phospho.annotated.map((p) => [
+        p.gene, p.site, p.log2fc, Number.isFinite(p.q) ? p.q : "",
+        p.regSign > 0 ? "activates" : p.regSign < 0 ? "inhibits" : "unknown",
+        p.source || "none",
+        p.effect > 0 ? "activating" : p.effect < 0 ? "inhibiting" : (p.moved ? "moved_unknown_sign" : "unchanged"),
+        p.moved ? "yes" : "no", p.kinase || "", p.note || "",
+        (p.rxns || []).map((j) => c.model.rxns[j]?.id || "").filter(Boolean).join(";"),
+      ]);
+      return csv(["gene", "site", "log2fc", "q", "curated_sign", "sign_source", "predicted_effect", "moved", "kinase", "note", "reactions"], rows);
     },
   },
   {
@@ -528,6 +572,8 @@ const README = {
   "tf_activities.csv": "Transcription factors ranked by ULM activity, with their targets, the three-step chains and, when a flux change was supplied, how many of their enzymes move the way they predict. `joint_p` is filled only when the flux came from measured exchange rates; otherwise `joint_declined_because` says why no p-value is honest.",
   "tf_targets.csv": "One row per regulator and metabolic target gene: the sign of the edge, the direction that predicts for the enzyme, the measured mRNA change and, when available, whether the reaction flux agreed.",
   "tf_marked_regulon.csv": "Every reaction of the regulon highlighted on the map, which way its regulator pushes it, and the target genes responsible with their sign.",
+  "proteomics_reactions.csv": "GPR-projected differential and/or basal proteomics per reaction, flagging ambiguous protein groups (AND complexes or cross-reaction paralogs) and any applied relative flux ceilings (E_B/E_A).",
+  "phosphosites.csv": "Uploaded phosphosites annotated against open-licensed canonical regulatory metabolic sites (UniProtKB / Signor, CC BY 4.0) with predicted activating/inhibiting direction and target GEM reactions.",
   "metabolite_mapping.json": "The labels you mapped by hand, so the same table resolves the same way on another machine. An empty value means a label you chose to ignore.",
   "session.json": "The whole session: model edits, medium, tracers, measured fluxes, perturbations, events, objective and saved scenarios. Load it with the Import button to repeat these calculations.",
   "model_edits.json": "Only the model edits (added / removed reactions and metabolites, changed bounds and GPR rules), to import into another session.",

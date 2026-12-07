@@ -6,6 +6,36 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [1.4] - 2026-12-07
+
+### Added
+- **Regulatory networks (TF regulons) across all 8 bundled organisms** (`data/*/regulons.json`, `js/core/reginfer.js`, `js/app.js`, `tests/test_regulons.mjs`):
+  - ***Saccharomyces cerevisiae*** (`data/yeast-gem/regulons.json`): **145 TFs**, **929/1,143 metabolic genes (81.3 %)**, **15,601 signed edges** (`Direct` physical DNA-binding + unambiguous `Positive`/`Negative` expression) from **YEASTRACT+ S288c** (Coutinho et al. 2026).
+  - ***Drosophila melanogaster*** (`data/fruitfly-gem/regulons.json`): **89 TFs**, **1,155 metabolic genes (66.5 %)**, **35,279 unsigned edges** from **TFLink v1.0** restricted to **JASPAR 2024** sequence-specific TFs with p99 HOT-promoter filtering (`maxTFsPerTarget = 18`).
+  - ***Caenorhabditis elegans*** (`data/worm-gem/regulons.json`): **463 TFs**, **1,254/1,604 metabolic genes (78.2 %)**, **370,688 unsigned weighted edges** (`{1, 2, 3}` supporting-source weights, scale-invariant in ULM) from **CelEsT v1.1** (Perez 2025).
+  - ***Danio rerio*** (`data/zebrafish-gem/regulons.json`): **393 TFs**, **1,153 metabolic genes (42.1 %)**, **45,008 signed edges** projected from human CollecTRI via curated **ZFIN** orthology (Bradford et al. 2022), with identical-target ohnologs merged (`a/b`) and AP-1/NF-κB complexes compacted.
+  - ***Rattus norvegicus*** (`data/rat-gem/regulons.json`): upgraded from OmniPath orthology (15.2 %) to curated **RGD** orthology (Vedi et al. 2025), tripling metabolic coverage to **45.4 %** (**407 TFs**, **1,291 metabolic genes**, **39,688 signed edges**).
+  - Added exact `sumX2` variance in `ulm()` for signed, unsigned, and weighted `{1, 2, 3}` networks, automatic unsigned gating (`meta.signed === false`: neutral binding `•`, disabled 3-step chains & FBA knockdown, broad-regulon `≥10 %` badge), and a collapsible **`meta.limitations`** panel in the Regulators dialog.
+- **Proteomics & Phosphoproteomics multi-omics layer across all 8 GEMs** (`js/core/proteomics.js`, `js/core/reginfer.js`, `js/app.js`, `js/export/results.js`, `tests/test_proteomics.mjs`):
+  - Resolves UniProt accessions, FASTA headers, isoform suffixes (6- and 10-char), and gene symbols across all 8 GEMs (`93–99.8 %` UniProt coverage), with protein-group GPR disambiguation (`OR` intra-reaction resolved as sum; `AND`/cross-reaction flagged).
+  - Supports basal context rescue (asymmetric: switches enzymes on, never off), differential relative flux ceilings ($E_B/E_A$), RNA-vs-Proteomics concordance & post-transcriptional discordances, and a 4-layer bottleneck classifier (`transcriptional`, `post-transcriptional`, `covalent/phospho`, `allosteric/kinetic`).
+  - Organism-scoped curated metabolic phosphosites (`METABOLIC_PHOSPHOSITES`) plus a 100 % local **BYOD PhosphoSitePlus** (`.gz`/`.txt`) loader with 3-level priority (`user sign > local PSP > curated`) and step-by-step documentation across all 7 languages.
+- **33 Organism-Grouped Culture Media across 6 sections** (`js/core/medium.js`, `js/app.js`, `tests/test_media_objectives.mjs`):
+  - Organized `#mediumSel` and dynamic medium-change events into organism `<optgroup>` sections: **Mammals** (11, adding DMEM/F-12, Neurobasal + B27, IMDM, Fasting/Ketogenic plasma), **Zebrafish** (Leibovitz's L-15, Zebrafish plasma), **Drosophila** (Schneider, Holidic Diet, Hemolymph), ***C. elegans*** (CeMM axenic, NGM + OP50), ***S. cerevisiae*** (7, adding YPD, YNB galactose, YNB ethanol), and ***E. coli*** (8, adding M9 D-xylose, M9 pyruvate, LB broth).
+  - Added trace inorganic `iodide` to animal media (zero effect on biomass), unlocking endogenous thyroid T3/T4 synthesis.
+- **94 Tissue-Diverse Cellular Objectives verified by HiGHS FBA** (`js/core/objectives.js`, `docs.html`, `tests/test_media_objectives.mjs`):
+  - Expanded from 42 to **94 objectives** across **11 physiological groups** covering liver, kidney (incl. calcitriol, betaine, taurine), endocrine glands (adrenal cortex & medulla, thyroid T3/T4, pineal melatonin, pituitary cAMP), gonads, skeletal/cardiac/smooth muscle & endothelium (carnosine, PGI₂, cGMP, adenosine), neurons/glia (serotonin, acetylcholine, kynurenine, L-serine, homocarnosine), thymus & immune cells (deoxycytidine/dNTP, PGD₂), white/brown adipose (glycerol, UCP1 proton leak `MAR13080`), gut/skin/ECM (citrulline, sialic acid, eumelanin, squalene, hydroxyproline), invertebrates, and microbes.
+  - Scoped clade-specific objectives with `orgs` (eliminating all zero-flux objectives across all 8 GEMs) and documented every single offered reaction with bibliographic citations in `docs.html` (EN & ES) and the 5 translated docs.
+- **Complete Session State Tracking & Import Summary Modal** (`js/core/session.js`, `js/app.js`, `tests/test_session.mjs`):
+  - Tracks all 14 session categories, shows a structured summary modal on import/inspect, adds sidebar status pills and inline loaded-data cards, and auto-recomputes active omics overlays on import.
+- **Carbon budget: where the carbon taken up actually ends up** (`js/core/carbonbudget.js`, `js/app.js`, `js/i18n*`, `tests/test_carbonbudget.mjs`):
+  - Added a whole-model mass-balance accounting that splits every atom of carbon entering the cell into **biomass**, **secreted products**, **internal demand**, and an honest **residual**, from the per-reaction imbalance $\sum_q nC_q\,c_q\,v_j$. Shown in the model summary as a bar breakdown with each product clickable, and generalised to any element (nitrogen closes too).
+  - The sink is **traced from the objective** through pool metabolites whose formula carries no countable atom count, with no hardcoded reaction names: iML1515 drains its precursors in the biomass reaction itself, while yeast-GEM drains them in the `protein` / `carbohydrate` / `RNA` / `lipid` pseudo-reactions, where attributing only the objective leaves biomass at 0 % and 20.9 % of the uptake unexplained.
+  - R, X and Y in a formula are read as **placeholders rather than elements**. Counting Human-GEM's `X` pool as carbon-free had made a single reaction (`MAR00022`, which draws every cofactor into "cofactors and vitamins") appear to destroy 73–77 % of the carbon taken up, closing the budget at 22–26 % instead of 100 % in Mouse-GEM, Rat-GEM, Zebrafish-GEM, Worm-GEM and Fruitfly-GEM. Human-GEM escaped only because `MAR00022` carries no flux in its default medium — the defect was latent there too.
+  - Quantified the carbon closure reported by the **exometabolome fit**, which until now showed only the boundary ratio (40 % for *E. coli* on glucose) — a figure that reads as a defect and is not one, since the rest is in biomass.
+  - Documented in `docs.html` and the five translated versions as a new subsection of section 7 (*Where the carbon goes: the carbon budget*), with the measured partition of iML1515, yeast-GEM and Human-GEM, the three adjustments the accounting needed, and what it does not tell you. The exometabolome subsection now says that its boundary closure is not meant to reach 100 %.
+  - Verified across all 8 bundled GEMs: the budget closes to 100 % on every one except yeast-GEM, whose remaining 1.1 % is its own lipid curation (10 reactions, reported by name rather than hidden).
+
 ## [1.3] - 2026-12-03
 
 ### Added
@@ -152,6 +182,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - 1,794 prebuilt cell-type, tissue and strain expression contexts (Human Protein Atlas 26.0 + Cellosaurus 57.0, Bgee 15.2) and local custom RNA-seq context builder with 57-task metabolic rescue.
 - Interactive global layouts (cascade, cell compartments, pathways), pathway sub-maps, ΔG′m thermodynamic overlay, right-click focus menu, appearance customiser, interactive model editor, session/CSV/SVG/PNG/ZIP export, mobile touch interface, and full UI + documentation in 7 languages (`en`, `es`, `de`, `el`, `fr`, `it`, `pt`).
 
+[1.4]: https://github.com/JonatanFernandez/MetfluxLive/compare/v1.3...v1.4
 [1.3]: https://github.com/JonatanFernandez/MetfluxLive/compare/v1.2...v1.3
 [1.2]: https://github.com/JonatanFernandez/MetfluxLive/compare/v.1.1...v1.2
 [1.1]: https://github.com/JonatanFernandez/MetfluxLive/compare/v1.0...v.1.1

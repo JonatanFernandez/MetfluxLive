@@ -1,9 +1,9 @@
-# Only what the web app needs is published: index.html, docs.html, css/, js/, data/ and vendor/.
+# Only what the web app and its Node test suite need is published:
+# index.html, docs.html, css/, js/, data/, vendor/, tests/ and package.json.
 
-# Local preprocessing and tests: Python scripts, their virtual environments and caches,
-# the Node test scripts and the package.json they need
+# Local preprocessing and heavy validation benchmarks (Metfluxtools):
+# Python scripts, virtual environments, caches, and multi-GB validation datasets
 tools/
-package.json
 node_modules/
 __pycache__/
 *.pyc

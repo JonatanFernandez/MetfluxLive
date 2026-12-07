@@ -15,6 +15,7 @@
 import { fdr, studentTP } from "./metcontrast.js";
 import { REDOX_PAIRS } from "./flows.js";
 import { gprActivity } from "./gpr.js";
+import { classifyBottlenecksMultiLayer } from "./proteomics.js";
 
 const mean = (a) => a.reduce((s, x) => s + x, 0) / a.length;
 const median = (a) => { const s = [...a].sort((x, y) => x - y); const h = s.length >> 1; return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2; };
@@ -169,7 +170,7 @@ export function ulm(regulons, valueByGene, { minTargets = 3, metabolicOnly = fal
   const df = N - 2;
   const out = [];
   for (const [tf, flat] of regulons.tfs) {
-    let nTotal = 0, nObs = 0, sumX = 0, sumXY = 0;
+    let nTotal = 0, nObs = 0, sumX = 0, sumX2 = 0, sumXY = 0;
     const targets = [];
     for (let k = 0; k < flat.length; k += 2) {
       const gi = flat[k], w = flat[k + 1];
@@ -179,12 +180,13 @@ export function ulm(regulons, valueByGene, { minTargets = 3, metabolicOnly = fal
       if (y === undefined) continue;
       nObs++;
       sumX += w;
+      sumX2 += w * w;
       sumXY += w * y;
       targets.push({ gene: regulons.genes[gi], sign: w, value: y });
     }
     if (nObs < minTargets || nObs >= N - 2) continue;
     const meanX = sumX / N;
-    const sxx = nObs - N * meanX * meanX; // w^2 = 1 for all observed targets
+    const sxx = sumX2 - N * meanX * meanX; // exact for signed, unsigned, and hybrid {+1, -1, 0} weights
     if (!(sxx > 1e-15)) continue;
     const sxy = sumXY - N * meanX * meanY;
     const r = Math.max(-1, Math.min(1, sxy / Math.sqrt(sxx * syy)));
@@ -194,6 +196,8 @@ export function ulm(regulons, valueByGene, { minTargets = 3, metabolicOnly = fal
     targets.sort((a, b) => Math.abs(b.value) - Math.abs(a.value));
     out.push({
       tf, score: t, r, p, q: 1, nObs, nTotal,
+      universeN: N,
+      universePct: N > 0 ? nObs / N : 0,
       coverage: nTotal > 0 ? nObs / nTotal : 0,
       dir: t >= 0 ? 1 : -1,
       targets,
@@ -445,6 +449,8 @@ export function inferRegulatorsMultiOmic(model, net, regulons, fcByBase, qByBase
     metTargetsByTf.set(tf, arr);
   }
 
+  const signed = regulons.meta?.signed !== false;
+
   // 3. Combine RNA TF activity with metabolic targets, GEM reactions, and 3-step causal chains
   const combined = rnaTFs.map((rt) => {
     const mt = metByTf.get(rt.tf) || null;
@@ -454,25 +460,27 @@ export function inferRegulatorsMultiOmic(model, net, regulons, fcByBase, qByBase
     // Which way each reaction is pushed, kept per reaction rather than collapsed into the set: a target's
     // enzyme is expected to move in direction tfDir*sign, so a reaction inherits that. A reaction catalysed
     // by targets that disagree (an activated and a repressed subunit) is marked 0 -- "regulated, direction
-    // unclear" -- which is honest and is what the map draws differently.
+    // unclear" -- which is honest and is what the map draws differently. For unsigned binding networks
+    // (meta.signed === false), every reaction is marked 0 (bound, causal TF direction unknown).
     const metRxnDir = new Map();
     const rxnDrivers = new Map();   // rxn -> [{ gene, regSign, expected }], what the sidebar lists
     const allMetTargets = metTargetsByTf.get(rt.tf) || [];
     for (const { gene, sign } of allMetTargets) {
       const k = gene.toLowerCase();
       const rxns = rxnsByGene.get(k) || [];
+      const effSign = signed ? sign : 0;
+      const d = signed ? tfDir * sign : 0;
       for (const j of rxns) {
         metRxns.add(j);
-        const d = tfDir * sign;
         metRxnDir.set(j, metRxnDir.has(j) && metRxnDir.get(j) !== d ? 0 : d);
         if (!rxnDrivers.has(j)) rxnDrivers.set(j, []);
-        rxnDrivers.get(j).push({ gene, regSign: sign, expected: d });
+        rxnDrivers.get(j).push({ gene, regSign: effSign, expected: d });
       }
       const rna = rnaNorm.get(k);
       const met = metGeneLow.get(k);
-      const expected = tfDir * sign; // expected direction of enzyme mRNA & activity
+      const expected = signed ? tfDir * sign : 0; // expected direction of enzyme mRNA & activity
       const rnaHit = rna && Math.abs(rna.log2fc) >= rnaFcMin ? Math.sign(rna.log2fc) : 0;
-      if (rna && rnaHit === expected) {
+      if (signed && rna && rnaHit === expected) {
         const fDir = fluxDelta.size ? geneFluxDir(rxns) : null;
         metGenes.push({
           gene, regSign: sign, expected, log2fc: rna.log2fc, q: rna.q, rxns,
@@ -480,8 +488,13 @@ export function inferRegulatorsMultiOmic(model, net, regulons, fcByBase, qByBase
           fluxDir: fDir,
           fluxAgree: fDir === null ? null : fDir === 0 ? 0 : (fDir === expected ? 1 : -1),
         });
+      } else if (!signed && rna && rnaHit === tfDir) {
+        metGenes.push({
+          gene, regSign: 0, expected: 0, log2fc: rna.log2fc, q: rna.q, rxns,
+          fluxDir: null, fluxAgree: null,
+        });
       }
-      if (!met) continue;
+      if (!signed || !met) continue;
       const metHit = Math.abs(met.score) >= metActMin ? Math.sign(met.score) : 0;
       const topRxn = met.rxns[0] || null;
       const chain = {
@@ -498,14 +511,17 @@ export function inferRegulatorsMultiOmic(model, net, regulons, fcByBase, qByBase
     // Same-sign Stouffer boost from metabolomics ULM when both omics agree
     const zRna = rt.score;
     const zMet = mt ? mt.score : 0;
-    const sameSign = mt && Math.sign(zRna) === Math.sign(zMet);
+    const sameSign = signed && mt && Math.sign(zRna) === Math.sign(zMet);
     const combinedScore = sameSign
       ? Math.sign(zRna) * ((Math.abs(zRna) + Math.abs(zMet)) / Math.SQRT2)
       : zRna;
     return {
       tf: rt.tf,
+      signed,
       dir: tfDir,
       zRna, pRna: rt.p, qRna: rt.q, nObsRna: rt.nObs, nTotalRna: rt.nTotal,
+      universeN: rt.universeN, universePct: rt.universePct,
+      broad: !signed && (rt.universePct ?? 0) >= 0.10,
       zMet: mt ? mt.score : NaN, pMet: mt ? mt.p : NaN, qMet: mt ? mt.q : NaN, nObsMet: mt ? mt.nObs : 0,
       combinedScore,
       nMetTargets: allMetTargets.length,
@@ -535,21 +551,14 @@ export function inferRegulatorsMultiOmic(model, net, regulons, fcByBase, qByBase
     }
   }
 
-  const classifiedSteps = bottleneckSteps.map((b) => {
-    const mr = model.rxns[b.rxn];
-    const gw = mr?.g ? gprGeneWeights(mr.g, opts.offGenes) : new Map();
-    const genes = [];
-    for (const [g, w] of gw) {
-      const rna = rnaNorm.get(g.toLowerCase());
-      if (rna) genes.push({ gene: g, weight: w, log2fc: rna.log2fc, q: rna.q, tfs: topTfByGene.get(g.toLowerCase()) || [] });
-    }
-    genes.sort((a, b2) => a.log2fc - b2.log2fc); // most downregulated first (explains a block)
-    let mechanism = "unmeasuredRna";
-    if (genes.length) {
-      const anyDown = genes.some((g) => g.log2fc <= -rnaFcMin);
-      mechanism = anyDown ? "transcriptional" : "postTranscriptional";
-    }
-    return { ...b, mechanism, rnaGenes: genes };
+  const classifiedSteps = classifyBottlenecksMultiLayer(model, bottleneckSteps, {
+    rnaByGene: rnaNorm,
+    protByGene: opts.protByGene || null,
+    phosphoByRxn: opts.phosphoByRxn || null,
+    topTfByGene,
+    offGenes: opts.offGenes || null,
+    rnaFcMin,
+    protFcMin: opts.protFcMin ?? rnaFcMin,
   });
 
   // Every gene the transcriptome saw move, whose reactions also moved: the population the regulon's
@@ -570,6 +579,7 @@ export function inferRegulatorsMultiOmic(model, net, regulons, fcByBase, qByBase
     flux: flux ? { source: flux.source || "predicted", nChanged: nFluxChanged, nReversed, independent: flux.source === "fitted" } : null,
     _jointPool: jointPool,           // for jointFluxTest's null; not part of the displayed result
     tfs: combined,
+    signed,
     metOnlyTFs: metTFs,
     evidence,
     classifiedSteps,
@@ -1112,6 +1122,7 @@ export function pathwayRegulators(model, regResult, rnaSummary, v, rxns) {
  */
 export function buildRegulonIndex(model, regulons) {
   if (!regulons?.tfs) return null;
+  const signed = regulons.meta?.signed !== false;
   const genes = regulons.genes || [];
   const byGene = new Map();                       // gene (lowercase) -> [{ tf, sign }]
   const genesOfTf = new Map();                    // tf -> [{ gene, sign }]
@@ -1120,7 +1131,7 @@ export function buildRegulonIndex(model, regulons) {
     for (let k = 0; k < flat.length; k += 2) {
       const gene = genes[flat[k]];
       if (!gene) continue;
-      const sign = flat[k + 1];
+      const sign = signed ? flat[k + 1] : 0;
       arr.push({ gene, sign });
       const key = gene.toLowerCase();
       if (!byGene.has(key)) byGene.set(key, []);
@@ -1138,7 +1149,7 @@ export function buildRegulonIndex(model, regulons) {
       rxnsOfGene.get(key).push(j);
     }
   });
-  return { byGene, genesOfTf, rxnsOfGene, meta: regulons.meta || null, nTfs: regulons.tfs.length };
+  return { byGene, genesOfTf, rxnsOfGene, meta: regulons.meta || null, nTfs: regulons.tfs.length, signed };
 }
 
 /**
@@ -1212,7 +1223,7 @@ export function activeTfsForReaction(regResult, rxnIdx) {
  * Redundant `or`-branch isoenzymes automatically keep reaction activity = 1 (zero spurious effect).
  */
 export function buildTfCounterfactualPerturbation(model, tfEntry, offGenes = null) {
-  if (!model?.rxns || !tfEntry?.metGenes?.length) return { mode: "none", pert: new Map(), nGenes: 0, nRxns: 0, genes: [] };
+  if (!model?.rxns || !tfEntry?.metGenes?.length || tfEntry.signed === false) return { mode: "none", pert: new Map(), nGenes: 0, nRxns: 0, genes: [] };
   // Map lowercase gene symbols to every exact GPR token spelling present in model.genes
   const tokensByLower = new Map();
   for (const g of model.genes || []) {

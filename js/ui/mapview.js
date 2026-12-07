@@ -310,6 +310,14 @@ export class MapView {
     this.extHover = nodes.size || edge ? { nodes, edge } : null;
   }
 
+  /** Bottom y (in canvas px) of the floating top HUD bar, so guides and fit() stay clear of it. */
+  _hudTop() {
+    const bar = this.canvas?.parentElement?.querySelector("#stageTop");
+    if (!bar) return 76;
+    const h = bar.offsetHeight || 0;
+    return h > 0 ? Math.min(bar.offsetTop + h, Math.floor(this.h * 0.35)) : 76;
+  }
+
   /** Frame the scene; with activeOnly, frame just the nodes carrying flux (if any). */
   fit(animate = true, activeOnly = false) {
     let ns = this.scene.nodes;
@@ -320,9 +328,16 @@ export class MapView {
     for (const n of ns) { const r = n.type === 2 ? n.r : 0; x0 = Math.min(x0, n.x - r); y0 = Math.min(y0, n.y - r); x1 = Math.max(x1, n.x + r); y1 = Math.max(y1, n.y + r); }
     // the cell backdrop is always framed whole, so that the organelles keep their context
     for (const r of this.scene.regions || []) { x0 = Math.min(x0, r.x - r.rx); y0 = Math.min(y0, r.y - r.ry, r.ly ?? r.y); x1 = Math.max(x1, r.x + r.rx); y1 = Math.max(y1, r.y + r.ry); }
-    const w = this.w, h = this.h, pad = 90;
-    const z = Math.min((w - 2 * pad) / Math.max(1e-6, (x1 - x0) * UNIT), (h - 2 * pad) / Math.max(1e-6, (y1 - y0) * UNIT), 2.2);
-    const target = { x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: Math.max(z, 0.04) };
+    // include top cascade/axis guides so "medium (extracellular)" and Catabolism/Anabolism stay clear of #stageTop
+    for (const g of this.scene.guides || []) y0 = Math.min(y0, g.y);
+    if (this.scene.axisTopY !== undefined) y0 = Math.min(y0, this.scene.axisTopY);
+    const hasGuides = !!(this.scene.guides?.length || this.scene.vGuides?.length);
+    const w = this.w, h = this.h, padX = 80, padBot = 74;
+    const padTop = Math.max(96, this._hudTop() + (hasGuides ? 42 : 20));
+    const availH = Math.max(120, h - padTop - padBot);
+    const z = Math.max(0.04, Math.min((w - 2 * padX) / Math.max(1e-6, (x1 - x0) * UNIT), availH / Math.max(1e-6, (y1 - y0) * UNIT), 2.2));
+    const yShift = (padTop - padBot) / (2 * UNIT * z);
+    const target = { x: (x0 + x1) / 2, y: (y0 + y1) / 2 - yShift, z };
     this.homeZoom = target.z;
     if (animate) this.camTarget = target; else { this.cam = target; this.camTarget = null; }
   }
@@ -746,12 +761,13 @@ export class MapView {
       ctx.setLineDash([]);
       ctx.restore();
     }
+    const hudTop = this._hudTop();
     // Horizontal guides (Cascade & Double-axis depth steps)
     if (this.scene.guides?.length) {
       ctx.font = "11px Inter, system-ui, sans-serif"; ctx.textAlign = "left"; ctx.textBaseline = "bottom";
       for (const g of this.scene.guides) {
         const y = Math.round(this._sy(g.y)) + 0.5;
-        if (y < 44 || y > this.h - 8) continue;
+        if (y < hudTop + 8 || y > this.h - 8) continue;
         ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(this.w, y);
         ctx.setLineDash([2, 6]); ctx.strokeStyle = TH.guide; ctx.lineWidth = 1; ctx.stroke(); ctx.setLineDash([]);
         ctx.fillStyle = TH.guideText; ctx.fillText(g.label, 12, y - 3);
@@ -760,17 +776,18 @@ export class MapView {
     // Vertical axis dividers & zone headers (Catabolism <-> Amphibolism <-> Anabolism)
     if (this.scene.vGuides?.length) {
       ctx.save();
-      const topY = Math.max(54, this.scene.axisTopY !== undefined ? this._sy(this.scene.axisTopY) : 54);
+      const minHdrY = hudTop + 12;
+      const topY = this.scene.axisTopY !== undefined ? this._sy(this.scene.axisTopY) : minHdrY + 24;
       const halfW = this.scene.axisHalfW || 20;
       for (const divX of [-0.18 * halfW, 0.18 * halfW]) {
         const x = Math.round(this._sx(divX)) + 0.5;
         if (x < 10 || x > this.w - 10) continue;
-        ctx.beginPath(); ctx.moveTo(x, 42); ctx.lineTo(x, this.h - 8);
+        ctx.beginPath(); ctx.moveTo(x, hudTop + 8); ctx.lineTo(x, this.h - 8);
         ctx.setLineDash([3, 6]); ctx.strokeStyle = TH.guide; ctx.lineWidth = 1; ctx.stroke(); ctx.setLineDash([]);
       }
       ctx.font = "600 11.5px Inter, system-ui, sans-serif";
       ctx.textAlign = "center"; ctx.textBaseline = "top";
-      const labelY = Math.min(Math.max(48, topY - 22), this.h - 26);
+      const labelY = Math.min(Math.max(minHdrY, topY - 22), this.h - 26);
       for (const vg of this.scene.vGuides) {
         const x = this._sx(vg.x);
         if (x < 40 || x > this.w - 40) continue;

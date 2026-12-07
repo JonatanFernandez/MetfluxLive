@@ -86,8 +86,8 @@ export function fitBounds(model, exchanges, lb, ub, p = {}) {
   return { lb: lo, ub: hi };
 }
 
-const ATOMS = (f) => { // "C6H12O6" -> { C: 6, H: 12, O: 6 }; a formula with an R group returns null
-  if (!f || /R/.test(f)) return null;
+const ATOMS = (f) => { // "C6H12O6" -> { C: 6, H: 12, O: 6 }; a formula with an R/X/Y placeholder returns null
+  if (!f || /[RXY](?![a-z])/.test(f)) return null;
   const o = {};
   for (const m of String(f).matchAll(/([A-Z][a-z]?)(\d*)/g)) if (m[1]) o[m[1]] = (o[m[1]] || 0) + (m[2] ? +m[2] : 1);
   return o;

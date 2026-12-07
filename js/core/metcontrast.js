@@ -568,6 +568,8 @@ export function physiologicalSensors(model, fcByBase, qByBase = null) {
  */
 export function thermoFluxCoherence(model, net, fcByBase, v, thermo = null, opts = {}) {
   const { minFlux = 1e-6, minDdg = 1.0 } = opts;
+  const rxnMap = thermo?.rxns || thermo;
+  const T = Number.isFinite(opts.T) ? opts.T : (Number.isFinite(thermo?.cond?.T) ? thermo.cond.T : 310.15);
   if (!model?.rxns || !net?.reactions || !fcByBase?.size || !v) {
     return { rows: [], nOpposes: 0, nSupports: 0, nReversalRisk: 0 };
   }
@@ -577,9 +579,9 @@ export function thermoFluxCoherence(model, net, fcByBase, v, thermo = null, opts
     const vj = v[r.rxn];
     if (!Number.isFinite(vj) || Math.abs(vj) <= minFlux) continue;
     const dir = vj > 0 ? 1 : -1;
-    const dd = deltaDeltaG(model, r.rxn, fcByBase, { direction: dir });
+    const dd = deltaDeltaG(model, r.rxn, fcByBase, { direction: dir, T });
     if (!dd || Math.abs(dd.ddg) < minDdg) continue;
-    const dg = thermo?.[r.id];
+    const dg = rxnMap?.[r.id];
     const nearEq = Array.isArray(dg) ? Math.abs(dg[0]) <= Math.max(5, dg[1] || 0) : null;
     const opposes = dd.ddg > 0;
     const reversalRisk = opposes && (nearEq === true || (nearEq === null && r.reversible));
@@ -877,8 +879,10 @@ export function absoluteSensors(model, concMmByBase) {
  *   - dgRun < -2 kJ/mol  -> "supports" (thermodynamically favourable forward drive)
  */
 export function absoluteThermoCoherence(model, net, concMmByBase, v, thermo = null, opts = {}) {
-  const { minFlux = 1e-6, T = 310.15, eqBand = 2.0 } = opts;
-  if (!model?.rxns || !net?.reactions || !concMmByBase?.size || !v || !thermo) {
+  const { minFlux = 1e-6, eqBand = 2.0 } = opts;
+  const rxnMap = thermo?.rxns || thermo;
+  const T = Number.isFinite(opts.T) ? opts.T : (Number.isFinite(thermo?.cond?.T) ? thermo.cond.T : 310.15);
+  if (!model?.rxns || !net?.reactions || !concMmByBase?.size || !v || !rxnMap) {
     return { rows: [], nOpposes: 0, nSupports: 0, nReversalRisk: 0, isAbsolute: true };
   }
   const RT = R_KJ * T;
@@ -888,7 +892,7 @@ export function absoluteThermoCoherence(model, net, concMmByBase, v, thermo = nu
   for (const r of net.reactions) {
     const vj = v[r.rxn];
     if (!Number.isFinite(vj) || Math.abs(vj) <= minFlux) continue;
-    const dgEntry = thermo[r.id];
+    const dgEntry = rxnMap[r.id];
     if (!Array.isArray(dgEntry) || !Number.isFinite(dgEntry[0])) continue;
     const rx = model.rxns[r.rxn];
     if (!rx || !rx.m || rx.m.length < 2) continue;
