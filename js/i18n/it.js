@@ -2068,4 +2068,5 @@ export default {
   "cb.opaque": "{x} mmol C/gDW/h ({p}) passano per metaboliti con formula non definita (R, X o Y).",
   "cb.opaqueN": "{x} mmol N/gDW/h ({p}) passano per metaboliti con formula non definita (R, X o Y).",
   "exo.balanceBio": "Del carbonio assorbito, il {bio} % va in biomassa: in totale è spiegato il {acc} %.",
+  "pool.subTitle": "Variazioni di pool in questa via",
 };

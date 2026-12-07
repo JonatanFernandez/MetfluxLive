@@ -2069,4 +2069,5 @@ export default {
   "cb.opaque": "{x} mmol C/gDW/h ({p}) passam por metabolitos com fórmula indefinida (R, X ou Y).",
   "cb.opaqueN": "{x} mmol N/gDW/h ({p}) passam por metabolitos com fórmula indefinida (R, X ou Y).",
   "exo.balanceBio": "Do carbono captado, {bio} % vai para biomassa: no total ficam explicados {acc} %.",
+  "pool.subTitle": "Desvios de pools nesta via",
 };

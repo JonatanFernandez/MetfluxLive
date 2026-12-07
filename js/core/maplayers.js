@@ -150,7 +150,22 @@ export function buildPoolLayerData(model, groups, pools, extComp = "e") {
     if (topBaseSet.has(m.b)) topMets.add(i);
   });
 
-  // Global pathway-group aggregation
+  // Helper: exclude exchange/demand (<=1 met) and pure cross-compartment transport (same base set on both sides)
+  const isBoundaryRxn = (r) => {
+    if (r.m.length <= 1) return true;
+    const subB = new Set(), prodB = new Set();
+    for (let k = 0; k < r.m.length; k++) {
+      const b = model.mets[r.m[k]]?.b;
+      if (b === undefined) continue;
+      if (r.c[k] < 0) subB.add(b);
+      else if (r.c[k] > 0) prodB.add(b);
+    }
+    if (!subB.size || subB.size !== prodB.size) return false;
+    for (const b of subB) if (!prodB.has(b)) return false;
+    return true;
+  };
+
+  // Global pathway-group aggregation (skip pure transport/exchange so Transport bubbles stay neutral)
   const nG = groups?.n || 0;
   const scoreByG = new Float32Array(nG).fill(NaN);
   const srcByG = new Array(nG).fill(null);
@@ -158,7 +173,7 @@ export function buildPoolLayerData(model, groups, pools, extComp = "e") {
   if (nG && groups?.groupOf) {
     const seenByG = Array.from({ length: nG }, () => new Map()); // g -> Map<base, info>
     model.rxns.forEach((r, j) => {
-      if (r.removed) return;
+      if (r.removed || isBoundaryRxn(r)) return;
       const g = groups.groupOf[j];
       if (g < 0 || g >= nG) return;
       for (const mIdx of r.m) {
@@ -179,7 +194,10 @@ export function buildPoolLayerData(model, groups, pools, extComp = "e") {
       const lead = list[0];
       scoreByG[g] = lead.score;
       srcByG[g] = list.some((x) => x.source === "consensus") ? "consensus" : lead.source;
-      topByG[g] = list.slice(0, 3).map((x) => ({ name: x.name, dir: x.dir, source: x.source, score: x.score }));
+      topByG[g] = list.slice(0, 3).map((x) => ({
+        base: x.base, name: x.name, dir: x.dir, source: x.source, score: x.score,
+        delta: x.delta, dMdf: x.dMdf, cMm: x.cMm, log2Dev: x.log2Dev,
+      }));
     }
   }
 

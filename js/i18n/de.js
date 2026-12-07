@@ -2119,4 +2119,5 @@ export default {
   "obj.name.putrescineMicro": "Putrescin-Produktion (E. coli, Bio-Nylon-Monomer)",
   "obj.note.putrescineMicro": "Maximiert Putrescin (EX_ptrc_e) für Nylon-4,6 (Qian et al. 2009).",
   "reg.limitations": "Netzwerk-Hinweise & Grenzen ({n})",
+  "pool.subTitle": "Pool-Verschiebungen in diesem Weg",
 };

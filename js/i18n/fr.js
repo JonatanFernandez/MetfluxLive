@@ -2119,4 +2119,5 @@ export default {
   "obj.name.putrescineMicro": "Production de putrescine (E. coli, monomère bio-nylon)",
   "obj.note.putrescineMicro": "Maximise la putrescine (EX_ptrc_e) : diamine biosourcée pour le nylon-4,6 (Qian et al. 2009).",
   "reg.limitations": "Notes et limites du réseau ({n})",
+  "pool.subTitle": "Variations de pools dans cette voie",
 };

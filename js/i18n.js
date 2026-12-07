@@ -2906,3 +2906,6 @@ Object.assign(es, {
 
 Object.assign(en, { "reg.limitations": "Network notes & limitations ({n})" });
 Object.assign(es, { "reg.limitations": "Notas y limitaciones de la red ({n})" });
+
+Object.assign(en, { "pool.subTitle": "Pool shifts in this pathway" });
+Object.assign(es, { "pool.subTitle": "Cambios de pools en esta ruta" });

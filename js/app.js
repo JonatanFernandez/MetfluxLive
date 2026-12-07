@@ -3928,7 +3928,19 @@ function onMapHover(node, x, y) {
     const en = f && L === "dg" ? frameFlows(f, "dg").energy : null;
     if (en) html += `<span>${t("tip.dgGroup", { d: fmtFlux(en.diss[node.ref]), u: fmtFlux(en.up[node.ref]), c: Math.round(100 * en.cover[node.ref]) })}</span>`;
     else if (L === "pools" && LD?.pools?.global?.topByG?.[node.ref]?.length) {
-      const tops = LD.pools.global.topByG[node.ref].map((x) => `${x.dir > 0 ? "↑" : "↓"} ${esc(x.name)}`).join(", ");
+      const fmtMag = (x) => {
+        if (LD.pools.hasRef) {
+          if (Math.abs(x.delta || 0) >= 1e-5) return ` (${x.delta > 0 ? "+" : ""}${x.delta.toFixed(2)})`;
+          if (Math.abs(x.dMdf || 0) >= 0.35) return ` (${x.dMdf > 0 ? "+" : ""}${x.dMdf.toFixed(1)} log₂)`;
+          return "";
+        }
+        if (Number.isFinite(x.cMm)) {
+          const c = x.cMm >= 1 ? `${x.cMm.toFixed(1)} mM` : x.cMm >= 0.01 ? `${x.cMm.toFixed(2)} mM` : `${(x.cMm * 1000).toFixed(0)} µM`;
+          return ` (${c})`;
+        }
+        return "";
+      };
+      const tops = LD.pools.global.topByG[node.ref].map((x) => `${x.dir > 0 ? "↑" : "↓"} ${esc(x.name)}${fmtMag(x)}`).join(", ");
       html += `<span><b>${esc(t("layer.pools"))}:</b> ${tops}</span>`;
     } else if (L === "rnaPools" && LD?.rnaPools?.global?.topByG?.[node.ref]?.length) {
       const tops = LD.rnaPools.global.topByG[node.ref].map((x) => `${x.dir > 0 ? "↑" : "↓"} ${esc(x.name)}${x.pinch ? " ★" : ""}`).join(", ");
@@ -7685,6 +7697,56 @@ function pathwayKnownTfsHtml(rxns) {
     + `</div>` + unlockHint("rna");
 }
 
+/** Compact pathway-level pool shift summary shown inside pathway / cell-group / membrane-family detail cards. */
+function poolPathwayHtml(rxns) {
+  if (S.poolMode === "none") return "";
+  const valid = poolPredValid();
+  if (!valid) return "";
+  const extC = S.model.mets.some((m) => m.c === "e") ? "e" : "s";
+  const pLayer = S.layerData?.pools || buildPoolLayerData(S.model, groups(), valid, extC);
+  const det = pLayer?.sub?.detailByMet;
+  if (!det?.size) return "";
+  const byBase = new Map();
+  for (const j of rxns) {
+    const r = S.model.rxns[j];
+    if (!r || r.removed || r.m.length <= 1) continue;
+    for (const mi of r.m) {
+      const met = S.model.mets[mi];
+      if (!met || met.c === extC) continue;
+      const info = det.get(mi);
+      if (!info) continue;
+      const prev = byBase.get(met.b);
+      if (!prev || Math.abs(info.score) > Math.abs(prev.score)) byBase.set(met.b, { ...info, met: mi });
+    }
+  }
+  if (!byBase.size) return "";
+  const list = [...byBase.values()].sort((a, b) =>
+    (Number(b.source === "consensus") - Number(a.source === "consensus"))
+    || (Math.abs(b.score) - Math.abs(a.score))
+  );
+  const fmtConc = (c) => (c >= 1 ? `${c.toFixed(2)} mM` : c >= 0.01 ? `${c.toFixed(3)} mM` : `${(c * 1000).toFixed(1)} µM`);
+  const hasRef = !!pLayer.hasRef;
+  const rowsHtml = list.slice(0, 10).map((r) => {
+    const nm = `<span class="linkish" data-go="met:${r.met}">${esc(r.name)}</span>`;
+    if (hasRef) {
+      const mTxt = Math.abs(r.delta || 0) >= 1e-5 ? `${r.delta > 0 ? "+" : ""}${r.delta.toFixed(3)}` : "—";
+      const tTxt = Math.abs(r.dMdf || 0) >= 0.35 ? `${r.dMdf > 0 ? "+" : ""}${r.dMdf.toFixed(1)}` : "—";
+      const badge = r.source === "mixed"
+        ? `<span class="mo-tag warn">${esc(t("pool.src.mixed"))}</span>`
+        : poolDirBadge(r.dir, t(Math.abs(r.delta || 0) >= 1e-5 ? (r.dir > 0 ? "pool.accum" : "pool.depl") : (r.dir > 0 ? "pool.higher" : "pool.lower")));
+      return `<tr><td>${nm}</td><td class="num">${mTxt}</td><td class="num">${tTxt}</td><td>${badge}</td></tr>`;
+    }
+    const cTxt = Number.isFinite(r.cMm) ? fmtConc(r.cMm) : "—";
+    const badge = poolDirBadge(r.dir, t(r.dir > 0 ? "pool.high" : "pool.low"));
+    return `<tr><td>${nm}</td><td class="num">${cTxt}</td><td>${badge}</td></tr>`;
+  }).join("");
+  const head = hasRef
+    ? `<tr><th>${t("rna.scThMet")}</th><th class="num">&delta;</th><th class="num">&Delta;MDF</th><th>${t("pool.thPred")}</th></tr>`
+    : `<tr><th>${t("rna.scThMet")}</th><th class="num">${t("pool.thConc")}</th><th>${t("pool.thPressure")}</th></tr>`;
+  return `<details class="rna-sec" open><summary>${t("pool.subTitle")} (${list.length})</summary>`
+    + `<table class="mo-tbl"><thead>${head}</thead><tbody>${rowsHtml}</tbody></table></details>`;
+}
+
 /** Simulation & omics results for pathway, cell-group, and membrane-family cards: active TFs, RNA-seq, and top-flux reactions. */
 function pathwayResultsHtml(rxns, ss = -1) {
   const { model } = S, f = frame();
@@ -7737,7 +7799,8 @@ function pathwayResultsHtml(rxns, ss = -1) {
         + `</span></div>`;
     }
   }
-  return `${regBanner}${tfSub}${rnaSub}<h4>${t("sub.top")}</h4>${bars(act.slice(0, 14).map(([n, v, k]) => [n, fmtFlux(v), k, v / mx]), "#4cc9f0") || `<p class="meta">${t("sub.none")}</p>`}`;
+  const poolSub = poolPathwayHtml(rxns);
+  return `${regBanner}${poolSub}${tfSub}${rnaSub}<h4>${t("sub.top")}</h4>${bars(act.slice(0, 14).map(([n, v, k]) => [n, fmtFlux(v), k, v / mx]), "#4cc9f0") || `<p class="meta">${t("sub.none")}</p>`}`;
 }
 
 /** Catabolic <-> Anabolic pathway orientation card + expandable 4-component breakdown. */
