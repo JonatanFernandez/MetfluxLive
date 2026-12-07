@@ -121,6 +121,15 @@ function applyLook() {
   } else TH = base;
   const comp = pick("comp")?.[themeName === "light" ? "light" : "dark"];
   Object.assign(COMP_COLORS, comp || (themeName === "light" ? COMP_LIGHT : COMP_DARK));
+  if (typeof document !== "undefined" && document.documentElement?.style) {
+    const lightT = themeName === "light";
+    const adj = (rgb) => (lightT ? rgb.map((x) => Math.round(x * 0.78)) : rgb);
+    const st = document.documentElement.style;
+    st.setProperty("--delta-up", `rgb(${adj(D_UP).join(",")})`);
+    st.setProperty("--delta-down", `rgb(${adj(D_DOWN).join(",")})`);
+    st.setProperty("--delta-up-bg", `rgba(${D_UP.join(",")},${lightT ? 0.14 : 0.16})`);
+    st.setProperty("--delta-down-bg", `rgba(${D_DOWN.join(",")},${lightT ? 0.14 : 0.16})`);
+  }
 }
 
 /** Current node marker size multipliers & shapes (for legends, previews & tests). */

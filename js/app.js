@@ -6598,6 +6598,11 @@ async function runPoolPred() {
   }
 }
 
+const poolDirBadge = (sgn, txt) => {
+  const k = sgn > 0 ? "up" : "down";
+  return `<span class="mo-tag" style="background:var(--delta-${k}-bg);color:var(--delta-${k})">${sgn > 0 ? "&uarr; " : "&darr; "}${esc(txt)}</span>`;
+};
+
 function poolSummaryHtml(f) {
   if (S.poolMode === "none") return "";
   if (S.poolBusy) return `<div id="poolSummary"><h4>${t("pool.ovTitle")}</h4><p class="hint">${t("pool.computing")}</p></div>`;
@@ -6606,7 +6611,7 @@ function poolSummaryHtml(f) {
   const p = wrap.res;
   const fmtConc = (c) => (c >= 1 ? `${c.toFixed(2)} mM` : c >= 0.01 ? `${c.toFixed(3)} mM` : `${(c * 1000).toFixed(1)} µM`);
   const metCell = (r) => (r.met >= 0 ? `<span class="linkish" data-go="met:${r.met}">${esc(r.name)}</span>` : esc(r.name));
-  const dirPill = (sgn, upKey, downKey) => `<span class="mo-tag ${sgn > 0 ? "ok" : "bad"}">${sgn > 0 ? "&uarr; " : "&darr; "}${esc(t(sgn > 0 ? upKey : downKey))}</span>`;
+  const dirPill = (sgn, upKey, downKey) => poolDirBadge(sgn, t(sgn > 0 ? upKey : downKey));
 
   let h = `<div id="poolSummary"><h4>${t("pool.ovTitle")}${small(esc(t("pool.m" + p.mode[0].toUpperCase() + p.mode.slice(1))))}${layerBtnHtml("pools")}</h4>`;
   let hasData = false;
@@ -6708,13 +6713,13 @@ function poolMetHtml(m) {
   let badge = `<span class="mo-tag flat">${esc(t("pool.met.neutral"))}</span>`;
   if (p.hasRef && (sM || sT)) {
     const dir = sM || sT;
-    const cls = sM && sT && sM !== sT ? "warn" : dir > 0 ? "ok" : "bad";
-    const lbl = sM && sT && sM !== sT
-      ? t("pool.src.mixed")
-      : `${dir > 0 ? "↑ " : "↓ "}${t(sM ? (dir > 0 ? "pool.accum" : "pool.depl") : (dir > 0 ? "pool.higher" : "pool.lower"))}`;
-    badge = `<span class="mo-tag ${cls}">${esc(lbl)}</span>`;
+    if (sM && sT && sM !== sT) {
+      badge = `<span class="mo-tag warn">${esc(t("pool.src.mixed"))}</span>`;
+    } else {
+      badge = poolDirBadge(dir, t(sM ? (dir > 0 ? "pool.accum" : "pool.depl") : (dir > 0 ? "pool.higher" : "pool.lower")));
+    }
   } else if (sSingle) {
-    badge = `<span class="mo-tag ${sSingle > 0 ? "ok" : "bad"}">${sSingle > 0 ? "↑ " : "↓ "}${esc(t(sSingle > 0 ? "pool.high" : "pool.low"))}</span>`;
+    badge = poolDirBadge(sSingle, t(sSingle > 0 ? "pool.high" : "pool.low"));
   }
 
   const lines = [];
@@ -7699,7 +7704,7 @@ function pathwayResultsHtml(rxns, ss = -1) {
         + `<div class="reg-list">` + topRna.map(({ j, info }) => {
           const up = info.fc >= 0;
           const iso = info.iso ? `<span class="rna-badge">&#8644;</span>` : "";
-          return `<div class="reg-row ${up ? "reg-up" : "reg-down"}" data-go="rxn:${j}" title="${esc(model.rxns[j].n)}">`
+          return `<div class="reg-row ${up ? "delta-up" : "delta-down"}" data-go="rxn:${j}" title="${esc(model.rxns[j].n)}">`
             + `<span class="reg-arrow">${up ? "&uarr;" : "&darr;"}</span>`
             + `<span class="nm">${esc(model.rxns[j].n.slice(0, 42))}</span>`
             + `<span class="val">${fmtFc(info.fc)}${iso}</span></div>`;
@@ -7711,7 +7716,7 @@ function pathwayResultsHtml(rxns, ss = -1) {
     const pTfs = pathwayRegulators(model, REG.result, REG.rnaSummary, f.v, rxns);
     if (pTfs.length) {
       tfSub = `<h4>${t("reg.subTfs")}</h4><div class="reg-list">` + pTfs.map((it) => {
-        const dirCls = it.push > 0.01 ? "reg-up" : it.push < -0.01 ? "reg-down" : "reg-mixed";
+        const dirCls = it.push > 0.01 ? "delta-up" : it.push < -0.01 ? "delta-down" : "reg-mixed";
         const arrow = it.push > 0.01 ? "&uarr;" : it.push < -0.01 ? "&darr;" : "&middot;";
         return `<div class="reg-row ${dirCls}" data-marktf="${esc(it.tf)}" title="${esc(t("reg.clickMarkTf"))}">`
           + `<span class="reg-arrow">${arrow}</span>`
