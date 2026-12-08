@@ -4355,7 +4355,7 @@ function applyFrame() {
   // Build active layer payload (zero solver cost: reads already-computed analysis results)
   const G = groups(), extC = S.index?.roleComp?.ext || "e";
   const LD = {};
-  if (L === "pools" && avail.pools) LD.pools = buildPoolLayerData(S.model, G, poolPredValid(), extC);
+  if (L === "pools" && avail.pools) LD.pools = buildPoolLayerData(S.model, G, poolPredValid(), extC, f?.v || null, f?.ref?.v || null);
   if (L === "rnaPools" && avail.rnaPools) LD.rnaPools = buildRnaPoolsLayerData(S.model, G, currentRnaPools(mf), extC);
   if (L === "thermoCoh" && avail.thermoCoh) LD.thermo = buildThermoCohLayerData(S.model, G, currentThermoCoh(mf));
   const mtbSub = (L === "mtb" || L === "multiomics") ? mtbMapData("sub", true) : null;
@@ -7705,14 +7705,17 @@ function poolPathwayHtml(rxns) {
   if (S.poolMode === "none") return "";
   const valid = poolPredValid();
   if (!valid) return "";
+  const f = frame(), fv = f?.v || null, fvRef = f?.ref?.v || null, hasFlux = !!(fv || fvRef);
   const extC = S.model.mets.some((m) => m.c === "e") ? "e" : "s";
-  const pLayer = S.layerData?.pools || buildPoolLayerData(S.model, groups(), valid, extC);
+  const pLayer = S.layerData?.pools || buildPoolLayerData(S.model, groups(), valid, extC, fv, fvRef);
   const det = pLayer?.sub?.detailByMet;
   if (!det?.size) return "";
   const byBase = new Map();
   for (const j of rxns) {
     const r = S.model.rxns[j];
     if (!r || r.removed || r.m.length <= 1) continue;
+    if (/\b(transport|exchange|sink|demand)\b/i.test(S.model.subsystems?.[r.ss] || "")) continue;
+    if (hasFlux && Math.abs(fv?.[j] || 0) <= 1e-7 && Math.abs(fvRef?.[j] || 0) <= 1e-7) continue;
     for (const mi of r.m) {
       const met = S.model.mets[mi];
       if (!met || met.c === extC) continue;

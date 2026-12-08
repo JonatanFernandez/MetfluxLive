@@ -19,7 +19,7 @@ const clamp1 = (x) => Math.max(-1, Math.min(1, x));
  * Build pathway-level and global-level map overlays for predicted intracellular pool shifts
  * (MOMA-slack, Thermodynamic MDF, or Combined).
  */
-export function buildPoolLayerData(model, groups, pools, extComp = "e") {
+export function buildPoolLayerData(model, groups, pools, extComp = "e", flux = null, vRef = null) {
   if (!model || !pools || pools.mode === "none") return null;
   const byBase = new Map(); // baseIdx -> { delta, dMdf, cMm, log2Dev, source, score, dir, name }
 
@@ -165,7 +165,10 @@ export function buildPoolLayerData(model, groups, pools, extComp = "e") {
     return true;
   };
 
-  // Global pathway-group aggregation (skip pure transport/exchange so Transport bubbles stay neutral)
+  const isTransportOrExchangeSub = (ss) => /\b(transport|exchange|sink|demand)\b/i.test(model.subsystems?.[ss] || "");
+  const hasFlux = !!(flux || vRef);
+
+  // Global pathway-group aggregation (skip transport/exchange and inactive reactions so dead/membrane bubbles stay neutral)
   const nG = groups?.n || 0;
   const scoreByG = new Float32Array(nG).fill(NaN);
   const srcByG = new Array(nG).fill(null);
@@ -173,7 +176,8 @@ export function buildPoolLayerData(model, groups, pools, extComp = "e") {
   if (nG && groups?.groupOf) {
     const seenByG = Array.from({ length: nG }, () => new Map()); // g -> Map<base, info>
     model.rxns.forEach((r, j) => {
-      if (r.removed || isBoundaryRxn(r)) return;
+      if (r.removed || isBoundaryRxn(r) || isTransportOrExchangeSub(r.ss)) return;
+      if (hasFlux && Math.abs(flux?.[j] || 0) <= 1e-7 && Math.abs(vRef?.[j] || 0) <= 1e-7) return;
       const g = groups.groupOf[j];
       if (g < 0 || g >= nG) return;
       for (const mIdx of r.m) {
