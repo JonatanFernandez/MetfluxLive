@@ -155,13 +155,16 @@ export function geneExternalLinks(gid, sym, slug, info = null) {
 /**
  * Format a GPR boolean rule ("(SDHA and SDHB) or SDHC") with clickable gene links.
  * Preserves logical operators ("and", "or") and parentheses cleanly.
+ * @param off optional Set of gene symbols with no detected transcript: those get class "gpr-gene off"
+ *            and a strike-through, so the rule itself shows which subunit is missing.
  */
-export function formatGprHtml(gpr, esc) {
+export function formatGprHtml(gpr, esc, off = null) {
   if (!gpr) return "";
   return String(gpr).replace(/([()]|\band\b|\bor\b|\s+|[^\s()]+)/gi, (tok) => {
     if (/^\s+$/.test(tok)) return tok;
     if (tok === "(" || tok === ")") return `<span class="gpr-op">${tok}</span>`;
     if (/^(and|or)$/i.test(tok)) return `<span class="gpr-op">${tok.toLowerCase()}</span>`;
-    return `<span class="gpr-gene" data-go="gene:${esc(tok)}">${esc(tok)}</span>`;
+    const isOff = off?.has(tok);
+    return `<span class="gpr-gene${isOff ? " off" : ""}" data-go="gene:${esc(tok)}">${esc(tok)}</span>`;
   });
 }

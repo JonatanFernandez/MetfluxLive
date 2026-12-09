@@ -920,7 +920,7 @@ export class MapView {
       ctx.strokeStyle = this._edgeColor(e, (0.3 + 0.6 * e.s) * d);
       ctx.lineWidth = (0.8 + 5.2 * e.s) * wk; ctx.lineCap = "round";
       if (this.change && e.ck === "rev") { ctx.lineCap = "butt"; ctx.setLineDash([7 * wk, 4 * wk]); }
-      else if (e.cofactor) { ctx.lineCap = "butt"; ctx.setLineDash([5 * wk, 3 * wk]); }
+      else if (e.cofactor) { ctx.lineCap = "round"; ctx.setLineDash([1.5 * wk, 4 * wk]); }
       ctx.stroke(); ctx.setLineDash([]);
       // arrow head near the target
       const rb = this._radius(ns[b]) + 2, ang = Math.atan2(sy[b] - cy, sx[b] - cx), ah = (3.5 + 4.5 * e.s) * wk;

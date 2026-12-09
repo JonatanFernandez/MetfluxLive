@@ -86,7 +86,10 @@ const CSS = `
 .tour-shade { position: fixed; inset: 0; z-index: 1000; pointer-events: auto; }
 .tour-hole { position: fixed; z-index: 1001; border: 2px solid var(--accent); border-radius: 8px; box-shadow: 0 0 0 9999px rgba(4, 8, 18, .62); pointer-events: none; transition: all .2s; }
 :root[data-theme="light"] .tour-hole { box-shadow: 0 0 0 9999px rgba(40, 48, 68, .45); }
-.tour-pop { position: fixed; z-index: 1002; width: min(390px, calc(100vw - 24px)); background: var(--panel); color: var(--text); border: 1px solid var(--accent); border-radius: 10px; padding: 14px 16px 12px; box-shadow: 0 10px 30px rgba(0,0,0,.35); font-size: 13.5px; line-height: 1.5; }
+.tour-pop { position: fixed; z-index: 1002; width: min(390px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow-y: auto; background: var(--panel); color: var(--text); border: 1px solid var(--accent); border-radius: 10px; padding: 14px 16px 12px; box-shadow: 0 10px 30px rgba(0,0,0,.35); font-size: 13.5px; line-height: 1.5; }
+.tour-pop.tour-intro { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow-y: auto; padding: 18px 20px 14px; }
+.tour-pop ul { margin: 6px 0 10px 18px; padding: 0; }
+.tour-pop li { margin: 4px 0; }
 .tour-pop h3 { margin: 0 0 6px; font-size: 15px; color: var(--accent); }
 .tour-pop p { margin: 0 0 10px; }
 .tour-pop .tour-nav { display: flex; gap: 8px; align-items: center; }
@@ -134,7 +137,7 @@ export function startTour(customSteps, opts = {}) {
     return false;
   });
 
-  let i = 0, seq = 0, timer = null;
+  let i = 0, seq = 0, timer = null, busy = false;
   const close = () => {
     seq++;
     clearTimeout(timer);
@@ -143,6 +146,7 @@ export function startTour(customSteps, opts = {}) {
     shade.remove();
     window.removeEventListener("keydown", key);
     window.removeEventListener("resize", place);
+    window.removeEventListener("scroll", place, true);
   };
   const key = (ev) => {
     if (ev.key === "Escape") close();
@@ -162,6 +166,7 @@ export function startTour(customSteps, opts = {}) {
   }
 
   function place() {
+    if (busy) return;
     const s = steps[i], el = s?.sel ? visibleEl(s.sel) : null;
     mountShade(el);
     const vw = window.innerWidth, vh = window.innerHeight;
@@ -170,16 +175,34 @@ export function startTour(customSteps, opts = {}) {
       pop.style.left = `${(vw - pop.offsetWidth) / 2}px`; pop.style.top = `${(vh - pop.offsetHeight) / 2}px`;
       return;
     }
-    const r = el.getBoundingClientRect(), pad = 4;
+    const raw = el.getBoundingClientRect();
+    let left = raw.left, top = raw.top, right = raw.right, bottom = raw.bottom;
+    for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+      const cs = getComputedStyle(p);
+      if (/(auto|scroll|hidden|clip)/.test(`${cs.overflowX} ${cs.overflowY}`)) {
+        const pr = p.getBoundingClientRect();
+        if (pr.width > 0 && pr.height > 0) {
+          left = Math.max(left, pr.left);
+          top = Math.max(top, pr.top);
+          right = Math.min(right, pr.right);
+          bottom = Math.min(bottom, pr.bottom);
+        }
+      }
+    }
+    const r = (right > left + 4 && bottom > top + 4) ? { left, top, width: right - left, height: bottom - top } : raw;
+    const pad = 4;
     const box = { l: Math.max(2, r.left - pad), t: Math.max(2, r.top - pad), w: Math.min(r.width + 2 * pad, vw - 4), h: Math.min(r.height + 2 * pad, vh - 4) };
     hole.style.cssText = `left:${box.l}px;top:${box.t}px;width:${box.w}px;height:${box.h}px`;
     const pw = pop.offsetWidth, ph = pop.offsetHeight, gap = 12;
+    const spaceBelow = vh - (box.t + box.h + gap);
+    const spaceAbove = box.t - gap;
     let x, y;
     if (box.l + box.w + gap + pw < vw) { x = box.l + box.w + gap; y = box.t; }
     else if (box.l - gap - pw > 0) { x = box.l - gap - pw; y = box.t; }
-    else if (box.t + box.h + gap + ph < vh) { x = box.l; y = box.t + box.h + gap; }
-    else if (box.t - gap - ph > 0) { x = box.l; y = box.t - gap - ph; }
-    else { x = box.l + 16; y = box.t + 16; }
+    else if (spaceBelow >= ph && spaceBelow >= spaceAbove) { x = box.l + (box.w - pw) / 2; y = box.t + box.h + gap; }
+    else if (spaceAbove >= ph) { x = box.l + (box.w - pw) / 2; y = box.t - gap - ph; }
+    else if (spaceBelow >= ph) { x = box.l + (box.w - pw) / 2; y = box.t + box.h + gap; }
+    else { x = box.l + (box.w - pw) / 2; y = (box.t + box.h / 2 > vh / 2) ? 8 : vh - ph - 8; }
     pop.style.left = `${Math.max(8, Math.min(x, vw - pw - 8))}px`;
     pop.style.top = `${Math.max(8, Math.min(y, vh - ph - 8))}px`;
   }
@@ -187,7 +210,14 @@ export function startTour(customSteps, opts = {}) {
   async function show() {
     const my = ++seq;
     const s = steps[i];
-    if (opts.onStep) await opts.onStep(s);
+    busy = true;
+    if (s.open !== undefined) pop.style.visibility = "hidden";
+    try {
+      if (opts.onStep) await opts.onStep(s);
+    } finally {
+      busy = false;
+      if (my === seq) pop.style.visibility = "";
+    }
     if (my !== seq) return;
     const tk = s.task || taskOf(s.sel);
     if (tk && opts.task) opts.task(tk);
@@ -197,32 +227,42 @@ export function startTour(customSteps, opts = {}) {
       if (det && det.tagName === "DETAILS") det.open = true;
     }
     const el = s.sel ? visibleEl(s.sel) : null;
+    const scrollBlock = s.scrollBlock || "nearest";
     if (el) {
       const sec = el.closest("section.fold"); if (sec?.classList.contains("folded")) { sec.classList.remove("folded"); sec.querySelector("h2")?.setAttribute("aria-expanded", "true"); }
       const det = el.closest("details"); if (det && !det.open) det.open = true;
-      el.scrollIntoView({ block: "nearest", inline: "nearest" });
+      el.scrollIntoView({ block: scrollBlock, inline: "nearest" });
     }
     mountShade(el);
+    pop.classList.toggle("tour-intro", !!s.intro);
     const last = i === steps.length - 1;
     pop.innerHTML = `<h3>${t(`tour.${s.id}.t`)}</h3><p>${t(`tour.${s.id}.b`)}</p><div class="tour-nav"><span>${i + 1} / ${steps.length}</span>
       <button data-a="close">${t("tour.close")}</button>${i ? `<button data-a="back">${t("tour.back")}</button>` : ""}<button class="primary" data-a="next">${t(last ? "tour.finish" : "tour.next")}</button></div>`;
     pop.querySelector('[data-a="next"]').onclick = () => go(1);
     pop.querySelector('[data-a="close"]').onclick = close;
     const b = pop.querySelector('[data-a="back"]'); if (b) b.onclick = () => go(-1);
+    pop.style.visibility = "";
     requestAnimationFrame(place);
     clearTimeout(timer);
     if (s.sheet !== undefined || s.open !== undefined) {
-      timer = setTimeout(() => { const e = s.sel ? visibleEl(s.sel) : null; e?.scrollIntoView({ block: "nearest" }); place(); }, 260);
+      timer = setTimeout(() => { const e = s.sel ? visibleEl(s.sel) : null; e?.scrollIntoView({ block: scrollBlock, inline: "nearest" }); place(); }, 260);
     }
     pop.querySelector('[data-a="next"]').focus();
   }
 
   window.addEventListener("keydown", key);
   window.addEventListener("resize", place);
+  window.addEventListener("scroll", place, true);
   show();
 }
 
 function visibleEl(sel) {
-  for (const el of document.querySelectorAll(sel)) if (!el.hidden && el.getClientRects().length && (el.offsetParent !== null || getComputedStyle(el).position === "fixed")) return el;
+  for (const part of String(sel).split(",")) {
+    const q = part.trim();
+    if (!q) continue;
+    for (const el of document.querySelectorAll(q)) {
+      if (!el.hidden && el.getClientRects().length && (el.offsetParent !== null || getComputedStyle(el).position === "fixed")) return el;
+    }
+  }
   return null;
 }

@@ -7,7 +7,7 @@
 // in the suite would have caught it.
 //   node tests/test_demos.mjs
 import fs from "node:fs";
-import { DEMOS, ACTIONS, EXO_TABLE, MTB_TABLE, RNA_TABLE, REG_TABLE } from "../js/ui/demos.js";
+import { DEMOS, DEMO_CATEGORIES, ACTIONS, EXO_TABLE, MTB_TABLE, RNA_TABLE, REG_TABLE } from "../js/ui/demos.js";
 import { TOUR_STEPS, TOUR_STEPS_MOBILE } from "../js/ui/tour.js";
 import { DICT } from "../js/i18n.js";
 import { parseExoTable, groupForRates, ratesFromReplicates, growthRate } from "../js/core/exodata.js";
@@ -16,6 +16,7 @@ import { parseRnaDiffTable, inferRegulatorsMultiOmic } from "../js/core/reginfer
 import { MEDIA } from "../js/core/medium.js";
 import { MEASURED_SETS } from "../js/core/measured.js";
 import { OBJECTIVES } from "../js/core/objectives.js";
+import { readEditsFile } from "../js/core/edits.js";
 
 const R = new URL("../", import.meta.url).pathname;
 let bad = 0;
@@ -62,15 +63,66 @@ console.log("== general walkthrough (desktop & mobile) is complete in all 7 lang
 }
 
 console.log("\n== every worked example is complete across all 7 languages and linked to Docs");
+{
+  const catTagKeys = [
+    "demo.cat.all", "demo.filter.tags", "demo.filter.clear", "demo.filter.showing",
+    ...DEMO_CATEGORIES.map((c) => `demo.cat.${c}`),
+    ...[...new Set(DEMOS.flatMap((d) => d.tags || []))].map((tg) => `demo.tag.${tg}`),
+    ...[...new Set(DEMOS.map((d) => d.needs?.model).filter(Boolean))].map((sl) => `demo.org.${sl}`),
+  ];
+  for (const [lang, dict] of Object.entries(allDicts)) {
+    const miss = catTagKeys.filter((k) => !(k in dict));
+    ok(!miss.length, `demo categories & tags in ${lang}${miss.length ? " — missing " + miss.join(", ") : ""}`);
+  }
+}
 for (const d of DEMOS) {
+  ok(DEMO_CATEGORIES.includes(d.category) && Array.isArray(d.tags) && d.tags.length > 0, `${d.id}: declares valid category (${d.category}) and non-empty tags`);
   const keys = [`demo.${d.id}.title`, `demo.${d.id}.what`]
     .concat(d.steps.flatMap((s) => [`tour.${s.id}.t`, `tour.${s.id}.b`]));
   const missByLang = Object.entries(allDicts)
     .map(([l, dict]) => [l, keys.filter((k) => !(k in dict))])
     .filter(([, m]) => m.length);
   ok(!missByLang.length, `${d.id}: texts in all 7 languages${missByLang.length ? " — missing " + missByLang.map(([l, m]) => `${l}:${m.join(",")}`).join("; ") : ""}`);
+  const wantPrefix = `${DEMOS.indexOf(d) + 1}. `;
+  const badNum = Object.entries(allDicts)
+    .filter(([, dict]) => !String(dict[`demo.${d.id}.title`] || "").startsWith(wantPrefix))
+    .map(([l]) => l);
+  ok(!badNum.length, `${d.id}: title starts with "${wantPrefix}" in all 7 languages${badNum.length ? " — wrong in " + badNum.join(",") : ""}`);
   const missSel = d.steps.map((s) => s.sel).filter((s) => !hasSelectorId(s, false));
   ok(!missSel.length, `${d.id}: every step points at an element that exists${missSel.length ? " — missing " + missSel.join(", ") : ""}`);
+  ok(d.steps[0]?.intro === true && !d.steps[0]?.sel, `${d.id}: starts with a centered intro modal step`);
+  ok(d.steps[1]?.sel === "#secContext", `${d.id}: steps[1] introduces organism & cell-type context (#secContext)`);
+  for (const s of d.steps.filter((x) => x.designPreset)) {
+    const dp = R + s.designPreset;
+    const exists = fs.existsSync(dp);
+    const p = exists ? JSON.parse(fs.readFileSync(dp, "utf8")) : null;
+    ok(p?.format === "metfluxlive-design-preset", `${d.id}: designPreset exists and is valid (${s.designPreset})`);
+    if (p && d.sessionFile) {
+      const sess = JSON.parse(fs.readFileSync(R + d.sessionFile, "utf8"));
+      const mdl = JSON.parse(fs.readFileSync(`${R}data/${p.slug}/model.json`, "utf8"));
+      const trLib = JSON.parse(fs.readFileSync(`${R}data/tracers.json`, "utf8")).tracers;
+      const metName = new Map(mdl.mets.map((m) => [m.id, mdl.bases[m.b].n]));
+      const inMed = new Set((sess.settings?.medium?.components || []).map((c) => metName.get(c.met)));
+      const defTr = ["glc_u", "glc_12", "glc_1", "gln_u", "gln_5", "lac_u"].filter((id) => {
+        const tr = trLib.find((x) => x.id === id);
+        return tr && inMed.has(tr.met);
+      });
+      const o2c = (sess.settings?.medium?.components || []).find((c) => metName.get(c.met) === "O2")?.conc;
+      const parityOk = p.slug === sess.model?.slug
+        && p.rxnId === s.designRxn
+        && (p.contextId ?? null) === (sess.settings?.context?.id ?? null)
+        && (p.contextMode ?? "complex") === (sess.settings?.context?.mode ?? "complex")
+        && p.measuredSet === sess.settings?.measured?.set
+        && p.objectiveId === sess.settings?.objective?.reaction
+        && (p.o2Conc == null || Math.abs(o2c - p.o2Conc) < 1e-9)
+        && JSON.stringify([...p.tracers].sort()) === JSON.stringify([...defTr].sort());
+      ok(parityOk, `${d.id}: designPreset matches session setup & in-medium tracers (${p.tracers.join(",")})`);
+      const dist = (a, b) => { let sm = 0; for (let k = 0; k < Math.max(a.length, b.length); k++) { const df = (a[k] || 0) - (b[k] || 0); sm += df * df; } return Math.sqrt(sm) / 0.01; };
+      const r5p12 = dist(p.mids.glc_12[0]["ribose-5-phosphate"], p.mids.glc_12[1]["ribose-5-phosphate"]);
+      const r5pu = dist(p.mids.glc_u[0]["ribose-5-phosphate"], p.mids.glc_u[1]["ribose-5-phosphate"]);
+      ok(r5p12 > 100 && r5pu < 0.5, `${d.id}: G6PD preset resolves glc_12 (${r5p12.toFixed(1)}σ) vs blind glc_u (${r5pu.toFixed(1)}σ) on ribose-5-phosphate`);
+    }
+  }
   const badAct = d.actions.map(([a]) => a).filter((a) => !ACTIONS.includes(a));
   ok(!badAct.length, `${d.id}: every action is one the application can replay${badAct.length ? " — unknown " + badAct.join(", ") : ""}`);
   const docsOk = !!d.docs
@@ -86,12 +138,38 @@ console.log("\n== every worked example pins its own setup, and for the right org
 // remembered per model in localStorage, so it carries across sessions. That made every example's result
 // depend on something it never declared. Each one must now name all six.
 for (const d of DEMOS) {
+  const org = d.needs?.model;
+  if (d.sessionFile) {
+    const sfPath = R + d.sessionFile;
+    const exists = fs.existsSync(sfPath);
+    ok(exists, `${d.id}: sessionFile exists (${d.sessionFile})`);
+    if (exists) {
+      const sess = JSON.parse(fs.readFileSync(sfPath, "utf8"));
+      ok(sess.format === "metfluxlive-session" && sess.model?.slug === org && !!sess.model?.id && !!sess.model?.version, `${d.id}: sessionFile is valid metfluxlive-session for ${org}`);
+      let editsOk = false;
+      try { readEditsFile(sess.model_edits); editsOk = true; } catch { /* fail below */ }
+      ok(editsOk, `${d.id}: sessionFile model_edits passes readEditsFile`);
+      const st = sess.settings || {};
+      const miss = ["medium", "objective", "context", "measured", "perturbations"].filter((k) => !(k in st));
+      ok(!miss.length, `${d.id}: sessionFile pins its whole setup${miss.length ? " — missing: " + miss.join(", ") : ""}`);
+      const ctxData = JSON.parse(fs.readFileSync(`${R}data/${org}/contexts.json`, "utf8"));
+      const ctxIds = new Set(ctxData.contexts.map((c) => c.id));
+      const allCtxIds = [st.context?.id, ...(sess.scenarios || []).map((sc) => sc.settings?.context?.id)];
+      const badCtx = allCtxIds.filter((id) => !id || (!String(id).startsWith("user:") && !ctxIds.has(id)));
+      ok(!badCtx.length, `${d.id}: session & scenarios pin a valid ${org} cell-type context (${st.context?.id})${badCtx.length ? " — invalid: " + badCtx.join(", ") : ""}`);
+      if (d.category === "dynamic") ok(st.mode === "dynamic", `${d.id}: dynamic example uses mode === "dynamic"`);
+    }
+    const mdl = JSON.parse(fs.readFileSync(`${R}data/${org}/model.json`, "utf8"));
+    const subsLow = mdl.subsystems.map((s) => s.toLowerCase());
+    const badPath = d.steps.filter((s) => s.pathway && !subsLow.some((x) => x === s.pathway.toLowerCase() || x.includes(s.pathway.toLowerCase()))).map((s) => s.pathway);
+    ok(!badPath.length, `${d.id}: every step.pathway matches a ${org} subsystem${badPath.length ? " — missing: " + badPath.join(", ") : ""}`);
+    continue;
+  }
   const has = new Set(d.actions.map((a) => a[0]));
   if (d.needs?.model) has.add("model");
   const miss = ["model", "context", "medium", "measured", "objective", "clearPerturb"].filter((k) => !has.has(k));
   ok(!miss.length, `${d.id}: pins its whole setup${miss.length ? " — leaves to chance: " + miss.join(", ") : ""}`);
 
-  const org = d.needs?.model;
   const wrong = [];
   for (const [k, v] of d.actions) {
     if (k === "medium") {
@@ -129,7 +207,7 @@ console.log("\n== the medium table gives back the rates it was built from");
 console.log("\n== the intracellular table is the published one, value by value");
 {
   const src = JSON.parse(fs.readFileSync(R + "tests/fixtures/dietmair2012_intracellular.json"));
-  const by = new Map(src.metabolites.map((m) => [m.label, m]));
+  const by = new Map(src.metabolites.map((m) => [m.metabolite || m.label, m]));
   const lines = MTB_TABLE.split("\n");
   ok(lines[1].startsWith("group\t"), "a group row names the condition of each sample");
   let wrong = [];
@@ -150,7 +228,7 @@ console.log("\n== the intracellular table is the published one, value by value")
   const byLabel = new Map(c.rows.map((r) => [r.label, r.log2fc]));
   const atpAmp = ratioChanges([["ATP", "AMP", ""]], byLabel)[0];
   ok(atpAmp && atpAmp.dlog2 < -0.9, `the energy charge falls, as the demo tells the reader: ATP/AMP ${atpAmp?.dlog2.toFixed(2)} log2 (x${atpAmp?.fold.toFixed(2)})`);
-  const lacPyr = ratioChanges([["LAC", "PYR", ""]], byLabel)[0];
+  const lacPyr = ratioChanges([["L-lactate", "pyruvate", ""]], byLabel)[0];
   ok(lacPyr && Math.abs(lacPyr.dlog2 + 0.3) < 0.15, `and lactate/pyruvate matches the whole 52-metabolite panel (-0.30): ${lacPyr?.dlog2.toFixed(2)}`);
 }
 

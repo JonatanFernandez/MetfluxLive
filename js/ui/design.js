@@ -16,7 +16,7 @@ export const DEFAULT_MEASURED = ["L-lactate", "pyruvate", "alanine", "serine", "
 
 export function createDesign(app) {
   const { S } = app;
-  let dlg = null, lib = null, rxnPick = null, results = null;
+  let dlg = null, lib = null, rxnPick = null, results = null, userTouched = false;
 
   function build() {
     dlg = document.createElement("dialog");
@@ -33,12 +33,15 @@ export function createDesign(app) {
       <footer><span id="desStatus" class="hint" style="flex:1"></span><button type="button" id="desRun" class="primary">${t("des.run")}</button></footer>
       <div id="desOut"></div></form>`;
     document.body.appendChild(dlg);
+    dlg.addEventListener("input", (ev) => { if (ev.isTrusted) userTouched = true; });
+    dlg.addEventListener("change", (ev) => { if (ev.isTrusted) userTouched = true; });
     dlg.querySelector(".des-mode").onclick = (ev) => {
       const b = ev.target.closest("[data-mode]"); if (!b) return;
+      if (ev.isTrusted) userTouched = true;
       dlg.querySelectorAll(".des-mode button").forEach((x) => x.classList.toggle("on", x === b));
       dlg.querySelector(".des-A").hidden = b.dataset.mode !== "A"; dlg.querySelector(".des-B").hidden = b.dataset.mode !== "B";
     };
-    attachSearch(dlg.querySelector("#desRxn"), dlg.querySelector("#desRxnRes"), () => S.search, (it) => { rxnPick = it.ref; dlg.querySelector("#desRxnSel").textContent = t("des.rxnChosen", { n: S.model.rxns[it.ref].n }); }, { filter: (it) => it.type === "rxn", limit: 60 });
+    attachSearch(dlg.querySelector("#desRxn"), dlg.querySelector("#desRxnRes"), () => S.search, (it) => { userTouched = true; rxnPick = it.ref; dlg.querySelector("#desRxnSel").textContent = t("des.rxnChosen", { n: S.model.rxns[it.ref].n }); }, { filter: (it) => it.type === "rxn", limit: 60 });
     dlg.querySelector("#desRun").onclick = run;
     dlg.querySelector("#desOut").addEventListener("click", (ev) => {
       const a = ev.target.closest("[data-applytr]");
@@ -64,8 +67,14 @@ export function createDesign(app) {
       return `<label title="${esc(ok ? tr.item : t("des.notInMedium"))}" class="${ok ? "" : "off"}"><input type="checkbox" data-tr="${tr.id}"${ok && DEFAULT_TRACERS.includes(tr.id) ? " checked" : ""}${ok ? "" : " disabled"}> ${esc(tr.name)}</label>`;
     }).join(" ")}</div>`).join("");
     const known = new Set(S.model.bases.map((b) => b.n));
-    if (!dlg.querySelector("#desMeasured").value) dlg.querySelector("#desMeasured").value = DEFAULT_MEASURED.filter((n) => known.has(n)).join(", ");
-    dlg.showModal();
+    if (!userTouched || !dlg.querySelector("#desMeasured").value) {
+      dlg.querySelector("#desMeasured").value = DEFAULT_MEASURED.filter((n) => known.has(n)).join(", ");
+    }
+    if (!userTouched) {
+      dlg.querySelector("#desSd").value = "1";
+      dlg.querySelector("#desNat").checked = false;
+    }
+    if (!dlg.open) dlg.showModal();
   }
 
   /** Whole-cell isotopologue distribution of a metabolite: compartments mixed by their production flux. */
@@ -88,6 +97,77 @@ export function createDesign(app) {
   }
   const dist = (p, q) => { let s = 0; for (let k = 0; k < Math.max(p.length, q.length); k++) { const d = (p[k] || 0) - (q[k] || 0); s += d * d; } return Math.sqrt(s); };
   const tick = () => new Promise((r) => setTimeout(r, 0));
+
+  function scoreAndSort(tracers, bases, sits, mids, sd) {
+    const score = (tid, b) => {
+      const per = mids.get(tid); let worst = Infinity;
+      for (let i = 0; i < sits.length; i++) for (let j = i + 1; j < sits.length; j++) {
+        const p = per?.[i]?.get(b), q = per?.[j]?.get(b);
+        if (!p || !q) return null;
+        worst = Math.min(worst, dist(p, q) / sd);
+      }
+      return worst;
+    };
+    return tracers.map((tr) => {
+      const cells = bases.map(([n, b]) => ({ n, b, s: score(tr.id, b) }));
+      const top = cells.map((c) => c.s ?? 0).sort((a, b) => b - a).slice(0, 3);
+      return { tr, cells, total: top.reduce((s, x) => s + x, 0) };
+    }).sort((a, b) => b.total - a.total);
+  }
+
+  function matchesPreset(p, mode, rxn) {
+    if (!p) return false;
+    const fail = (why) => { console.debug("[design] preset skipped:", why); return false; };
+    if (userTouched) return fail("userTouched");
+    if (p.format !== "metfluxlive-design-preset") return fail("format");
+    if (p.slug !== S.slug || p.mode !== mode) return fail(`slug/mode ${S.slug}/${mode}`);
+    if (p.rxnId && S.model?.rxns?.[rxn]?.id !== p.rxnId) return fail(`rxn ${S.model?.rxns?.[rxn]?.id} != ${p.rxnId}`);
+    if (S.edits?.length || S.perturb?.length) return fail("edits/perturb");
+    if ((S.context?.id ?? null) !== (p.contextId ?? null)) return fail(`ctx ${S.context?.id}`);
+    if ((S.context?.mode ?? "complex") !== (p.contextMode ?? "complex")) return fail(`ctxMode ${S.context?.mode}`);
+    if (S.measured?.set !== p.measuredSet || S.measured?.edited) return fail(`measured ${S.measured?.set}/${S.measured?.edited}`);
+    if (p.objectiveId && S.model?.rxns?.[S.cfg?.objective]?.id !== p.objectiveId) return fail(`obj ${S.model?.rxns?.[S.cfg?.objective]?.id}`);
+    if (p.o2Conc != null) {
+      const o2 = S.supplies?.find((it) => !it.unlimited && S.model?.bases?.[S.model.mets[it.met]?.b]?.n === "O2");
+      if (!o2 || Math.abs(o2.conc - p.o2Conc) > 1e-9) return fail(`o2 ${o2?.conc}`);
+    }
+    if ((+dlg.querySelector("#desSd").value || 1) !== (p.sdPct ?? 1)) return fail("sd");
+    if (!!dlg.querySelector("#desNat").checked !== !!p.nat) return fail("nat");
+    const checkedTr = [...dlg.querySelectorAll("[data-tr]:checked")].map((x) => x.dataset.tr).sort();
+    const enabledSet = new Set([...dlg.querySelectorAll("[data-tr]:not(:disabled)")].map((x) => x.dataset.tr));
+    const wantTr = [...(p.tracers || [])].filter((id) => enabledSet.has(id) && p.mids?.[id]).sort();
+    if (!checkedTr.length || checkedTr.length !== wantTr.length || checkedTr.some((x, i) => x !== wantTr[i])) return fail(`tracers ${checkedTr.join(",")} != ${wantTr.join(",")}`);
+    const meas = dlg.querySelector("#desMeasured").value.split(/[,;\n]/).map((x) => x.trim().toLowerCase()).filter(Boolean);
+    const wantMeas = (p.measured || []).map((x) => String(x).toLowerCase());
+    if (meas.length !== wantMeas.length || meas.some((x, i) => x !== wantMeas[i])) return fail("measured list");
+    return true;
+  }
+
+  function hydratePreset(p) {
+    const status = dlg.querySelector("#desStatus"), out = dlg.querySelector("#desOut");
+    const sd = Math.max(0.1, p.sdPct || 1) / 100;
+    const checkedTr = [...dlg.querySelectorAll("[data-tr]:checked")].map((x) => x.dataset.tr).filter((id) => p.mids?.[id]);
+    const tracers = checkedTr.map((id) => lib.tracers.find((tr) => tr.id === id)).filter(Boolean);
+    const nameToBase = new Map(S.model.bases.map((b, i) => [b.n.toLowerCase(), i]));
+    const bases = (p.measured || []).map((n) => [n, nameToBase.get(n.toLowerCase())]).filter(([, b]) => b !== undefined);
+    const sits = [
+      { name: t("des.atMin", { x: app.fmtFlux(p.range[0]) }) },
+      { name: t("des.atMax", { x: app.fmtFlux(p.range[1]) }) },
+    ];
+    const mids = new Map();
+    for (const tr of tracers) {
+      const raw = p.mids?.[tr.id] || [];
+      mids.set(tr.id, raw.map((obj) => {
+        const m = new Map();
+        for (const [n, b] of bases) if (obj && obj[n]) m.set(b, obj[n]);
+        return m;
+      }));
+    }
+    const rows = scoreAndSort(tracers, bases, sits, mids, sd);
+    results = { sits, mids, rows, bases, sd };
+    status.textContent = t("des.done", { s: 0 });
+    render(out);
+  }
 
   async function run() {
     const status = dlg.querySelector("#desStatus"), out = dlg.querySelector("#desOut");
@@ -138,21 +218,7 @@ export function createDesign(app) {
       }
       mids.set(tr.id, per);
     }
-    // score: worst-separated pair of situations, in units of the measurement error
-    const score = (tid, b) => {
-      const per = mids.get(tid); let worst = Infinity;
-      for (let i = 0; i < sits.length; i++) for (let j = i + 1; j < sits.length; j++) {
-        const p = per[i]?.get(b), q = per[j]?.get(b);
-        if (!p || !q) return null;
-        worst = Math.min(worst, dist(p, q) / sd);
-      }
-      return worst;
-    };
-    const rows = tracers.map((tr) => {
-      const cells = bases.map(([n, b]) => ({ n, b, s: score(tr.id, b) }));
-      const top = cells.map((c) => c.s ?? 0).sort((a, b) => b - a).slice(0, 3);
-      return { tr, cells, total: top.reduce((s, x) => s + x, 0) };
-    }).sort((a, b) => b.total - a.total);
+    const rows = scoreAndSort(tracers, bases, sits, mids, sd);
     results = { sits, mids, rows, bases, sd };
     app.setProgress?.(null);
     status.textContent = t("des.done", { s: Math.round((performance.now() - t0) / 1000) }) + (unknown.length ? " " + t("des.unknown", { list: unknown.join(", ") }) : "");
@@ -166,7 +232,7 @@ export function createDesign(app) {
     const top3 = best.cells.filter((c) => c.s !== null).sort((a, b) => b.s - a.s).slice(0, 3);
     let h = `<div class="plain"><b>${t("des.best")}</b> ${t("des.bestText", { tr: esc(best.tr.name), item: esc(best.tr.item), list: top3.map((c) => `${esc(c.n)} (${c.s.toFixed(1)}×)`).join(", "), a: esc(sits[0].name), b: esc(sits[1].name) })}`
       + (app.applyLibraryTracer ? ` <button type="button" class="link" data-applytr="${esc(best.tr.id)}">${esc(t("des.applyBest"))}</button>` : "") + `</div>`;
-    h += `<div class="ctt-scroll"><table class="des-heat"><thead><tr><th>${t("des.thTracer")}</th>${bases.map(([n]) => `<th>${esc(n)}</th>`).join("")}</tr></thead><tbody>`;
+    h += `<div id="desHeatWrap" class="ctt-scroll"><table class="des-heat"><thead><tr><th>${t("des.thTracer")}</th>${bases.map(([n]) => `<th>${esc(n)}</th>`).join("")}</tr></thead><tbody>`;
     for (const r of rows) h += `<tr><td title="${esc(t("trl.use." + r.tr.use) + " · " + r.tr.item)}">${esc(r.tr.name)}</td>${r.cells.map((c) => `<td class="num" data-cell="${r.tr.id}|${c.b}" style="background:${shade(c.s)}" title="${esc(t("des.cellTitle"))}">${c.s === null ? "—" : c.s.toFixed(1)}</td>`).join("")}</tr>`;
     h += `</tbody></table></div><p class="hint">${t("des.heatNote", { sd: (results.sd * 100).toFixed(1) })}</p><div id="desCell"></div>`;
     out.innerHTML = h;
@@ -189,13 +255,25 @@ export function createDesign(app) {
     for (let k = 0; k < K; k++) bars += `<text x="${(P + (k * (results.sits.length + 0.5) + results.sits.length / 2) * bw).toFixed(1)}" y="${H - 6}" text-anchor="middle" font-size="9" fill="var(--muted)">M+${k}</text>`;
     box.innerHTML = `<h4>${esc(name)} · ${esc(tr.name)}</h4><svg viewBox="0 0 ${W} ${H}" width="100%" style="max-width:520px">${bars}<line x1="${P}" y1="${H - P}" x2="${W - P}" y2="${H - P}" stroke="var(--line)"/></svg>
       <div class="des-legend">${results.sits.map((s, i) => `<span><i style="background:${colors[i % 4]}"></i>${esc(s.name)}</span>`).join("")}</div>`;
+    dlg.querySelectorAll(".des-heat td.on").forEach((x) => x.classList.remove("on"));
+    const td = dlg.querySelector(`.des-heat td[data-cell="${tid}|${b}"]`);
+    if (td) {
+      td.classList.add("on");
+      const wrap = dlg.querySelector("#desHeatWrap");
+      if (wrap) {
+        const left = td.offsetLeft, right = left + td.offsetWidth;
+        if (right > wrap.scrollLeft + wrap.clientWidth) wrap.scrollLeft = right - wrap.clientWidth + 16;
+        else if (left < wrap.scrollLeft + 140) wrap.scrollLeft = Math.max(0, left - 140);
+      }
+    }
   }
 
   /**
    * Open the tracer designer pre-configured for a specific reaction (mode B) or saved-scenario contrast (mode A)
-   * with custom target metabolite names, optionally launching the ranking immediately.
+   * with custom target metabolite names, optionally launching the ranking immediately (or hydrating a precomputed
+   * preset instantaneously when the user has not modified the simulation or designer controls).
    */
-  async function openFor({ mode = "B", rxn = null, bases = null, autoRun = false } = {}) {
+  async function openFor({ mode = "B", rxn = null, bases = null, autoRun = false, preset = null } = {}) {
     await open();
     const btn = dlg.querySelector(`.des-mode [data-mode="${mode}"]`);
     if (btn) btn.click();
@@ -209,9 +287,12 @@ export function createDesign(app) {
       const names = [...new Set(bases.map((b) => (typeof b === "number" ? S.model?.bases?.[b]?.n : String(b))).filter(Boolean))];
       if (names.length) dlg.querySelector("#desMeasured").value = names.join(", ");
     }
-    if (autoRun) await run();
+    if (autoRun) {
+      if (matchesPreset(preset, mode, rxn)) hydratePreset(preset);
+      else await run();
+    }
   }
 
-  function reset() { dlg?.remove(); dlg = null; results = null; } // after a language change
-  return { open, openFor, reset };
+  function reset() { dlg?.remove(); dlg = null; results = null; userTouched = false; } // after a language change
+  return { open, openFor, reset, clearTouched: () => { userTouched = false; } };
 }

@@ -261,7 +261,7 @@ export function buildFocusScene({ model, index, frame: f }, center) {
   const metLabel = (m) => model.bases[model.mets[m].b].n + ` [${model.mets[m].c}]`;
   const addMet = (m, x, y) => { if (metAt.has(m)) return metAt.get(m); metAt.set(m, nodes.length); nodes.push({ type: 0, ref: m, x, y, label: metLabel(m), comp: model.mets[m].c }); return nodes.length - 1; };
   const addRxn = (j, x, y) => { if (rxnAt.has(j)) return rxnAt.get(j); rxnAt.set(j, nodes.length); const r = model.rxns[j]; nodes.push({ type: 1, ref: j, x, y, label: r.n.length <= 26 ? r.n : r.id }); return nodes.length - 1; };
-  const rxnsOf = (m) => { const out = []; for (let p = index.rxnStart[m]; p < index.rxnStart[m + 1]; p++) { const j = index.rxnList[p]; if (!model.rxns[j].removed) out.push({ j, coef: index.rxnCoef[p], x: f ? f.v[j] * index.rxnCoef[p] : 0 }); } return out; };
+  const rxnsOf = (m) => { const out = []; for (let p = index.rxnStart[m]; p < index.rxnStart[m + 1]; p++) { const j = index.rxnList[p]; if (!model.rxns[j].removed) out.push({ j, coef: index.rxnCoef[p], x: f ? f.v[j] * index.rxnCoef[p] : 0, xRef: f?.ref ? f.ref.v[j] * index.rxnCoef[p] : 0 }); } return out; };
   const fan = (items, center0, R, step) => items.map((it, k) => { const a = center0 + (k - (items.length - 1) / 2) * step; return { ...it, x: R * Math.cos(a), y: R * Math.sin(a), a }; });
   if (center.type === "met") {
     const m = center.ref, ci = addMet(m, 0, 0);
@@ -285,7 +285,7 @@ export function buildFocusScene({ model, index, frame: f }, center) {
     for (const g of [fan(subs, Math.PI, R1, step), fan(prods, 0, R1, step)]) for (const it of g) {
       const mi = addMet(it.m, it.x, it.y);
       edges.push({ r: ri, m: mi, coef: it.coef });
-      const near = rxnsOf(it.m).filter((x) => x.j !== j && Math.abs(x.x) > 1e-9).sort((a, b) => Math.abs(b.x) - Math.abs(a.x)).slice(0, 5);
+      const near = rxnsOf(it.m).filter((x) => x.j !== j && Math.max(Math.abs(x.x), Math.abs(x.xRef)) > 1e-9).sort((a, b) => Math.max(Math.abs(b.x), Math.abs(b.xRef)) - Math.max(Math.abs(a.x), Math.abs(a.xRef))).slice(0, 5);
       near.forEach((nx, k) => {
         const a = it.a + (k - (near.length - 1) / 2) * 0.16, R2 = R1 + 3;
         const rj = addRxn(nx.j, R2 * Math.cos(a), R2 * Math.sin(a));

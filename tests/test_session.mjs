@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { diffMediumComponents, summarizeSessionState } from "../js/core/session.js";
+import { diffMediumComponents, summarizeSessionState, diffScenarios } from "../js/core/session.js";
 import { presetMedium } from "../js/core/medium.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -169,4 +169,59 @@ function toCapturedComponents(model, items) {
   assert.equal(sum.counts.cmpModified, 1);
   assert.equal(sum.counts.dataLoaded, 4);
   console.log("ok   3. rich multi-omics + proteomics + edits + scenarios + view session detects all 14 categories");
+}
+
+// ---------------------------------------------------------------------------
+// 4. Scenario-vs-scenario diffing (diffScenarios)
+// ---------------------------------------------------------------------------
+{
+  const ec = loadModel("ecoli-gem");
+  const defBio = ec.rxns.find((r) => r.obj)?.id || "BIOMASS_Ec_iML1515_core_75p37M";
+  const glcMed = toCapturedComponents(ec, presetMedium(ec, "m9glc"));
+  const aceMed = toCapturedComponents(ec, presetMedium(ec, "m9ace"));
+  const scenA = {
+    mode: "steady",
+    medium: { id: "m9glc", name: "M9 Glucose", components: glcMed },
+    measured: { set: "none", tol: 0.25, ngam: 0, items: [] },
+    context: { id: null, mode: "complex", rescued: [] },
+    perturbations: [],
+    objective: { reaction: defBio, maximize: true, parsimonious: true, secondary: null },
+    pools: { mode: "both" },
+    dynamic: { hours: 24, biomass: 0.5, pool: 0.5 },
+    events: [],
+    omics: { exo: null, mtb: null, rna: null, prot: null },
+    view: { grouping: "cell", filter: "all", quantity: "carbon", layer: "flux" },
+  };
+  const same = diffScenarios({
+    model: ec, baseModel: ec,
+    labelA: "Glucose", capturedA: scenA, editsA: [],
+    labelB: "Glucose copy", capturedB: scenA, editsB: [],
+  });
+  assert.equal(same.counts.different, 0, "identical scenarios should report 0 differences");
+
+  const scenB = {
+    ...scenA,
+    medium: { id: "m9ace", name: "M9 Acetate", components: aceMed },
+    perturbations: [{ type: "gene", target: "sdhA", activity: 0 }],
+    omics: {
+      exo: null,
+      mtb: null,
+      rna: null,
+      prot: { mode: "diff", diffTable: "gene\tlog2fc\naceA\t4.2\naceB\t3.9", basalTable: "", phosphoTable: "", capsApplied: true },
+    },
+  };
+  const d = diffScenarios({
+    model: ec, baseModel: ec,
+    labelA: "M9 Glucose", capturedA: scenA, editsA: [], objectiveValA: 0.708,
+    labelB: "M9 Acetate", capturedB: scenB, editsB: [], objectiveValB: 0.306,
+  });
+  const diffIds = d.items.filter((x) => x.changed).map((x) => x.id);
+  assert.deepEqual(diffIds, ["medium", "perturbations", "omics"], `expected medium/perturbations/omics diffs, got ${diffIds}`);
+  const medD = d.items.find((x) => x.id === "medium").diff;
+  assert.ok(medD.added.length >= 1 && medD.removed.length >= 1, "m9glc -> m9ace should show added acetate and removed glucose");
+  const omD = d.items.find((x) => x.id === "omics").diff;
+  assert.equal(omD.entries.length, 1);
+  assert.equal(omD.entries[0].key, "prot");
+  assert.equal(omD.entries[0].status, "added");
+  console.log("ok   4. diffScenarios detects identical (0) and medium/perturbations/omics differences");
 }

@@ -7,7 +7,7 @@ import { SEAHORSE_EXAMPLE, convertSeahorse } from "./core/seahorse.js";
 import { fitBounds, exchangeBalance } from "./core/fitexchange.js";
 import { carbonBudget } from "./core/carbonbudget.js";
 import { buildMetIndex, resolveMetabolite, suggestMetabolites } from "./core/metnames.js";
-import { DEMOS, demoById, runDemo } from "./ui/demos.js";
+import { DEMOS, DEMO_CATEGORIES, demoById, runDemo } from "./ui/demos.js";
 import { parseWideTable, splitByPattern, contrast, normaliseByMedian, metaboliteNetwork, observability,
   bottlenecks, pathwayShifts, ratioChanges, permutationNull, deltaDeltaG, physiologicalSensors, thermoFluxCoherence,
   detectMetabolomicsFormat, parseDiffMetTable, parseAbsoluteMetTable, concMapsFromSplit, absoluteSensors, absoluteThermoCoherence, compareAbsoluteWithMdf } from "./core/metcontrast.js";
@@ -15,8 +15,8 @@ import { parseRnaDiffTable, inferRegulatorsMultiOmic, jointFluxTest, regulonRout
   PROCESS_KEYS, rankRegulatorsByProcess, tfProcessProfile, metaboliteRegulators, pathwayRegulators, activeTfsForReaction,
   buildTfCounterfactualPerturbation, evaluateCounterfactualEffect, predictTestableMetabolites,
   detectContextRnaConflicts, compareRnaMetabolitePredictions } from "./core/reginfer.js";
-import { gprActivity } from "./core/gpr.js";
-import { loadContexts, offGenes, blockedReactions, offGenesOf, ContextIndex, taskName, geneOffCounts } from "./core/contexts.js";
+import { gprActivity, gprBlockReason, gprGenes } from "./core/gpr.js";
+import { loadContexts, offGenes, blockedReactions, offGenesOf, ContextIndex, taskName, geneOffCounts, isMitoGene } from "./core/contexts.js";
 import { ModelIndex, fmtFlux, fmtTime, escapeHtml as esc } from "./modelindex.js";
 import { MapView, compColor, setCompAliases, enrichColor, deltaColor, energyColor, setMapTheme, revColor, regColors, layerColors, nodeStyle, nodeShapeSvg } from "./ui/mapview.js";
 import { MAP_LAYERS, buildPoolLayerData, buildRnaPoolsLayerData, buildMultiomicsLayerData, buildThermoCohLayerData } from "./core/maplayers.js";
@@ -35,7 +35,7 @@ import { t, initLang, setLang, getLang, docsLang, applyDom, LANGS } from "./i18n
 import { applyEdits, editedLayout, editsFile, readEditsFile, modelLookups, EDIT_FORMAT } from "./core/edits.js";
 import { createEditor } from "./ui/editor.js";
 import { createCompare } from "./ui/compare.js";
-import { renderCtxTable, CTT_CSS } from "./ui/ctxtable.js";
+import { renderCtxTable, renderTablePreview, CTT_CSS } from "./ui/ctxtable.js";
 import { startTour, TOUR_STEPS, TOUR_STEPS_MOBILE } from "./ui/tour.js";
 import { initMobile, isMobile, showSheet, hideSheet } from "./ui/mobile.js";
 import { createDesign } from "./ui/design.js";
@@ -51,7 +51,7 @@ import { buildBaseChem, computePathwayMetabAxis, computeAllPathwayAxes, bowtieGl
 import { RXN_TAGS, classifyReaction, buildReactionTagIndex } from "./core/rxntags.js";
 import { pathwayExternalLinks } from "./core/pathwaylinks.js";
 import { geneExternalLinks, formatGprHtml } from "./core/genelinks.js";
-import { summarizeSessionState } from "./core/session.js";
+import { summarizeSessionState, diffScenarios } from "./core/session.js";
 import { parseProteomicsTable, projectProteomicsToReactions, findProteomicsRescues, buildProteomicsFluxCaps, annotatePhosphosites, parsePhosphoSitePlus, classifyBottlenecksMultiLayer, compareRnaAndProteomics } from "./core/proteomics.js";
 
 const SESSION_FORMAT = "metfluxlive-session";
@@ -324,7 +324,11 @@ function capture() {
       mtb: $("mtbText")?.value ? { table: $("mtbText").value, mode: MTB.mode || "matrix", patternA: $("mtbPatA")?.value || "", patternB: $("mtbPatB")?.value || "", matrixUnit: $("mtbMatrixUnit")?.value || "rel", matrixPinMdf: $("mtbMatrixPinMdf")?.checked !== false, absUnit: $("mtbAbsUnit")?.value || "mM", diffCenter: !!$("mtbDiffCenter")?.checked, absPinMdf: $("mtbAbsPinMdf")?.checked !== false, overlay: !!MTB.overlay } : null,
       rna: $("regText")?.value ? { table: $("regText").value, fluxMethod: $("regFluxMethod")?.value || "",
         condA: $("regCondA")?.value || "", condB: $("regCondB")?.value || "",
-        overlay: !!REG.overlay, markedTf: REG.markedTf || null } : null,
+        file: REG.fileName || "", overlay: !!REG.overlay, markedTf: REG.markedTf || null } : null,
+      // The basal expression table the user cell type was built from, so the session can show and re-search it.
+      rnaBasal: RNA.kept && RNA.kept.ctxId === S.context.id
+        ? { table: RNA.kept.text, file: RNA.kept.file, column: RNA.kept.column, thr: RNA.kept.thr, log: !!RNA.kept.log }
+        : null,
       prot: (PROT.texts.diff || PROT.texts.basal || PROT.texts.phospho) ? {
         mode: PROT.mode,
         diffTable: PROT.texts.diff || "",
@@ -428,6 +432,16 @@ function applySettings(o, opts = {}) {
     if (om.rna) {
       put("regText", om.rna.table); put("regFluxMethod", om.rna.fluxMethod);
       put("regCondA", om.rna.condA); put("regCondB", om.rna.condB);
+      REG.fileName = om.rna.file || "";
+    }
+    // A session's scenarios are usually four views of ONE expression table, so only one of them needs to carry
+    // the text: an entry without `table` keeps whatever is already in memory, as long as it names the same file.
+    if (om.rnaBasal?.table) {
+      RNA.kept = { ctxId: o.context?.id || null, file: om.rnaBasal.file || "", text: om.rnaBasal.table, column: om.rnaBasal.column || "", thr: om.rnaBasal.thr, log: !!om.rnaBasal.log };
+    } else if (om.rnaBasal && RNA.kept?.text && RNA.kept.file === (om.rnaBasal.file || "")) {
+      RNA.kept = { ...RNA.kept, ctxId: o.context?.id || null, column: om.rnaBasal.column || RNA.kept.column, thr: om.rnaBasal.thr ?? RNA.kept.thr, log: !!om.rnaBasal.log };
+    } else if (!om.rnaBasal) {
+      RNA.kept = null;
     }
     if (om.prot) {
       PROT.texts.diff = om.prot.diffTable || "";
@@ -1351,6 +1365,7 @@ const RR = {
   maxHops: 3,
   includeCofactors: true,
   showTable: false,
+  adaptiveCenter: null,
   result: null,
   rxnNodeIdx: new Map(),
 };
@@ -1364,6 +1379,7 @@ async function openPerturbCompensation(p = null) {
   const seeds = perturbationSeedRxns(S.model, S.perturb, p);
   RR.mode = "forward";
   RR.perturbRef = p;
+  RR.adaptiveCenter = null;
   RR.title = p
     ? (p.type === "gene" ? geneSymbol(p.ref) : (S.model.rxns[p.ref]?.n || S.model.rxns[p.ref]?.id || ""))
     : t("rr.allPerturbs");
@@ -1384,6 +1400,7 @@ function openReactionReroute(j, mode = "auto") {
     ? "forward" : "reverse";
   RR.mode = resolvedMode;
   RR.perturbRef = null;
+  RR.adaptiveCenter = null;
   RR.title = r.n || r.id;
   RR.seedRxns = [j];
   RR.sourceRxns = resolvedMode === "forward" ? [j] : pertSeeds.rxns;
@@ -1427,7 +1444,10 @@ function runReroute(refresh = false) {
       includeCofactors: RR.includeCofactors,
     },
   );
-  const { scene, rxnNodeIdx } = buildRerouteScene({ model: S.model, index: S.index }, RR.result);
+  const adaptiveCenter = S.adaptive
+    ? (RR.adaptiveCenter || (RR.seedRxns[0] !== undefined ? { type: "rxn", ref: RR.seedRxns[0] } : null))
+    : null;
+  const { scene, rxnNodeIdx } = buildRerouteScene({ model: S.model, index: S.index }, RR.result, { adaptiveCenter });
   RR.rxnNodeIdx = rxnNodeIdx;
 
   if (!refresh && !NAV.restoring) {
@@ -1608,37 +1628,157 @@ function rxnTagHtml(tagId) {
 // The demo library (js/ui/demos.js). A demo is replayed through the application's own functions, so it
 // cannot drift from what the application really does, and then handed to the walkthrough.
 
+const designPresetCache = new Map();
+
 /** Everything a demo is allowed to do, each one the function a click would reach. */
 function demoApi() {
   const settle = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-  const DLG_IDS = { exo: "exoDialog", mtb: "mtbDialog", reg: "regDialog", rna: "rnaDialog" };
-  const closeAllDialogs = () => { for (const id of Object.values(DLG_IDS)) if ($(id)?.open) $(id).close(); };
-  // Non-destructive modal & view switcher for tour Back/Next: re-opens dialogs or ad-hoc views without clearing results.
+  const DLG_IDS = { exo: "exoDialog", mtb: "mtbDialog", reg: "regDialog", rna: "rnaDialog", prot: "protDialog", medcalc: "medCalcDialog" };
+  const closeAllDialogs = () => {
+    for (const id of Object.values(DLG_IDS)) if ($(id)?.open) $(id).close();
+    document.querySelector("dialog.design[open]")?.close();
+  };
+  // Non-destructive modal & view switcher for tour Back/Next: re-opens dialogs, zooms pathways, or selects hits.
   const onStep = async (step) => {
     if (step.open !== undefined) {
       if (!step.open) { closeAllDialogs(); await settle(); }
-      else {
+      else if (step.open === "design") {
+        for (const id of Object.values(DLG_IDS)) if ($(id)?.open) $(id).close();
+        const rxn = step.designRxn && S.index?.rxnIndex ? S.index.rxnIndex.get(step.designRxn) : null;
+        let preset = null;
+        if (step.designPreset) {
+          if (designPresetCache.has(step.designPreset)) preset = designPresetCache.get(step.designPreset);
+          else {
+            try {
+              const resp = await fetch(step.designPreset);
+              if (resp.ok) { preset = await resp.json(); designPresetCache.set(step.designPreset, preset); }
+            } catch { /* fall back to live run */ }
+          }
+        }
+        await design.openFor({ mode: step.designMode || "B", rxn: rxn ?? null, autoRun: !!step.designAutoRun, preset });
+        await settle();
+      } else {
+        document.querySelector("dialog.design[open]")?.close();
         const targetId = DLG_IDS[step.open];
         if (targetId) {
           for (const [k, id] of Object.entries(DLG_IDS)) if (k !== step.open && $(id)?.open) $(id).close();
-          const dlg = $(targetId);
-          if (dlg && !dlg.open) dlg.showModal();
-          await settle();
+          if (step.open === "prot" && step.protTab) setProtTab(step.protTab);
+          if (step.open === "rna" && RNA.kept?.text && (!RNA.table || $("rnaParsed")?.hidden)) {
+            readRnaText(RNA.kept.text, RNA.kept.file || "sample.tsv");
+          }
+          if (step.open === "medcalc") {
+            const want = step.calcMet ? String(step.calcMet).toLowerCase() : null;
+            const targetIt = want && S.model
+              ? S.supplies.find((it) => !it.unlimited && S.model.bases[S.model.mets[it.met].b].n.toLowerCase() === want)
+              : null;
+            openMedCalcDialog(targetIt, step.calcPrefill || null);
+            await settle();
+          } else if (step.open === "reg") {
+            if (!$("regDialog")?.open || !$("regMeta")?.textContent?.trim()) await openRegDialog();
+            await settle();
+          } else {
+            const dlg = $(targetId);
+            if (dlg && !dlg.open) dlg.showModal();
+            await settle();
+          }
         }
+      }
+    }
+    if (step.inactive !== undefined && map?.options) {
+      map.options.inactive = !!step.inactive;
+      if ($("optInactive")) $("optInactive").checked = !!step.inactive;
+    }
+    if (step.blocked !== undefined && map?.options) {
+      map.options.blocked = !!step.blocked;
+      if ($("optBlocked")) $("optBlocked").checked = !!step.blocked;
+    }
+    let adaptiveChanged = false;
+    if (step.adaptive !== undefined && S.adaptive !== !!step.adaptive) {
+      S.adaptive = !!step.adaptive;
+      if ($("optAdaptive")) $("optAdaptive").checked = S.adaptive;
+      adaptiveChanged = true;
+    }
+    let pertChanged = false;
+    if (step.ensurePerturb && S.model) {
+      const ep = step.ensurePerturb;
+      const ref = ep.type === "rxn" ? S.index?.rxnIndex?.get(ep.id) : ep.id;
+      if (ref !== undefined) {
+        const ex = S.perturb.find((p) => p.type === ep.type && p.ref === ref);
+        const targetA = ep.a ?? 0;
+        if (!ex) { S.perturb.push({ type: ep.type, ref, a: targetA }); pertChanged = true; }
+        else if (ex.a !== targetA) { ex.a = targetA; pertChanged = true; }
+      }
+    }
+    if (step.dropPerturb && S.model) {
+      const dp = step.dropPerturb;
+      const ref = dp.type === "rxn" ? S.index?.rxnIndex?.get(dp.id) : dp.id;
+      const before = S.perturb.length;
+      if (ref !== undefined) S.perturb = S.perturb.filter((p) => !(p.type === dp.type && p.ref === ref));
+      if (S.perturb.length !== before) pertChanged = true;
+    }
+    if (pertChanged) {
+      renderPerturb();
+      await run();
+      if (S.poolMode !== "none") await runPoolPred();
+    }
+    if (step.grouping && S.grouping !== step.grouping) {
+      S.grouping = step.grouping;
+      if ($("groupSel")) $("groupSel").value = step.grouping;
+      applyFrame();
+    }
+    if (step.cmpView && S.cmpView !== step.cmpView) {
+      S.cmpView = step.cmpView;
+      applyFrame();
+    }
+    if (step.layer) {
+      try { setLayer(step.layer); } catch { /* layer unavailable */ }
+    }
+    let cofChanged = false;
+    if (step.includeCofactors !== undefined && RR.includeCofactors !== !!step.includeCofactors) {
+      RR.includeCofactors = !!step.includeCofactors;
+      cofChanged = true;
+    }
+    if (step.frameTime !== undefined && S.result?.frames?.length > 1) {
+      let best = 0, bestD = Infinity;
+      S.result.frames.forEach((f, idx) => { const d = Math.abs(f.t - step.frameTime); if (d < bestD) { bestD = d; best = idx; } });
+      if (S.frameIdx !== best) {
+        S.frameIdx = best;
+        if ($("timeSlider")) $("timeSlider").value = best;
+        applyFrame();
+        renderDetails();
       }
     }
     if (step.view === "reroute") {
       if (S.view?.center?.type !== "reroute") await openPerturbCompensation(S.perturb[0] || null);
+      else if (adaptiveChanged || pertChanged || cofChanged) { runReroute(true); map.fit(true, false); }
       if (step.showTable !== undefined && RR.showTable !== step.showTable) {
         RR.showTable = step.showTable;
         renderDetails();
       }
       await settle();
-    } else if (step.view === "global" && S.view?.center?.type === "reroute") {
+    } else if (step.view === "sub" && step.pathway && S.model?.subsystems) {
+      const want = step.pathway.toLowerCase();
+      let ss = S.model.subsystems.findIndex((s) => s.toLowerCase() === want);
+      if (ss < 0) ss = S.model.subsystems.findIndex((s) => s.toLowerCase().includes(want));
+      if (ss >= 0) {
+        openSubsystem(ss);
+        renderDetails();
+      }
+      await settle();
+    } else if (step.view === "global" && S.view?.kind !== "global") {
       S.sel = null;
       openGlobal();
       renderDetails();
       await settle();
+    }
+    if (step.selectRxn && S.index?.rxnIndex) {
+      const j = S.index.rxnIndex.get(step.selectRxn);
+      if (j !== undefined) { gotoReaction(j); await settle(); }
+    } else if (step.selectMet && S.model?.mets) {
+      const low = String(step.selectMet).toLowerCase();
+      const cand = S.model.mets.map((m, i) => [i, m]).filter(([, m]) => !m.removed && S.model.bases[m.b].n.toLowerCase() === low);
+      const pick = cand.find(([, m]) => m.c === "m") || cand.find(([, m]) => m.c === "c") || cand[0];
+      if (pick) { S.sel = { type: "met", met: pick[0] }; renderDetails(); await settle(); }
     }
   };
   let lastScId = null;
@@ -1739,31 +1879,90 @@ function demoApi() {
       if (top) regMarkTf(top.tf);
       await settle();
     },
+    importSessionFile: async (url, onSummaryClose) => {
+      const r = await fetch(url);
+      if (!r.ok) throw new Error(`${url}: ${r.status}`);
+      const obj = await r.json();
+      await importSession(obj, { fileName: url.split("/").pop(), isDemo: true, onSummaryClose });
+    },
+    showSummaryThenTour: (demo) => {
+      closeAllDialogs();
+      openSessionSummary({
+        isImport: true,
+        fileName: `${demo.id}.json`,
+        onClose: () => startTour(demo.steps, { task: setTask, onStep }),
+      });
+    },
     tour: (steps) => startTour(steps, { task: setTask, onStep }),
   };
 }
 
-/** The picker: one line per example, linked to its corresponding section in docs.html. */
+/** The picker: categorized & tagged worked examples, each linked to its corresponding section in docs.html. */
 function openDemoDialog() {
-  const list = $("demoList");
+  const filters = $("demoFilters"), list = $("demoList");
   const dl = docsLang();
-  list.innerHTML = DEMOS.map((d) => `<div class="demo-row"><div class="row"><button type="button" class="link" data-demo="${esc(d.id)}">${esc(t(`demo.${d.id}.title`))}</button>`
-    + (d.docs ? `<span class="spacer"></span><a class="link" href="docs.html?lang=${dl}#${dl}-${esc(d.docs)}" target="_blank" rel="noopener">${esc(t("obj.help"))}</a>` : "")
-    + `</div><p class="hint">${esc(t(`demo.${d.id}.what`))}</p><p class="hint cite">${esc(d.cite)}</p></div>`).join("");
-  list.querySelectorAll("[data-demo]").forEach((b) => {
-    b.onclick = async () => {
-      const d = demoById(b.dataset.demo);
-      if (!d) return;
-      $("demoDialog").close();
-      if (d.needs?.model && S.slug !== d.needs.model) {
-        if (!confirm(t("demo.switchModel", { model: d.needs.model }))) return;
-      }
-      $("demoBtn").disabled = true;
-      try { await runDemo(d, demoApi()); }
-      catch (err) { alert(t("demo.failed", { msg: err?.message || String(err) })); }
-      finally { $("demoBtn").disabled = false; }
-    };
-  });
+  let activeCat = "all", activeTag = null;
+
+  const tagCounts = new Map();
+  for (const d of DEMOS) for (const tg of d.tags || []) tagCounts.set(tg, (tagCounts.get(tg) || 0) + 1);
+  const allTags = [...tagCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([k]) => k);
+
+  const renderCard = (d) => {
+    const org = d.needs?.model ? t(`demo.org.${d.needs.model}`) : "";
+    const tagsHtml = (d.tags || []).map((tg) => `<button type="button" class="demo-tag${activeTag === tg ? " on" : ""}" data-tag="${esc(tg)}">#${esc(t(`demo.tag.${tg}`))}</button>`).join("");
+    return `<div class="demo-row"><div class="row"><button type="button" class="link" data-demo="${esc(d.id)}">${esc(t(`demo.${d.id}.title`))}</button>`
+      + (org ? `<span class="demo-org">${esc(org)}</span>` : "")
+      + `<span class="spacer"></span>`
+      + (d.docs ? `<a class="link" href="docs.html?lang=${dl}#${dl}-${esc(d.docs)}" target="_blank" rel="noopener">${esc(t("obj.help"))}</a>` : "")
+      + `</div><p class="hint">${esc(t(`demo.${d.id}.what`))}</p><p class="hint cite">${esc(d.cite)}</p>`
+      + (tagsHtml ? `<div class="demo-tags">${tagsHtml}</div>` : "") + `</div>`;
+  };
+
+  const render = () => {
+    const catBtns = [
+      `<button type="button" class="demo-cat-btn${activeCat === "all" ? " on" : ""}" data-cat="all">${esc(t("demo.cat.all"))} (${DEMOS.length})</button>`,
+      ...DEMO_CATEGORIES.map((c) => {
+        const n = DEMOS.filter((d) => d.category === c).length;
+        return `<button type="button" class="demo-cat-btn${activeCat === c ? " on" : ""}" data-cat="${c}">${esc(t(`demo.cat.${c}`))} (${n})</button>`;
+      }),
+    ].join("");
+    const tagBtns = allTags.map((tg) => `<button type="button" class="demo-tag${activeTag === tg ? " on" : ""}" data-tag="${esc(tg)}">#${esc(t(`demo.tag.${tg}`))}</button>`).join("");
+    if (filters) {
+      filters.innerHTML = `<div class="demo-cats">${catBtns}</div><div class="demo-tagbar"><span class="lbl">${esc(t("demo.filter.tags"))}</span>${tagBtns}${activeTag ? ` <button type="button" class="link" data-clear-tag="1">${esc(t("demo.filter.clear"))}</button>` : ""}</div>`;
+      filters.querySelectorAll("[data-cat]").forEach((b) => { b.onclick = () => { activeCat = b.dataset.cat; render(); }; });
+      filters.querySelectorAll("[data-tag]").forEach((b) => { b.onclick = () => { activeTag = activeTag === b.dataset.tag ? null : b.dataset.tag; render(); }; });
+      filters.querySelector("[data-clear-tag]")?.addEventListener("click", () => { activeTag = null; render(); });
+    }
+    const matched = DEMOS.filter((d) => (activeCat === "all" || d.category === activeCat) && (!activeTag || (d.tags || []).includes(activeTag)));
+    if (activeCat === "all" && !activeTag) {
+      list.innerHTML = DEMO_CATEGORIES.map((c) => {
+        const items = matched.filter((d) => d.category === c);
+        if (!items.length) return "";
+        return `<h4 class="demo-cat-h">${esc(t(`demo.cat.${c}`))} <small>(${items.length})</small></h4>` + items.map(renderCard).join("");
+      }).join("");
+    } else {
+      list.innerHTML = `<p class="hint" style="margin:2px 0 6px">${esc(t("demo.filter.showing", { n: matched.length, total: DEMOS.length }))}</p>` + matched.map(renderCard).join("");
+    }
+    list.querySelectorAll("[data-tag]").forEach((b) => {
+      b.onclick = () => { activeTag = activeTag === b.dataset.tag ? null : b.dataset.tag; render(); };
+    });
+    list.querySelectorAll("[data-demo]").forEach((b) => {
+      b.onclick = async () => {
+        const d = demoById(b.dataset.demo);
+        if (!d) return;
+        $("demoDialog").close();
+        if (d.needs?.model && S.slug !== d.needs.model) {
+          if (!confirm(t("demo.switchModel", { model: d.needs.model }))) return;
+        }
+        $("demoBtn").disabled = true;
+        design.clearTouched?.();
+        try { await runDemo(d, demoApi()); }
+        catch (err) { alert(t("demo.failed", { msg: err?.message || String(err) })); }
+        finally { $("demoBtn").disabled = false; }
+      };
+    });
+  };
+  render();
   $("demoDialog").showModal();
 }
 
@@ -2460,7 +2659,7 @@ function mtbRenderUnmapped(rows) {
 // is intentionally omitted because whole-sample permutation testing showed it is underpowered.
 
 const REG_MODELS = new Set(["human-gem", "mouse-gem", "rat-gem", "zebrafish-gem", "fruitfly-gem", "worm-gem", "yeast-gem", "ecoli-gem"]);
-const REG = { data: null, index: null, slug: null, markedStatic: false, rnaMap: null, result: null, rnaSummary: null, overlay: true, markedTf: null, markedRxns: null, joint: null, routes: null, routeIdx: 0, sortProc: "ulm", sortMet: -1, fbaImpact: null, fbaBusy: null };
+const REG = { data: null, index: null, slug: null, markedStatic: false, rnaMap: null, result: null, rnaSummary: null, overlay: true, markedTf: null, markedRxns: null, joint: null, routes: null, routeIdx: 0, sortProc: "ulm", sortMet: -1, fbaImpact: null, fbaBusy: null, fileName: "" };
 
 function rnaMapData(kind, force = false) {
   if ((!force && !REG.overlay) || !REG.rnaSummary || !S.model) return null;
@@ -2536,7 +2735,7 @@ async function openRegDialog() {
   }
   $("regMeta").textContent = t("reg.loading");
   renderFluxMethods();
-  $("regDialog").showModal();
+  if (!$("regDialog").open) $("regDialog").showModal();
   const data = await loadRegulons();
   if (!data) { $("regMeta").textContent = t("reg.noModel"); return; }
   const lims = Array.isArray(data.meta?.limitations) ? data.meta.limitations : [];
@@ -3047,6 +3246,7 @@ function regRender() {
 const PROT = {
   mode: "diff",
   texts: { diff: "", basal: "", phospho: "" },
+  fileNames: { diff: "", basal: "", phospho: "" },
   diff: null, diffProj: null,
   basal: null, basalProj: null,
   phospho: null, phosphoAnn: null,
@@ -3845,6 +4045,18 @@ function onMapSelect(node) {
   // adaptive view: a click on a metabolite or reaction re-arranges the map around it
   // Adaptive re-layout rebuilds the map around the clicked node, which would throw away the biological
   // compartments of a membrane view; in membrane views a click selects without re-arranging.
+  // In an ad-hoc reroute view, adaptive mode re-centers the COMPLETE reroute DAG around the clicked node
+  // instead of replacing it with focusScene (which would destroy the ad-hoc compensation map).
+  if (S.adaptive && S.view.kind === "focus" && S.view.center?.type === "reroute" && node && node.type < 2) {
+    RR.adaptiveCenter = { type: node.type ? "rxn" : "met", ref: node.ref };
+    runReroute(true);
+    S.sel = node.type === 0 ? { type: "met", met: node.ref } : { type: "rxn", rxn: node.ref };
+    map.selected = map.findNode(node.type, node.ref);
+    applyGhosts();
+    renderDetails();
+    if (isMobile()) showSheet("right");
+    return;
+  }
   const keepsLayout = S.view.kind === "focus" && S.view.center?.type === "membrane";
   if (S.adaptive && !keepsLayout && node && node.type < 2 && !(S.view.kind === "focus" && S.view.center.type === (node.type ? "rxn" : "met") && S.view.center.ref === node.ref)) { openFocus({ type: node.type ? "rxn" : "met", ref: node.ref }); return; }
   // Clicking empty space deselects to whatever the map is showing: the pathway in a pathway view, the
@@ -4710,15 +4922,85 @@ function setContext(id, mode = "complex", rerun = true) {
   if (rerun) { renderContext(); renderDetails(); changed(); }
 }
 
-/** Collapsible table, in the knockout section, of the genes and reactions the cell type switches off. */
+/** The off-gene set exactly as blockedReactions() sees it: rescues applied and, in "complexes by majority"
+ *  mode, mitochondrial genes exempt. Used wherever the app has to explain a block truthfully. */
+function ctxOffForRules(ctx) {
+  const off = effectiveOffGenes(ctx);
+  return S.context.mode === "complex" ? new Set([...off].filter((g) => !isMitoGene(g))) : off;
+}
+
+/** Why this reaction lost its enzyme in the current cell type: the failing alternatives of its GPR rule. */
+function ctxWhyHtml(j, ctx, ruleOff) {
+  const r = S.model.rxns[j];
+  const head = t(S.context.mode === "penalty" ? "rxn.ctxWhyPenal" : "rxn.ctxWhyBlock", { ctx: esc(ctx.name) });
+  const why = r.g ? gprBlockReason(r.g, ruleOff, { complexes: S.context.mode === "complex" }) : [];
+  if (!why.length) return head;
+  const items = why.map((w) => `<li>${formatGprHtml(w.branch, esc, ruleOff)}<span class="why-miss">${esc(t("rxn.ctxWhyMissing", { list: w.missing.join(", ") }))}</span></li>`).join("");
+  const miss = [...new Set(why.flatMap((w) => w.missing))];
+  const act = `<button type="button" class="link" data-ctxrescue="${esc(miss.join(","))}">${esc(t("rxn.ctxRescueThese", { n: miss.length }))}</button>`;
+  return `${head}<ul class="rxn-why">${items}</ul><div class="rxn-why-acts">${act}</div>`;
+}
+
+/** Switch one gene (or a few) of the current cell type back on, or off again, leaving the rest of the context alone. */
+function setGeneRescued(sym, on) {
+  if (!S.ctxRescuedRna) S.ctxRescuedRna = new Set();
+  const syms = (Array.isArray(sym) ? sym : [sym]).map((g) => String(g).toLowerCase()).filter(Boolean);
+  if (!syms.length) return;
+  for (const low of syms) { if (on) S.ctxRescuedRna.add(low); else S.ctxRescuedRna.delete(low); }
+  computeContextBlock();
+  renderContext();
+  renderDetails();
+  changed();
+  if (REG.rnaMap) regRun();
+}
+
+/** Open the model editor on a reaction with its GPR rule ready to change (a model edit: it affects every scenario). */
+function openGprEditor(rxnId) {
+  const j = modelLookups(S.model).rxn.get(rxnId);
+  if (j === undefined || S.model.rxns[j].removed) return;
+  if (!S.editMode) $("editBtn")?.click();                       // the same path as the toolbar toggle
+  const i = S.edits.findIndex((op) => op.op === "editRxn" && op.id === rxnId);
+  editor.openRxnDialog(i >= 0 ? { op: S.edits[i], index: i, j } : { j });
+  setTimeout(() => { const f = $("rxGpr"); if (f) { f.focus(); f.select?.(); } }, 60);
+}
+
+// The table of what the cell type switches off. It lives in a wide dialog rather than inline in the sidebar: six
+// columns (the GPR rule, why it fails, the switch, the editor link) need about 780 px and the left panel is 318.
+let ctxExploreApi = null;
+
+/** The one line in the Cell type section that opens it. */
 function renderCtxExplore() {
-  const det = $("ctxExplore"), ctx = currentContext();
-  det.hidden = !ctx || !S.ctxBlock;
-  if (det.hidden) { det.open = false; return; }
-  const off = offGenes(ctx, S.base.model.genes);
-  det.querySelector("summary").textContent = t("ctt.summary", { off: off.size, rx: S.ctxBlock.length, ctx: ctx.name });
-  if (!det.open) { $("ctxExploreBox").textContent = ""; return; }
-  renderCtxTable($("ctxExploreBox"), S.model, off, S.ctxBlock, { name: ctx.name, onRxn: (j) => gotoReaction(j, true), onGene: (sym) => { resetTrail(); S.sel = { type: "gene", sym }; renderDetails(); } });
+  const line = $("ctxExploreLine"), ctx = currentContext();
+  const on = !!(ctx && S.ctxBlock);
+  line.hidden = !on;
+  if (!on) { ctxExploreApi = null; $("ctxExploreDialog")?.close(); return; }
+  $("ctxExploreBtn").textContent = t("ctt.summary", { off: effectiveOffGenes(ctx).size, rx: S.ctxBlock.length, ctx: ctx.name });
+  if ($("ctxExploreDialog")?.open) fillCtxExplore();
+}
+
+/** (Re)build the table. Keeps the tab, the filter and the scroll position: the switches below rebuild it. */
+function fillCtxExplore() {
+  const ctx = currentContext(), boxEl = $("ctxExploreBox");
+  if (!ctx || !S.ctxBlock || !boxEl) return;
+  const off = effectiveOffGenes(ctx), ruleOff = ctxOffForRules(ctx);
+  $("ctxExploreTitle").textContent = t("ctt.summary", { off: off.size, rx: S.ctxBlock.length, ctx: ctx.name });
+  const keep = { tab: ctxExploreApi?.tab(), q: ctxExploreApi?.query() || "", top: boxEl.scrollTop || 0 };
+  ctxExploreApi = renderCtxTable(boxEl, S.model, off, S.ctxBlock, {
+    name: ctx.name, tab: keep.tab, ruleOff, complexes: S.context.mode === "complex",
+    onRxn: (j) => { $("ctxExploreDialog").close(); gotoReaction(j, true); },
+    onGene: (sym) => { $("ctxExploreDialog").close(); resetTrail(); S.sel = { type: "gene", sym }; renderDetails(); },
+    toggle: { title: t("ctt.keepOnTitle"), get: (sym) => !!S.ctxRescuedRna?.has(String(sym).toLowerCase()), set: setGeneRescued },
+    act: { label: t("ctt.editGpr"), title: t("ctt.editGprTitle"), run: (id) => { $("ctxExploreDialog").close(); openGprEditor(id); } },
+  });
+  if (keep.q) ctxExploreApi.setQuery(keep.q);
+  if (keep.top) boxEl.scrollTop = keep.top;
+}
+
+function openCtxExplore() {
+  if (!currentContext() || !S.ctxBlock) return;
+  ctxExploreApi = null;
+  fillCtxExplore();
+  $("ctxExploreDialog").showModal();
 }
 
 function renderContext() {
@@ -4792,7 +5074,10 @@ function mergeUserContexts(slug) {
   S.ctxIndex = new ContextIndex(S.ctxData, ctxLabels);
 }
 
-const RNA = { table: null, file: "" };
+// `kept` is the raw text of the table the current user cell type was built from. The derived bitmask is what the
+// simulation needs, but without the table there is nothing to show, search or re-threshold afterwards, so it is
+// held here and written to saved sessions (omics.rnaBasal) -- not to localStorage, which has no room for it.
+const RNA = { table: null, file: "", text: "", kept: null };
 function openRnaDialog() {
   RNA.table = null; $("rnaFile").value = ""; $("rnaParsed").hidden = true; $("rnaBuild").disabled = true; $("rnaStatus").textContent = "";
   $("rnaDialog").showModal();
@@ -4826,7 +5111,7 @@ function readRnaText(text, name = "expression.tsv") {
   $("rnaStatus").textContent = "";
   try {
     const tbl = parseExpressionTable(text);
-    RNA.table = tbl; RNA.file = name;
+    RNA.table = tbl; RNA.file = name; RNA.text = text;
     const match = geneMatcher();
     const hits = tbl.names.map((_, k) => tbl.body.slice(0, 2000).filter((r) => match(r[k] ?? "")).length);
     const idCol = hits.indexOf(Math.max(...hits));
@@ -4903,6 +5188,7 @@ async function buildRnaContext() {
       info: { file: RNA.file, column: $("rnaValCol").selectedOptions[0]?.text || "", matched: level.size, thr, log: $("rnaLog").checked, created: new Date().toISOString() },
       off: btoa(bin), nOff0: m.nOff0, rescued: m.rescued.map(([g, task]) => [gi.get(g), task]).filter(([i]) => i !== undefined), nBlocked: m.nBlocked, failed: m.failed, pairs: [] };
     addUserContext(c);
+    RNA.kept = { ctxId: c.id, file: RNA.file, text: RNA.text, idCol: +$("rnaIdCol").value, valCol: $("rnaValCol").value, column: c.info.column, thr, log: c.info.log };
     $("rnaDialog").close();
     setContext(c.id, S.context.mode);
   };
@@ -5129,12 +5415,18 @@ function renderSupplies() {
       const inf = document.createElement("div"); inf.className = "inf"; inf.textContent = t("supply.unlimited"); row.appendChild(inf);
     } else {
       if (it.hold) name.title += t("supply.hold");
+      const calc = document.createElement("button");
+      calc.type = "button";
+      calc.className = "calc";
+      calc.title = t("medcalc.btnTitle");
+      calc.innerHTML = `<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="1.5" width="11" height="13" rx="1.6"/><line x1="5" y1="4.8" x2="11" y2="4.8"/><circle cx="5.5" cy="8.2" r=".7" fill="currentColor"/><circle cx="8" cy="8.2" r=".7" fill="currentColor"/><circle cx="10.5" cy="8.2" r=".7" fill="currentColor"/><circle cx="5.5" cy="11.4" r=".7" fill="currentColor"/><circle cx="8" cy="11.4" r=".7" fill="currentColor"/><circle cx="10.5" cy="11.4" r=".7" fill="currentColor"/></svg>`;
+      calc.onclick = () => openMedCalcDialog(it);
       const inp = document.createElement("input");
       inp.type = "number"; inp.min = 0; inp.step = "any"; inp.value = it.conc;
       const tip = () => { inp.title = t("supply.cap", { x: fmtFlux(uptakeCapacity(it.conc, it.vmax, it.km)), vmax: it.vmax, km: it.km }); };
       tip();
       inp.oninput = () => { it.conc = Math.max(0, +inp.value || 0); tip(); row.classList.toggle("changed", it.conc !== it.conc0); changed(); };
-      row.appendChild(inp);
+      row.append(calc, inp);
     }
     const lab = document.createElement("button");
     lab.className = "lab" + (isLabelled(it) ? " on" : ""); lab.textContent = "⚛"; lab.title = t("supply.labelTitle");
@@ -5210,6 +5502,110 @@ function addPerturb(type, ref) {
 function geneSymbol(ref) {
   const g = S.model.genes.find((x) => x[1] === ref || x[0] === ref);
   return g ? g[1] || g[0] : ref;
+}
+
+// -------------------------------------------- medium concentration -> flux calc ----
+const ATOMIC_W = {
+  C: 12.011, H: 1.008, N: 14.007, O: 15.999, P: 30.974, S: 32.06,
+  Na: 22.99, K: 39.098, Ca: 40.078, Mg: 24.305, Cl: 35.45, Fe: 55.845,
+  Zn: 65.38, Cu: 63.546, Se: 78.971, I: 126.904, F: 18.998, Br: 79.904, Co: 58.933, Mn: 54.938,
+};
+function formulaMw(formula) {
+  if (!formula || typeof formula !== "string") return null;
+  let mw = 0, any = false;
+  for (const m of formula.matchAll(/([A-Z][a-z]?)(\d*(?:\.\d+)?)/g)) {
+    const w = ATOMIC_W[m[1]];
+    if (!w) continue;
+    mw += w * (m[2] ? +m[2] : 1);
+    any = true;
+  }
+  return any && mw > 0 ? +mw.toFixed(2) : null;
+}
+
+function openMedCalcDialog(targetIt = null, prefill = null) {
+  const dlg = $("medCalcDialog"), sel = $("mcMetSel");
+  if (!dlg || !sel || !S.model) return;
+  sel.textContent = "";
+  const customOpt = new Option(t("medcalc.custom"), "__custom");
+  sel.add(customOpt);
+  const finite = S.supplies.filter((it) => !it.unlimited);
+  for (const it of finite) {
+    const m = S.model.mets[it.met], b = S.model.bases[m.b];
+    sel.add(new Option(`${b.n} (${it.conc} mM)`, String(it.met)));
+  }
+  const pick = (targetIt && !targetIt.unlimited ? targetIt : null)
+    || finite.find((it) => S.model.bases[S.model.mets[it.met].b].n.toLowerCase() === "glucose")
+    || finite[0];
+  if (pick) sel.value = String(pick.met);
+  if ($("mcPgCell")) $("mcPgCell").value = S.slug === "ecoli-gem" ? "0.28" : S.slug === "yeast-gem" ? "13" : "300";
+  medCalcSyncMet();
+  if (prefill) {
+    if (prefill.val !== undefined && $("mcVal")) $("mcVal").value = String(prefill.val);
+    if (prefill.unit && $("mcUnit")) $("mcUnit").value = prefill.unit;
+    medCalcRender();
+  }
+  if (!dlg.open) dlg.showModal();
+}
+
+function medCalcSyncMet() {
+  const v = $("mcMetSel")?.value;
+  const it = v && v !== "__custom" ? S.supplies.find((x) => String(x.met) === v) : null;
+  if (it) {
+    const b = S.model.bases[S.model.mets[it.met].b];
+    const mw = formulaMw(b.f);
+    $("mcVal").value = String(it.conc);
+    $("mcUnit").value = "mM";
+    if (mw) $("mcMw").value = String(mw);
+    $("mcVmax").value = String(it.vmax);
+    $("mcKm").value = String(it.km);
+  }
+  if ($("mcApply")) $("mcApply").disabled = !it;
+  medCalcRender();
+}
+
+function medCalcRender() {
+  const out = $("mcOut");
+  if (!out) return;
+  const val = +$("mcVal").value, unit = $("mcUnit").value, mw = +$("mcMw").value;
+  const vmax = +$("mcVmax").value, km = +$("mcKm").value, pgCell = +$("mcPgCell").value;
+  if (!(val >= 0) || !(vmax >= 0) || !(km > 0) || (unit !== "mM" && unit !== "uM" && !(mw > 0))) {
+    out.innerHTML = `<span class="err">${esc(t("medcalc.invalid"))}</span>`;
+    return;
+  }
+  let cMm = val, step1Expr = `${val} mM`;
+  if (unit === "uM") { cMm = val / 1000; step1Expr = `${val} µM ÷ 1000 = <b>${cMm.toPrecision(4)} mM</b>`; }
+  else if (unit === "gL") { cMm = (val / mw) * 1000; step1Expr = `${val} g/L ÷ ${mw} g/mol × 1000 = <b>${cMm.toPrecision(4)} mM</b>`; }
+  else if (unit === "mgL") { cMm = val / mw; step1Expr = `${val} mg/L ÷ ${mw} g/mol = <b>${cMm.toPrecision(4)} mM</b>`; }
+  else if (unit === "pct") { cMm = ((val * 10) / mw) * 1000; step1Expr = `${val} % w/v (${val * 10} g/L) ÷ ${mw} g/mol × 1000 = <b>${cMm.toPrecision(4)} mM</b>`; }
+  else { step1Expr = `<b>${cMm.toPrecision(4)} mM</b>`; }
+  const sat = cMm > 0 ? cMm / (km + cMm) : 0;
+  const vCap = vmax * sat;
+  const umol = vCap * 1000;
+  const fmol = pgCell > 0 ? vCap * pgCell : null;
+  out.innerHTML = `<div><b>1. ${esc(t("medcalc.step1"))}:</b> ${step1Expr}</div>`
+    + `<div><b>2. ${esc(t("medcalc.step2"))}:</b> <code>${vmax} × ${cMm.toPrecision(4)} / (${km} + ${cMm.toPrecision(4)})</code> = <b>${vCap.toPrecision(4)} mmol/gDW/h</b> (${umol.toPrecision(4)} µmol/gDW/h${fmol !== null ? ` · ${fmol.toPrecision(4)} fmol/cell/h` : ""})</div>`
+    + `<div class="hint" style="margin-top:4px">${esc(t("medcalc.sat", { pct: (sat * 100).toFixed(1) }))} ${esc(t("medcalc.inorgNote"))}</div>`;
+}
+
+function medCalcApply() {
+  const v = $("mcMetSel")?.value;
+  const it = v && v !== "__custom" ? S.supplies.find((x) => String(x.met) === v) : null;
+  if (!it) return;
+  const val = +$("mcVal").value, unit = $("mcUnit").value, mw = +$("mcMw").value;
+  const vmax = +$("mcVmax").value, km = +$("mcKm").value;
+  let cMm = val;
+  if (unit === "uM") cMm = val / 1000;
+  else if (unit === "gL") cMm = (val / mw) * 1000;
+  else if (unit === "mgL") cMm = val / mw;
+  else if (unit === "pct") cMm = ((val * 10) / mw) * 1000;
+  if (!(cMm >= 0) || !(vmax >= 0) || !(km > 0)) return;
+  it.conc = +cMm.toPrecision(5);
+  it.conc0 = it.conc;
+  it.vmax = vmax;
+  it.km = km;
+  renderSupplies();
+  changed();
+  $("medCalcDialog")?.close();
 }
 
 // --------------------------------------------------------- molecule editor ----
@@ -6637,9 +7033,9 @@ function poolSummaryHtml(f) {
     if (p.mode === "both") {
       if (p.combined?.length) {
         hasData = true;
-        h += `<details class="rna-sec" open><summary>${t("pool.diffBothTitle")}${hdr} (${p.combined.length})</summary>`
+        h += `<details id="poolDiffBox" class="rna-sec" open><summary>${t("pool.diffBothTitle")}${hdr} (${p.combined.length})</summary>`
           + `<p class="hint" style="margin:2px 0 5px">${t("pool.diffBothHint")}</p>`
-          + `<table class="mo-tbl"><thead><tr><th>${t("rna.scThMet")}</th><th class="num">&delta; MOMA</th><th class="num">&Delta;MDF</th><th>${t("pool.thSource")}</th></tr></thead><tbody>`
+          + `<table id="poolDiffTbl" class="mo-tbl"><thead><tr><th>${t("rna.scThMet")}</th><th class="num">&delta; MOMA</th><th class="num">&Delta;MDF</th><th>${t("pool.thSource")}</th></tr></thead><tbody>`
           + p.combined.slice(0, 12).map((r) => {
               const sCls = r.source === "consensus" ? "ok" : r.source === "mixed" ? "warn" : r.source === "moma" ? "unm" : "flat";
               const mTxt = Math.abs(r.delta) >= 1e-5 ? `${r.delta > 0 ? "+" : ""}${r.delta.toFixed(3)}` : "—";
@@ -7540,6 +7936,13 @@ function rxnHtml(j) {
           + `<span class="reg-genes">${esc(eqK)}</span></div>`;
       }).join("") + `</div>`;
   }
+  // The GPR rule read through the loaded cell type: undetected genes struck through, and, when the reaction
+  // lost its enzyme because of them, which alternative of the rule fails and which subunit is missing.
+  const ctxNow = currentContext();
+  const ctxRuleOff = ctxNow ? ctxOffForRules(ctxNow) : null;
+  const ctxHitsRule = ctxNow && r.g ? gprGenes(r.g).some((g) => ctxRuleOff.has(g)) : false;
+  const ctxBlockedHere = !!(ctxNow && S.ctxBlock && (S.ctxBlockSet ??= new Set(S.ctxBlock)).has(j));
+  const ctxWhy = ctxBlockedHere ? ctxWhyHtml(j, ctxNow, ctxRuleOff) : "";
   const rTags = classifyReaction(model, j, v);
   const tagsHtml = rTags.length
     ? `<div class="rxn-tags">${rTags.map((id) => `<button type="button" class="rtag-chip g-${RTAG_GROUP.get(id) || "other"}" data-rxntag="${id}" title="${esc(t("rtag.findTip", { name: t("rtag." + id) }))}">${esc(t("rtag." + id))}</button>`).join("")}</div>`
@@ -7553,7 +7956,8 @@ function rxnHtml(j) {
   const props = `<div class="eq">${eqModel}</div>
     <dl class="kv">
       <dt>${t("rxn.bounds")}</dt><dd>${fmtFlux(r.lb)} … ${fmtFlux(r.ub)} <span style="color:var(--muted)">(${t(rev ? "rxn.reversible" : "rxn.irreversible")})</span></dd>
-      ${r.g ? `<dt>${t("rxn.genes")}</dt><dd>${formatGprHtml(r.g, esc)}</dd>` : ""}
+      ${r.g ? `<dt>${t("rxn.genes")}</dt><dd>${formatGprHtml(r.g, esc, ctxHitsRule ? ctxRuleOff : null)}${S.editMode || ctxBlockedHere ? ` <button type="button" class="link" data-editgpr="${esc(r.id)}" title="${esc(t("ctt.editGprTitle"))}">${esc(t("ctt.editGpr"))}</button>` : ""}</dd>` : ""}
+      ${ctxWhy ? `<dt>${t("rxn.ctxWhyH")}</dt><dd>${ctxWhy}</dd>` : ""}
       ${r.ec ? `<dt>EC</dt><dd>${esc(r.ec.join(", "))}</dd>` : ""}
       ${r.kegg ? `<dt>KEGG</dt><dd><a href="https://www.kegg.jp/entry/${encodeURIComponent(r.kegg)}" target="_blank" rel="noopener">${esc(r.kegg)}</a></dd>` : ""}
       ${r.rhea ? `<dt>Rhea</dt><dd>${esc(r.rhea)}</dd>` : ""}
@@ -7993,7 +8397,19 @@ function geneHtml(ref) {
   const rows = rx.map((j) => [model.rxns[j].n, f ? Math.abs(f.v[j]) : 0, `rxn:${j}`]).sort((a, b) => b[1] - a[1]);
   const mx = rows.length && rows[0][1] ? rows[0][1] : 1;
   const ctx = currentContext();
-  const ctxNote = ctx ? `<div class="note ctxnote">${t(offGenes(ctx, S.base.model.genes).has(g ? g[1] : ref) ? "ctx.geneOff" : ctx.rescued.some(([k]) => S.base.model.genes[k][1] === (g ? g[1] : ref)) ? "ctx.geneRescued" : "ctx.geneOn", { ctx: esc(ctx.name) })}</div>` : "";
+  // What the loaded cell type does to THIS gene, and the switch to overrule it here rather than in the explorer.
+  const gSym = g ? g[1] : ref;
+  const ctxNote = (() => {
+    if (!ctx) return "";
+    const rawOff = offGenes(ctx, S.base.model.genes).has(gSym);
+    const keptOn = !!S.ctxRescuedRna?.has(String(gSym).toLowerCase());
+    const key = rawOff ? (keptOn ? "ctx.geneKeptOn" : "ctx.geneOff")
+      : ctx.rescued.some(([k]) => S.base.model.genes[k][1] === gSym) ? "ctx.geneRescued" : "ctx.geneOn";
+    const btn = rawOff
+      ? `<button type="button" class="link" data-ctxkeep="${esc(gSym)}" data-on="${keptOn ? "0" : "1"}" title="${esc(t("ctt.keepOnTitle"))}">${esc(t(keptOn ? "ctx.geneUnkeepBtn" : "ctx.geneKeepBtn"))}</button>`
+      : "";
+    return `<div class="note ctxnote">${t(key, { ctx: esc(ctx.name) })}${btn ? ` ${btn}` : ""}</div>`;
+  })();
   let rnaNote = "";
   if (REG.rnaMap) {
     const sym = (g ? g[1] : ref) || ref;
@@ -8238,6 +8654,9 @@ function renderDetails() {
   const on = (act, fn) => { const b = box.querySelector(`[data-act="${act}"]`); if (b) b.onclick = fn; };
   on("openExport", () => openExport());
   box.querySelectorAll("[data-rnaact]").forEach((b) => { b.onclick = () => handleRnaCtxAction(b.dataset.rnaact); });
+  box.querySelectorAll("[data-editgpr]").forEach((b) => { b.onclick = () => openGprEditor(b.dataset.editgpr); });
+  box.querySelectorAll("[data-ctxrescue]").forEach((b) => { b.onclick = () => setGeneRescued(b.dataset.ctxrescue.split(",").filter(Boolean), true); });
+  box.querySelectorAll("[data-ctxkeep]").forEach((b) => { b.onclick = () => setGeneRescued(b.dataset.ctxkeep, b.dataset.on === "1"); });
   on("membrane", () => {
     const ss = S.sel?.type === "sub" ? S.sel.ss : S.sel?.type === "grp" ? cellLayout().groups[S.sel.g].ss : -1;
     if (ss >= 0) openMembraneView(ss);
@@ -8392,12 +8811,22 @@ function renderDetails() {
 /** Everything needed to reproduce this session elsewhere: model edits, settings and the saved scenarios. */
 function sessionFile() {
   const meta = S.base.model.meta;
+  const top = capture();
+  // Several scenarios are usually four columns of ONE expression table. Writing it into each of them triples the
+  // file for nothing, so only the top-level settings keep the text; the rest keep the name, and on import an
+  // entry without a table keeps the one already loaded when it names the same file (applySettings).
+  const thinBasal = (st) => {
+    const rb = st?.omics?.rnaBasal;
+    if (!rb?.table || rb.table !== top.omics?.rnaBasal?.table) return st;
+    const { table, ...rest } = rb;
+    return { ...st, omics: { ...st.omics, rnaBasal: rest } };
+  };
   return {
     format: SESSION_FORMAT, version: 1, app: "MetfluxLive", created: new Date().toISOString(),
     model: { slug: S.slug, id: meta.id, version: meta.version },
     model_edits: editsFile(S.base.model, S.edits),
-    settings: capture(),
-    scenarios: S.scenarios.filter((sc) => sc.ctx.slug === S.slug).map((sc) => ({ name: sc.name, created: sc.created.toISOString(), summary: sc.summary, model_edits: sc.ops, settings: sc.settings })),
+    settings: top,
+    scenarios: S.scenarios.filter((sc) => sc.ctx.slug === S.slug).map((sc) => ({ name: sc.name, created: sc.created.toISOString(), summary: sc.summary, model_edits: sc.ops, settings: thinBasal(sc.settings) })),
     compare_with: compare.current()?.name ?? null,
   };
 }
@@ -8549,7 +8978,16 @@ function importEdits(obj) {
 
 async function importSession(o, fileMeta = null) {
   const versionWarn = modelMismatch(o.model);
-  if (!confirm(t("imp.sessionConfirm", { n: o.scenarios?.length || 0 }) + (versionWarn ? "\n\n" + versionWarn : ""))) return;
+  const list = o.scenarios || [];
+  const isDemo = !!fileMeta?.isDemo;
+  if (!isDemo && !confirm(t("imp.sessionConfirm", { n: list.length }) + (versionWarn ? "\n\n" + versionWarn : ""))) return;
+  let clearScenarios = isDemo;
+  if (!isDemo && S.scenarios.length) {
+    const msg = list.length
+      ? t("imp.clearScenarios", { n: S.scenarios.length, m: list.length })
+      : t("imp.clearScenariosNone", { n: S.scenarios.length });
+    clearScenarios = confirm(msg);
+  }
   const ops = readEditsFile(o.model_edits).ops;
   const sel = $("modelSelect");
   // Clear prior omics & pool predictions so nothing bleeds across sessions.
@@ -8564,20 +9002,30 @@ async function importSession(o, fileMeta = null) {
     await loadModel(o.model.slug, { edits: ops, noRun: true });
   } else if (JSON.stringify(ops) !== opsKey()) { S.edits = ops; rebuildModel(); editor.render(); }
   storeEdits();
-  // Replace same-model scenarios when importing a session so re-importing never triggers overwrite prompts.
-  const list = o.scenarios || [];
-  if (list.length) {
-    S.scenarios = S.scenarios.filter((x) => x.ctx.slug !== S.slug);
-    S.compare = null; S.shown = null;
+  if (clearScenarios) {
+    S.scenarios = [];
   }
+  S.compare = null; S.shown = null;
+  const importedNameMap = new Map();
+  const importedScenarioIds = [];
   for (let i = 0; i < list.length; i++) {
-    setStatus(() => t("imp.scenario", { i: i + 1, n: list.length, name: list[i].name }));
-    await loadScenario({ name: list[i].name, ops: list[i].model_edits || [], settings: list[i].settings }, false);
-    if (S.result) compare.save(list[i].name);
+    const origName = (list[i].name || `Scenario ${i + 1}`).trim().slice(0, 40);
+    let finalName = origName;
+    if (S.scenarios.some((x) => x.name === finalName)) {
+      let k = 2;
+      while (S.scenarios.some((x) => x.name === `${origName} (${k})`)) k++;
+      finalName = `${origName} (${k})`.slice(0, 40);
+    }
+    setStatus(() => t("imp.scenario", { i: i + 1, n: list.length, name: finalName }));
+    await loadScenario({ name: finalName, ops: list[i].model_edits || [], settings: list[i].settings }, false);
+    const saved = S.result ? compare.save(finalName) : null;
+    importedNameMap.set(origName, finalName);
+    if (saved) importedScenarioIds.push(saved.id);
   }
   if (JSON.stringify(ops) !== opsKey()) { S.edits = ops; storeEdits(); rebuildModel(); editor.render(); openGlobal(); }
   const lost = applySettings(o.settings, { restoreView: true });
-  const target = o.compare_with ? S.scenarios.find((x) => x.name === o.compare_with) : null;
+  const targetName = o.compare_with ? (importedNameMap.get(o.compare_with) || o.compare_with) : null;
+  const target = targetName ? S.scenarios.find((x) => x.ctx.slug === S.slug && x.name === targetName) : null;
   S.compare = target ? target.id : null;
   S.sel = null; compare.render(); renderDetails();
   await run();
@@ -8590,6 +9038,7 @@ async function importSession(o, fileMeta = null) {
         $("exoCond").value = om.exo.condition;
         exoRender();
       }
+      await exoCheck();
     } catch (err) { console.warn("Session exo restore:", err); }
   }
   if (om?.mtb?.table) {
@@ -8637,6 +9086,8 @@ async function importSession(o, fileMeta = null) {
     fileModel: o.model || null,
     versionWarn: modelMismatch(o.model),
     lost,
+    importedScenarioIds,
+    onClose: fileMeta?.onSummaryClose || null,
   });
 }
 
@@ -8731,8 +9182,35 @@ function setSecBadge(secId, stId, active, text) {
   if (st) { st.textContent = text || ""; st.title = text || ""; }
 }
 
+// --------------------------------------------- previews of the loaded tables ----
+// One component (renderTablePreview) in three places, so a loaded file can be read, searched and sorted where it
+// was loaded instead of only as a row count. Rendered lazily on <details> toggle: a differential table runs to
+// ten thousand rows and nobody needs them parsed until the block is opened.
+const TABLE_PREVIEWS = [
+  { det: "rnaBasalPrev", box: "rnaBasalPrevBox", get: () => (RNA.kept?.text ? { text: RNA.kept.text, name: RNA.kept.file || t("prev.noName") } : null) },
+  { det: "regPrev", box: "regPrevBox", get: () => ($("regText")?.value ? { text: $("regText").value, name: REG.fileName || t("prev.pasted") } : null) },
+  { det: "protPrev", box: "protPrevBox", get: () => (PROT.texts[PROT.mode] ? { text: PROT.texts[PROT.mode], name: PROT.fileNames[PROT.mode] || t("prev.pasted") } : null) },
+];
+const previewShown = new Map();   // details id -> the table text currently rendered, so a refresh keeps the search
+
+function renderTablePreviews() {
+  for (const p of TABLE_PREVIEWS) {
+    const det = $(p.det), box = $(p.box);
+    if (!det || !box) continue;
+    const src = p.get();
+    det.hidden = !src;
+    if (!src) { det.open = false; box.textContent = ""; previewShown.delete(p.det); continue; }
+    det.querySelector("summary").textContent = t("prev.summary", { file: src.name, n: src.text.split("\n").filter((l) => l.trim()).length });
+    if (!det.open) { box.textContent = ""; previewShown.delete(p.det); continue; }
+    if (previewShown.get(p.det) === src.text && box.firstChild) continue;    // already on screen: leave the filter alone
+    previewShown.set(p.det, src.text);
+    renderTablePreview(box, src.text, { name: src.name });
+  }
+}
+
 function refreshSidebarBadges() {
   if (!S.model || !S.base?.model) return;
+  renderTablePreviews();
   const sum = buildSessionSummary();
   if (!sum) return;
   const byId = new Map(sum.items.map((x) => [x.id, x]));
@@ -8904,7 +9382,7 @@ function jumpToSection(tab, secId) {
   }
 }
 
-function renderSessionItemBody(it) {
+function renderSessionItemBody(it, opts = {}) {
   const d = it.diff;
   if (it.id === "medium") {
     const parts = [`<div class="sess-row"><span>${esc(t("sess.defaultLbl"))}: <b>${esc(d.defaultName)}</b></span><span>→</span><span><b>${esc(d.name)}</b> (${d.total})</span></div>`];
@@ -8915,8 +9393,12 @@ function renderSessionItemBody(it) {
     if (d.tracers.length) badges.push(`<span class="sess-pill">⚛ ${d.tracers.length}</span>`);
     if (badges.length) parts.push(`<div class="sess-row">${badges.join(" ")}</div>`);
     const rows = [];
-    for (const x of d.added) rows.push(`<tr><td><span class="diff-tag diff-add">+</span></td><td>${esc(x.name)}</td><td>${x.unlimited ? "∞" : `${x.conc} mM`} · Vmax ${x.vmax}</td></tr>`);
-    for (const x of d.modified) rows.push(`<tr><td><span class="diff-tag diff-mod">~</span></td><td>${esc(x.name)}</td><td>${x.defaultUnlimited ? "∞" : `${x.defaultConc} mM`} → ${x.unlimited ? "∞" : `${x.conc} mM`} (Vmax ${x.defaultVmax}→${x.vmax})</td></tr>`);
+    const cc = (unlim, c) => (unlim ? "∞" : fmtConcMm(+c));
+    for (const x of d.added) rows.push(`<tr><td><span class="diff-tag diff-add">+</span></td><td>${esc(x.name)}</td><td>${cc(x.unlimited, x.conc)} · Vmax ${fmtFlux(+x.vmax)}</td></tr>`);
+    for (const x of d.modified) {
+      const vmaxTxt = Math.abs(+x.vmax - +x.defaultVmax) > 1e-9 ? ` (Vmax ${fmtFlux(+x.defaultVmax)} → ${fmtFlux(+x.vmax)})` : "";
+      rows.push(`<tr><td><span class="diff-tag diff-mod">~</span></td><td>${esc(x.name)}</td><td>${cc(x.defaultUnlimited, x.defaultConc)} → <b>${cc(x.unlimited, x.conc)}</b>${vmaxTxt}</td></tr>`);
+    }
     for (const x of d.removed) rows.push(`<tr><td><span class="diff-tag diff-del">−</span></td><td>${esc(x.name)}</td><td>${esc(t("sess.removed"))}</td></tr>`);
     if (rows.length) {
       parts.push(`<div class="sess-tbl-wrap"><table class="sess-tbl"><thead><tr><th></th><th>${esc(t("sess.colItem"))}</th><th>${esc(t("sess.colDetail"))}</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>`);
@@ -8933,11 +9415,17 @@ function renderSessionItemBody(it) {
     return h;
   }
   if (it.id === "context") {
-    const info = [d.name, `mode: ${d.mode}`];
-    if (d.nOff != null) info.push(`${d.nOff} off`);
-    if (d.nBlocked != null) info.push(`${d.nBlocked} blocked`);
-    if (d.rescuedRna?.length) info.push(`${d.rescuedRna.length} rescued`);
-    return `<div class="sess-row"><b>${esc(info.join(" · "))}</b></div>`;
+    const i = d.info || {};
+    const nGenes = S.base?.model?.genes?.length || 0;
+    const rows = [[t("sess.f.name"), `<b>${esc(d.name)}</b>`], [t("sess.f.mode"), `${esc(t("ctx.mode." + d.mode))}`]];
+    if (d.nOff != null) rows.push([t("sess.f.genesOff"), nGenes ? t("sess.ctxOffOf", { n: d.nOff, total: nGenes }) : String(d.nOff)]);
+    if (d.nBlocked != null) rows.push([t("sess.f.rxnsBlocked"), String(d.nBlocked)]);
+    if (d.nRescued) rows.push([t("sess.f.rescuedTasks"), String(d.nRescued)]);
+    if (d.rescuedRna?.length) rows.push([t("sess.f.keptOn"), `${d.rescuedRna.length} — <code>${esc(d.rescuedRna.slice(0, 12).join(", "))}${d.rescuedRna.length > 12 ? " …" : ""}</code>`]);
+    if (i.file) rows.push([t("rna.file"), `<code>${esc(i.file)}</code>`]);
+    if (i.column) rows.push([t("rna.valCol"), esc(i.column)]);
+    if (i.thr != null) rows.push([t("rna.thr"), `${esc(String(i.thr))}${i.log ? ` · ${esc(t("sess.f.wasLog"))}` : ""}`]);
+    return `<div class="sess-tbl-wrap"><table class="sess-tbl"><tbody>${rows.map(([k, v]) => `<tr><td class="sess-f">${esc(k)}</td><td>${v}</td></tr>`).join("")}</tbody></table></div>`;
   }
   if (it.id === "edits") {
     const rows = d.ops.map((op) => `<tr><td><code>${esc(op.op)}</code></td><td>${esc(op.summary)}</td></tr>`).join("");
@@ -8961,28 +9449,48 @@ function renderSessionItemBody(it) {
       + (rows ? `<div class="sess-tbl-wrap"><table class="sess-tbl"><tbody>${rows}</tbody></table></div>` : "");
   }
   if (it.id === "scenarios") {
-    const rows = d.list.map((sc) => `<tr><td><b>${esc(sc.name)}</b></td><td>${esc(sc.summary)}</td></tr>`).join("");
+    const rows = d.list.map((sc) => {
+      const scObj = (opts.sameScens || []).find((x) => x.name === sc.name);
+      const impTag = scObj && opts.importedIds?.has(scObj.id) ? `<span class="sess-imp-tag">${esc(t("sess.importedTag"))}</span>` : "";
+      const btn = scObj ? `<td><button type="button" class="link" data-sinspect="${scObj.id}">${esc(t("sess.inspectBtn"))}</button></td>` : "<td></td>";
+      return `<tr><td><b>${esc(sc.name)}</b>${impTag}</td><td>${esc(sc.summary)}</td>${btn}</tr>`;
+    }).join("");
     return (d.compareWith ? `<div class="sess-row"><span>${esc(t("sess.compareActive"))}: <b>${esc(d.compareWith)}</b></span></div>` : "")
       + (rows ? `<div class="sess-tbl-wrap"><table class="sess-tbl"><tbody>${rows}</tbody></table></div>` : "");
   }
   if (it.id === "exo") {
-    return `<div class="sess-row"><span>${esc([d.condition, d.nRates ? t("sess.exoMeta", { m: d.nMapped, n: d.nRates }) : t("st.loaded"), d.applied ? t("sess.appliedFba") : ""].filter(Boolean).join(" · "))}</span></div>`;
+    const cnt = d.nRates ? t("sess.exoMeta", { m: d.nMapped, n: d.nRates }) : (d.nRows ? `${d.nRows} rows` : t("st.loaded"));
+    return `<div class="sess-row"><span>${esc([d.condition, cnt, d.applied ? t("sess.appliedFba") : ""].filter(Boolean).join(" · "))}</span></div>`;
   }
   if (it.id === "mtb") {
-    return `<div class="sess-row"><span>${esc([d.mode, d.nMatched ? t("st.matched", { n: d.nMatched }) : t("st.loaded"), d.nUnmapped ? t("sess.unmappedN", { n: d.nUnmapped }) : ""].filter(Boolean).join(" · "))}</span></div>`;
+    const cnt = d.nMatched ? t("st.matched", { n: d.nMatched }) : (d.nRows ? `${d.nRows} rows` : t("st.loaded"));
+    return `<div class="sess-row"><span>${esc([d.mode, cnt, d.nUnmapped ? t("sess.unmappedN", { n: d.nUnmapped }) : ""].filter(Boolean).join(" · "))}</span></div>`;
   }
   if (it.id === "rna") {
-    const parts = [];
-    if (d.hasBasal) parts.push(`${t("data.rnaBasalTitle")}: ${d.basalName}${d.basalMatched ? ` (${t("st.genes", { n: d.basalMatched })})` : ""}`);
-    if (d.hasDiff) parts.push(`${t("data.rnaDiffTitle")}: ${d.nGenes ? t("st.genes", { n: d.nGenes }) : t("st.loaded")}${d.nTfs ? ` · ${t("sess.tfsN", { n: d.nTfs })}` : ""}${d.markedTf ? ` · TF ${d.markedTf}` : ""}`);
-    return `<div class="sess-row"><span>${esc(parts.join(" | "))}</span></div>`;
+    const out = [];
+    if (d.hasBasal) {
+      const bits = [d.basalFile ? `<code>${esc(d.basalFile)}</code>` : esc(d.basalName), d.basalMatched ? esc(t("st.genes", { n: d.basalMatched })) : ""].filter(Boolean);
+      out.push(`<div class="sess-row"><b>${esc(t("data.rnaBasalTitle"))}</b>: ${bits.join(" · ")}</div>`);
+      if (!opts.isSavedScenario) {
+        out.push(RNA.kept?.text ? `<div data-tprev="basal"></div>` : `<p class="hint">${esc(t("sess.noBasalTable"))}</p>`);
+      }
+    }
+    if (d.hasDiff) {
+      const bits = [d.nGenes ? esc(t("st.genes", { n: d.nGenes })) : (d.nRows ? `${d.nRows} rows` : esc(t("st.loaded")))];
+      if (d.nTfs) bits.push(esc(t("sess.tfsN", { n: d.nTfs })));
+      if (d.markedTf) bits.push(`TF <b>${esc(d.markedTf)}</b>`);
+      if (d.condA && d.condB) bits.push(`${esc(d.condA)} → ${esc(d.condB)}`);
+      out.push(`<div class="sess-row"><b>${esc(t("data.rnaDiffTitle"))}</b>: ${bits.join(" · ")}</div>`);
+      if (!opts.isSavedScenario && $("regText")?.value) out.push(`<div data-tprev="diff"></div>`);
+    }
+    return out.join("");
   }
   if (it.id === "prot") {
     const parts = [];
-    if (d.hasDiff) parts.push(`diff: ${d.nDiff}`);
-    if (d.hasBasal) parts.push(`basal: ${d.nBasal}`);
-    if (d.hasPhospho) parts.push(`phospho: ${d.nPhospho} (${d.nKnownSites} signed)`);
-    if (d.capsApplied) parts.push(`flux caps: ${d.nCapped}`);
+    if (d.hasDiff) parts.push(`diff: ${d.nDiff || d.nDiffRows}`);
+    if (d.hasBasal) parts.push(`basal: ${d.nBasal || d.nBasalRows}`);
+    if (d.hasPhospho) parts.push(`phospho: ${d.nPhospho || d.nPhosphoRows}${d.nKnownSites ? ` (${d.nKnownSites} signed)` : ""}`);
+    if (d.capsApplied) parts.push(`flux caps${d.nCapped ? `: ${d.nCapped}` : ""}`);
     return `<div class="sess-row"><span>${esc(parts.join(" · ") || t("st.loaded"))}</span></div>`;
   }
   if (it.id === "view") {
@@ -8992,61 +9500,287 @@ function renderSessionItemBody(it) {
   return "";
 }
 
+function buildScenarioSummary(sc, meta = null) {
+  if (!sc || !S.model || !S.base?.model) return null;
+  const modelLabel = $("modelSelect")?.selectedOptions?.[0]?.text || S.slug;
+  return summarizeSessionState({
+    model: sc.ctx?.model || S.model,
+    baseModel: S.base.model,
+    slug: S.slug,
+    modelLabel,
+    captured: sc.settings || {},
+    defaults: modelDefaultSpec(),
+    edits: sc.ops || [],
+    scenarios: S.scenarios.filter((x) => x.ctx.slug === S.slug),
+    compareWith: compare?.current()?.name ?? null,
+    omicsLive: {},
+    meta,
+  });
+}
+
+function renderScenarioDiffBody(it) {
+  const d = it.diff;
+  const cc = (unlim, conc) => (unlim ? "∞" : `${fmtFlux(conc)} mM`);
+  if (it.id === "medium") {
+    const parts = [];
+    if (d.idA !== d.idB || d.nameA !== d.nameB) {
+      parts.push(`<div class="sess-row"><span>${esc(d.nameA)} → <b>${esc(d.nameB)}</b></span></div>`);
+    }
+    const rows = [];
+    for (const x of d.added) rows.push(`<tr><td><span class="diff-tag diff-add">+</span></td><td>${esc(x.name)}</td><td>${cc(x.unlimited, x.conc)}</td></tr>`);
+    for (const x of d.modified) {
+      const vmaxTxt = Math.abs(+x.vmax - +x.defaultVmax) > 1e-9 ? ` (Vmax ${fmtFlux(+x.defaultVmax)} → ${fmtFlux(+x.vmax)})` : "";
+      rows.push(`<tr><td><span class="diff-tag diff-mod">~</span></td><td>${esc(x.name)}</td><td>${cc(x.defaultUnlimited, x.defaultConc)} → <b>${cc(x.unlimited, x.conc)}</b>${vmaxTxt}</td></tr>`);
+    }
+    for (const x of d.removed) rows.push(`<tr><td><span class="diff-tag diff-del">−</span></td><td>${esc(x.name)}</td><td>${esc(t("sess.removed"))}</td></tr>`);
+    if (rows.length) {
+      parts.push(`<div class="sess-tbl-wrap"><table class="sess-tbl"><thead><tr><th></th><th>${esc(t("sess.colItem"))}</th><th>${esc(t("sess.colDetail"))}</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>`);
+    }
+    return parts.join("");
+  }
+  if (it.id === "perturbations") {
+    const rows = [];
+    for (const x of d.added) rows.push(`<tr><td><span class="diff-tag diff-add">+</span></td><td><code>${esc(x.type)}</code> ${esc(x.label)}</td><td>${Math.round(x.activityB * 100)} %</td></tr>`);
+    for (const x of d.modified) rows.push(`<tr><td><span class="diff-tag diff-mod">~</span></td><td><code>${esc(x.type)}</code> ${esc(x.label)}</td><td>${Math.round(x.activityA * 100)} % → <b>${Math.round(x.activityB * 100)} %</b></td></tr>`);
+    for (const x of d.removed) rows.push(`<tr><td><span class="diff-tag diff-del">−</span></td><td><code>${esc(x.type)}</code> ${esc(x.label)}</td><td>${Math.round(x.activityA * 100)} % → ${esc(t("sess.removed"))}</td></tr>`);
+    return `<div class="sess-tbl-wrap"><table class="sess-tbl"><tbody>${rows.join("")}</tbody></table></div>`;
+  }
+  if (it.id === "edits") {
+    const rows = [];
+    for (const op of d.added) rows.push(`<tr><td><span class="diff-tag diff-add">+</span></td><td><code>${esc(op.op)}</code></td><td>${esc(op.summary)}</td></tr>`);
+    for (const op of d.removed) rows.push(`<tr><td><span class="diff-tag diff-del">−</span></td><td><code>${esc(op.op)}</code></td><td>${esc(op.summary)}</td></tr>`);
+    return `<div class="sess-tbl-wrap"><table class="sess-tbl"><tbody>${rows.join("")}</tbody></table></div>`;
+  }
+  if (it.id === "objective") {
+    const fmt = (id, nm, mx, pf, val) => `${mx ? t("h.max") : t("h.min")} <code>${esc(id)}</code> (${esc(nm)}) · pFBA: ${pf ? "✓" : "✕"}${Number.isFinite(val) ? ` · ${fmtFlux(val)}` : ""}`;
+    return `<div class="sess-row"><span>A: ${fmt(d.rxnIdA, d.rxnNameA, d.maxA, d.pfbaA, d.valA)}</span></div>`
+      + `<div class="sess-row"><span>B: <b>${fmt(d.rxnIdB, d.rxnNameB, d.maxB, d.pfbaB, d.valB)}</b></span></div>`;
+  }
+  if (it.id === "context") {
+    const f = (nm, md, r) => `${esc(nm || t("sess.atDefault"))}${nm ? ` (${esc(t("ctx.mode." + md))}${r?.length ? `, +${r.length} kept` : ""})` : ""}`;
+    return `<div class="sess-row"><span>${f(d.nameA, d.modeA, d.rescuedA)} → <b>${f(d.nameB, d.modeB, d.rescuedB)}</b></span></div>`;
+  }
+  if (it.id === "measured") {
+    const parts = [`<div class="sess-row"><span>${esc(d.setA)} (±${Math.round(d.tolA * 100)} %, NGAM ${d.ngamA}) → <b>${esc(d.setB)}</b> (±${Math.round(d.tolB * 100)} %, NGAM ${d.ngamB})</span></div>`];
+    const rows = [];
+    for (const x of d.added) rows.push(`<tr><td><span class="diff-tag diff-add">+</span></td><td>${esc(x.name)}</td><td>${fmtFlux(x.rate)}</td></tr>`);
+    for (const x of d.modified) rows.push(`<tr><td><span class="diff-tag diff-mod">~</span></td><td>${esc(x.name)}</td><td>${fmtFlux(x.rateA)} → <b>${fmtFlux(x.rateB)}</b></td></tr>`);
+    for (const x of d.removed) rows.push(`<tr><td><span class="diff-tag diff-del">−</span></td><td>${esc(x.name)}</td><td>${esc(t("sess.removed"))}</td></tr>`);
+    if (rows.length) parts.push(`<div class="sess-tbl-wrap"><table class="sess-tbl"><tbody>${rows.join("")}</tbody></table></div>`);
+    return parts.join("");
+  }
+  if (it.id === "pools") {
+    return `<div class="sess-row"><span>${esc(d.modeA.toUpperCase())} → <b>${esc(d.modeB.toUpperCase())}</b></span></div>`;
+  }
+  if (it.id === "dynamic") {
+    return `<div class="sess-row"><span>${esc(d.modeA)} (${d.hoursA} h, ${d.eventsCountA} ev) → <b>${esc(d.modeB)}</b> (${d.hoursB} h, ${d.eventsCountB} ev)</span></div>`;
+  }
+  if (it.id === "omics") {
+    const tag = (st) => st === "added" ? `<span class="diff-tag diff-add">+</span>` : st === "removed" ? `<span class="diff-tag diff-del">−</span>` : `<span class="diff-tag diff-mod">~</span>`;
+    const rows = d.entries.map((e) => `<tr><td>${tag(e.status)}</td><td><b>${esc(t("sess.cat." + e.key))}</b></td><td>${esc(e.detailA)} → <b>${esc(e.detailB)}</b></td></tr>`).join("");
+    return `<div class="sess-tbl-wrap"><table class="sess-tbl"><tbody>${rows}</tbody></table></div>`;
+  }
+  if (it.id === "view") {
+    const rows = d.changes.map((c) => `<tr><td>${esc(c.key)}</td><td>${esc(String(c.valA))} → <b>${esc(String(c.valB))}</b></td></tr>`).join("");
+    return `<div class="sess-tbl-wrap"><table class="sess-tbl"><tbody>${rows}</tbody></table></div>`;
+  }
+  return "";
+}
+
+let sessOnClose = null;
+let sessCloseBound = false;
+
 function openSessionSummary(meta = null) {
-  const sum = buildSessionSummary(meta);
-  if (!sum) return;
+  const curSum = buildSessionSummary(meta);
+  if (!curSum) return;
   const dlg = $("sessionSummaryDialog"), body = $("sessBody");
   $("sessTitle").textContent = meta?.isImport ? t("sess.titleImport") : t("sess.titleCurrent");
+  sessOnClose = typeof meta?.onClose === "function" ? meta.onClose : null;
+  if ($("sessDone")) $("sessDone").textContent = sessOnClose ? t("sess.startWalkthrough") : t("sess.close");
+  if (!sessCloseBound && dlg) {
+    sessCloseBound = true;
+    dlg.addEventListener("close", () => {
+      const fn = sessOnClose;
+      sessOnClose = null;
+      if (fn) fn();
+    });
+  }
 
-  const metaBits = [`<span><b>${esc(sum.model.label)}</b></span>`];
-  if (meta?.fileName) metaBits.push(`<span>${esc(meta.fileName)}</span>`);
-  if (meta?.created) metaBits.push(`<span>${esc(meta.created.slice(0, 16).replace("T", " "))}</span>`);
+  const sameScens = S.scenarios.filter((sc) => sc.ctx.slug === S.slug);
+  const importedIds = new Set(meta?.importedScenarioIds || []);
+  const defaultA = S.compare && sameScens.some((x) => x.id === S.compare)
+    ? String(S.compare)
+    : (sameScens[0] ? String(sameScens[0].id) : "__current__");
+  const state = { tab: "inspect", selected: "__current__", diffA: defaultA, diffB: "__current__" };
 
-  let html = `<div class="sess-meta">${metaBits.join("")}`
-    + `<div class="sess-counts"><span class="sess-pill mod">${esc(t("sess.nMod", { n: sum.counts.modified }))}</span>`
-    + `<span class="sess-pill">${esc(t("sess.nDef", { n: sum.counts.defaults }))}</span></div></div>`;
-
-  if (meta?.versionWarn) html += `<div class="sess-warn">${esc(meta.versionWarn)}</div>`;
-  if (meta?.lost) html += `<div class="sess-warn">${esc(t("imp.lost", { n: meta.lost }))}</div>`;
-
-  const changed = sum.items.filter((x) => x.changed);
-  const untouched = sum.items.filter((x) => !x.changed);
-
-  if (!changed.length) {
-    html += `<p class="hint">${esc(t("sess.allDefault"))}</p>`;
-  } else {
-    for (const it of changed) {
-      const acts = [];
-      if (it.secId) acts.push(`<button type="button" class="link" data-sjump="${esc(it.tab || "")}|${esc(it.secId)}">${esc(t("sess.gotoSection"))}</button>`);
-      if (it.dialog) acts.push(`<button type="button" class="link" data-sdlg="${esc(it.dialog)}">${esc(t("sess.reviewBtn"))}</button>`);
-      html += `<details class="sess-sec" open><summary><span>${esc(t("sess.cat." + it.id))}</span><span class="sess-s-badge">${esc(t("sess.modifiedTag"))}</span></summary>`
-        + `<div class="sess-sec-body">${renderSessionItemBody(it)}${acts.length ? `<div class="sess-acts">${acts.join("")}</div>` : ""}</div></details>`;
+  const resolveEntry = (key) => {
+    if (key === "__current__") {
+      const f = frame();
+      return {
+        label: t("sess.currentActive"),
+        captured: capture(),
+        edits: S.edits,
+        objectiveVal: f?.status === "optimal" ? f.objective : null,
+      };
     }
-  }
-
-  if (untouched.length) {
-    const defList = untouched.map((it) => `<div><b>${esc(t("sess.cat." + it.id))}</b>: ${esc(t("sess.atDefault"))}</div>`).join("");
-    html += `<details class="sess-sec sess-defaults"><summary><span>${esc(t("sess.defaultsTitle", { n: untouched.length }))}</span></summary>`
-      + `<div class="sess-sec-body"><div class="sess-def-list">${defList}</div></div></details>`;
-  }
-
-  body.innerHTML = html;
-  body.querySelectorAll("[data-sjump]").forEach((b) => {
-    b.onclick = () => {
-      const [tab, secId] = b.dataset.sjump.split("|");
-      dlg.close();
-      jumpToSection(tab, secId);
+    const sc = sameScens.find((x) => String(x.id) === String(key));
+    if (!sc) return resolveEntry("__current__");
+    const f = sc.result?.frames?.[sc.result.frames.length - 1];
+    return {
+      label: sc.name,
+      captured: sc.settings || {},
+      edits: sc.ops || [],
+      objectiveVal: f?.status === "optimal" ? f.objective : null,
     };
-  });
-  body.querySelectorAll("[data-sdlg]").forEach((b) => {
-    b.onclick = () => {
-      dlg.close();
-      if (b.dataset.sdlg === "exo") openExoDialog("table");
-      else if (b.dataset.sdlg === "mtb") openMtbDialog();
-      else if (b.dataset.sdlg === "reg") openRegDialog();
-      else if (b.dataset.sdlg === "prot") openProtDialog();
+  };
+
+  const renderBody = () => {
+    const activeSc = state.selected === "__current__" ? null : sameScens.find((x) => String(x.id) === String(state.selected)) || null;
+    const sum = activeSc ? buildScenarioSummary(activeSc, meta) : curSum;
+    const diffRes = state.tab === "diff" && sameScens.length ? (() => {
+      const a = resolveEntry(state.diffA), b = resolveEntry(state.diffB);
+      return diffScenarios({
+        model: S.model, baseModel: S.base.model,
+        labelA: a.label, capturedA: a.captured, editsA: a.edits, objectiveValA: a.objectiveVal,
+        labelB: b.label, capturedB: b.captured, editsB: b.edits, objectiveValB: b.objectiveVal,
+      });
+    })() : null;
+
+    const metaBits = [`<span><b>${esc(curSum.model.label)}</b></span>`];
+    if (meta?.fileName) metaBits.push(`<span>${esc(meta.fileName)}</span>`);
+    if (meta?.created) metaBits.push(`<span>${esc(meta.created.slice(0, 16).replace("T", " "))}</span>`);
+
+    const countPills = diffRes
+      ? `<span class="sess-pill mod">${esc(t("sess.nDiff", { n: diffRes.counts.different }))}</span><span class="sess-pill">${esc(t("sess.nSame", { n: diffRes.counts.identical }))}</span>`
+      : `<span class="sess-pill mod">${esc(t("sess.nMod", { n: sum.counts.modified }))}</span><span class="sess-pill">${esc(t("sess.nDef", { n: sum.counts.defaults }))}</span>`;
+
+    let html = `<div class="sess-meta">${metaBits.join("")}<div class="sess-counts">${countPills}</div></div>`;
+    if (meta?.versionWarn) html += `<div class="sess-warn">${esc(meta.versionWarn)}</div>`;
+    if (meta?.lost) html += `<div class="sess-warn">${esc(t("imp.lost", { n: meta.lost }))}</div>`;
+
+    if (sameScens.length) {
+      const scenOpts = (selVal) => {
+        let o = `<option value="__current__"${selVal === "__current__" ? " selected" : ""}>${esc(t("sess.currentActive"))}</option>`;
+        for (const sc of sameScens) {
+          const v = String(sc.id);
+          const marks = [];
+          if (S.compare === sc.id) marks.push("★");
+          if (importedIds.has(sc.id)) marks.push(t("sess.importedTag"));
+          const suffix = marks.length ? ` (${marks.join(" · ")})` : "";
+          o += `<option value="${esc(v)}"${selVal === v ? " selected" : ""}>${esc(sc.name + suffix)}</option>`;
+        }
+        return o;
+      };
+      html += `<div class="sess-scen-bar"><div class="sess-tabs">`
+        + `<button type="button" class="sess-tab${state.tab === "inspect" ? " on" : ""}" data-stab="inspect">${esc(t("sess.tabInspect"))}</button>`
+        + `<button type="button" class="sess-tab${state.tab === "diff" ? " on" : ""}" data-stab="diff">${esc(t("sess.tabDiff"))}</button>`
+        + `</div>`;
+      if (state.tab === "inspect") {
+        html += `<div class="sess-diff-pick"><label for="sessScenSel" class="hint">${esc(t("sess.scenLabel"))}</label>`
+          + `<select id="sessScenSel">${scenOpts(state.selected)}</select>`
+          + (activeSc ? `<button type="button" class="link" id="sessLoadScen">↺ ${esc(t("sess.loadScenBtn"))}</button>` : "")
+          + `</div>`;
+      } else {
+        html += `<div class="sess-diff-pick">`
+          + `<span class="hint">${esc(t("sess.diffFrom"))}</span><select id="sessDiffA">${scenOpts(state.diffA)}</select>`
+          + `<button type="button" class="icon" id="sessDiffSwap" title="${esc(t("sess.diffSwap"))}">⇄</button>`
+          + `<span class="hint">${esc(t("sess.diffTo"))}</span><select id="sessDiffB">${scenOpts(state.diffB)}</select>`
+          + `</div>`;
+      }
+      html += `</div>`;
+    }
+
+    if (diffRes) {
+      const diffs = diffRes.items.filter((x) => x.changed);
+      const sames = diffRes.items.filter((x) => !x.changed);
+      if (!diffs.length) {
+        html += `<p class="hint">${esc(t("sess.diffIdenticalAll"))}</p>`;
+      } else {
+        diffs.forEach((it, i) => {
+          html += `<details class="sess-sec"${i < 3 ? " open" : ""}><summary><span>${esc(t("sess.cat." + it.id))}</span><span class="sess-s-badge">${esc(t("sess.modifiedTag"))}</span></summary>`
+            + `<div class="sess-sec-body">${renderScenarioDiffBody(it)}</div></details>`;
+        });
+      }
+      if (sames.length) {
+        const sameList = sames.map((it) => `<div><b>${esc(t("sess.cat." + it.id))}</b></div>`).join("");
+        html += `<details class="sess-sec sess-defaults"><summary><span>${esc(t("sess.sameTitle", { n: sames.length }))}</span></summary>`
+          + `<div class="sess-sec-body"><div class="sess-def-list">${sameList}</div></div></details>`;
+      }
+    } else {
+      const changed = sum.items.filter((x) => x.changed);
+      const untouched = sum.items.filter((x) => !x.changed);
+      const renderOpts = { isSavedScenario: !!activeSc, sameScens, importedIds };
+      if (!changed.length) {
+        html += `<p class="hint">${esc(t("sess.allDefault"))}</p>`;
+      } else {
+        changed.forEach((it, i) => {
+          const acts = [];
+          if (!activeSc) {
+            if (it.secId) acts.push(`<button type="button" class="link" data-sjump="${esc(it.tab || "")}|${esc(it.secId)}">${esc(t("sess.gotoSection"))}</button>`);
+            if (it.dialog) acts.push(`<button type="button" class="link" data-sdlg="${esc(it.dialog)}">${esc(t("sess.reviewBtn"))}</button>`);
+            if (it.id === "context" && it.diff?.id) acts.push(`<button type="button" class="link" data-sexpl="1">${esc(t("sess.exploreCtx"))}</button>`);
+          }
+          html += `<details class="sess-sec"${i === 0 ? " open" : ""}><summary><span>${esc(t("sess.cat." + it.id))}</span><span class="sess-s-badge">${esc(t("sess.modifiedTag"))}</span></summary>`
+            + `<div class="sess-sec-body">${renderSessionItemBody(it, renderOpts)}${acts.length ? `<div class="sess-acts">${acts.join("")}</div>` : ""}</div></details>`;
+        });
+      }
+      if (untouched.length) {
+        const defList = untouched.map((it) => `<div><b>${esc(t("sess.cat." + it.id))}</b>: ${esc(t("sess.atDefault"))}</div>`).join("");
+        html += `<details class="sess-sec sess-defaults"><summary><span>${esc(t("sess.defaultsTitle", { n: untouched.length }))}</span></summary>`
+          + `<div class="sess-sec-body"><div class="sess-def-list">${defList}</div></div></details>`;
+      }
+    }
+
+    body.innerHTML = html;
+    body.querySelectorAll("[data-stab]").forEach((b) => {
+      b.onclick = () => { state.tab = b.dataset.stab; renderBody(); };
+    });
+    const selEl = body.querySelector("#sessScenSel");
+    if (selEl) selEl.onchange = () => { state.selected = selEl.value; renderBody(); };
+    const loadBtn = body.querySelector("#sessLoadScen");
+    if (loadBtn && activeSc) loadBtn.onclick = () => { dlg.close(); loadScenario(activeSc); };
+    const diffAEl = body.querySelector("#sessDiffA"), diffBEl = body.querySelector("#sessDiffB"), swapBtn = body.querySelector("#sessDiffSwap");
+    if (diffAEl) diffAEl.onchange = () => { state.diffA = diffAEl.value; renderBody(); };
+    if (diffBEl) diffBEl.onchange = () => { state.diffB = diffBEl.value; renderBody(); };
+    if (swapBtn) swapBtn.onclick = () => { const tmp = state.diffA; state.diffA = state.diffB; state.diffB = tmp; renderBody(); };
+    body.querySelectorAll("[data-sinspect]").forEach((b) => {
+      b.onclick = () => { state.tab = "inspect"; state.selected = b.dataset.sinspect; renderBody(); };
+    });
+    body.querySelectorAll("[data-sjump]").forEach((b) => {
+      b.onclick = () => {
+        const [tab, secId] = b.dataset.sjump.split("|");
+        dlg.close();
+        jumpToSection(tab, secId);
+      };
+    });
+    body.querySelectorAll("[data-sdlg]").forEach((b) => {
+      b.onclick = () => {
+        dlg.close();
+        if (b.dataset.sdlg === "exo") openExoDialog("table");
+        else if (b.dataset.sdlg === "mtb") openMtbDialog();
+        else if (b.dataset.sdlg === "reg") openRegDialog();
+        else if (b.dataset.sdlg === "prot") openProtDialog();
+      };
+    });
+    body.querySelectorAll("[data-sexpl]").forEach((b) => {
+      b.onclick = () => { dlg.close(); jumpToSection("sim", "secContext"); openCtxExplore(); };
+    });
+    const mountPreviews = (sec) => {
+      sec.querySelectorAll("[data-tprev]").forEach((host) => {
+        if (host.firstChild) return;
+        const src = host.dataset.tprev === "basal"
+          ? { text: RNA.kept?.text || "", name: RNA.kept?.file || t("prev.noName") }
+          : { text: $("regText")?.value || "", name: REG.fileName || t("prev.pasted") };
+        if (src.text) renderTablePreview(host, src.text, { name: src.name });
+      });
     };
-  });
+    body.querySelectorAll("details.sess-sec").forEach((sec) => {
+      sec.addEventListener("toggle", () => { if (sec.open) mountPreviews(sec); });
+      if (sec.open) mountPreviews(sec);
+    });
+  };
+
+  renderBody();
   dlg.showModal();
 }
 
@@ -9242,14 +9976,14 @@ function bindUi() {
     setLayer(on ? (MTB.result && S.layer === "mtb" ? "multiomics" : "rna") : (S.layer === "multiomics" ? "mtb" : "flux"));
   };
   $("regClear").onclick = () => regClear(true);
-  $("regFile").onchange = (ev) => { const f = ev.target.files[0]; if (f) f.text().then((x) => { $("regText").value = x; regRun(); }); };
+  $("regFile").onchange = (ev) => { const f = ev.target.files[0]; if (f) f.text().then((x) => { REG.fileName = f.name; $("regText").value = x; regRun(); }); };
   $("regRun").onclick = regRun;
   if ($("protOpen")) $("protOpen").onclick = () => openProtDialog("diff");
   if ($("phosphoOpen")) $("phosphoOpen").onclick = () => openProtDialog("phospho");
   if ($("protTabDiff")) $("protTabDiff").onclick = () => setProtTab("diff");
   if ($("protTabBasal")) $("protTabBasal").onclick = () => setProtTab("basal");
   if ($("protTabPhospho")) $("protTabPhospho").onclick = () => setProtTab("phospho");
-  if ($("protFile")) $("protFile").onchange = (ev) => { const f = ev.target.files[0]; if (f) f.text().then((x) => { $("protText").value = x; protRun(); }); };
+  if ($("protFile")) $("protFile").onchange = (ev) => { const f = ev.target.files[0]; if (f) f.text().then((x) => { PROT.fileNames[PROT.mode] = f.name; $("protText").value = x; protRun(); }); };
   if ($("protPspFile")) $("protPspFile").onchange = async (ev) => {
     const f = ev.target.files[0];
     if (!f || !S.model) return;
@@ -9357,11 +10091,17 @@ function bindUi() {
   $("methodsBtn").onclick = () => $("methodsDialog").showModal();
   $("modeToggle").querySelectorAll("button").forEach((b) => { b.onclick = () => setMode(b.dataset.mode); });
   $("resetMedium").onclick = () => loadMedium(S.mediumId);
+  if ($("mcMetSel")) $("mcMetSel").onchange = medCalcSyncMet;
+  for (const id of ["mcVal", "mcUnit", "mcMw", "mcVmax", "mcKm", "mcPgCell"]) {
+    if ($(id)) $(id).oninput = medCalcRender;
+  }
+  if ($("mcApply")) $("mcApply").onclick = medCalcApply;
   $("mediumSel").onchange = (ev) => loadMedium(ev.target.value);
   $("saveMedium").onclick = saveMedium;
   $("deleteMedium").onclick = deleteMedium;
   { const st = document.createElement("style"); st.textContent = CTT_CSS; document.head.appendChild(st); }
-  $("ctxExplore").ontoggle = () => { if ($("ctxExplore").open) renderCtxExplore(); };
+  $("ctxExploreBtn").onclick = openCtxExplore;
+  for (const p of TABLE_PREVIEWS) { const d = $(p.det); if (d) d.ontoggle = renderTablePreviews; }
   // all screens share S.screening (only one runs at a time): each button stops whichever is running
   $("taskTabs").querySelectorAll("button[data-task]").forEach((b) => { b.onclick = () => setTask(b.dataset.task); });
   $("compareBadge").onclick = () => setTask("cmp");
@@ -9432,7 +10172,11 @@ function bindUi() {
   $("optParticles").onchange = (ev) => { map.options.particles = ev.target.checked; };
   try { S.adaptive = localStorage.getItem("metflux.adaptive") === "1"; } catch { /* ignore */ }
   $("optAdaptive").checked = !!S.adaptive;
-  $("optAdaptive").onchange = (ev) => { S.adaptive = ev.target.checked; try { localStorage.setItem("metflux.adaptive", S.adaptive ? "1" : "0"); } catch { /* ignore */ } };
+  $("optAdaptive").onchange = (ev) => {
+    S.adaptive = ev.target.checked;
+    try { localStorage.setItem("metflux.adaptive", S.adaptive ? "1" : "0"); } catch { /* ignore */ }
+    if (S.view?.kind === "focus" && S.view.center?.type === "reroute") { runReroute(true); map.fit(true, false); }
+  };
   $("fitBtn").onclick = () => map.fit(true, false);
   $("timeSlider").oninput = (ev) => { stopPlay(); S.frameIdx = +ev.target.value; applyFrame(); renderDetails(); schedulePoolPred(); };
   $("playBtn").onclick = () => { if (S.playing) stopPlay(); else { if (S.frameIdx >= S.result.frames.length - 1) S.frameIdx = 0; startPlay(); } };

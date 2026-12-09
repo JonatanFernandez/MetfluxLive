@@ -1,0 +1,347 @@
+{
+  "format": "metfluxlive-session",
+  "version": 1,
+  "app": "MetfluxLive",
+  "created": "2026-12-09T17:26:39.871Z",
+  "model": {
+    "slug": "ecoli-gem",
+    "id": "iML1515",
+    "version": "1"
+  },
+  "model_edits": {
+    "format": "metfluxlive-model-edits",
+    "version": 1,
+    "model": {
+      "id": "iML1515",
+      "version": "1",
+      "slug": "ecoli-gem"
+    },
+    "created": "2026-12-09T17:26:39.871Z",
+    "operations": []
+  },
+  "settings": {
+    "mode": "steady",
+    "medium": {
+      "id": "m9glc",
+      "name": "m9glc",
+      "saved": null,
+      "components": [
+        {
+          "met": "glc__D_e",
+          "conc": 22.2,
+          "conc0": 22.2,
+          "vmax": 10.5,
+          "km": 0.01,
+          "unlimited": false,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "o2_e",
+          "conc": 0.2,
+          "conc0": 0.2,
+          "vmax": 15,
+          "km": 0.001,
+          "unlimited": false,
+          "hold": true,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "h2o_e",
+          "conc": 1,
+          "conc0": 1,
+          "vmax": 1000,
+          "km": 0.1,
+          "unlimited": true,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "h_e",
+          "conc": 1,
+          "conc0": 1,
+          "vmax": 1000,
+          "km": 0.1,
+          "unlimited": true,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "pi_e",
+          "conc": 1,
+          "conc0": 1,
+          "vmax": 1000,
+          "km": 0.1,
+          "unlimited": true,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "so4_e",
+          "conc": 1,
+          "conc0": 1,
+          "vmax": 1000,
+          "km": 0.1,
+          "unlimited": true,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "nh4_e",
+          "conc": 1,
+          "conc0": 1,
+          "vmax": 1000,
+          "km": 0.1,
+          "unlimited": true,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "k_e",
+          "conc": 1,
+          "conc0": 1,
+          "vmax": 1000,
+          "km": 0.1,
+          "unlimited": true,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "na1_e",
+          "conc": 1,
+          "conc0": 1,
+          "vmax": 1000,
+          "km": 0.1,
+          "unlimited": true,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "mg2_e",
+          "conc": 1,
+          "conc0": 1,
+          "vmax": 1000,
+          "km": 0.1,
+          "unlimited": true,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "ca2_e",
+          "conc": 1,
+          "conc0": 1,
+          "vmax": 1000,
+          "km": 0.1,
+          "unlimited": true,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "cl_e",
+          "conc": 1,
+          "conc0": 1,
+          "vmax": 1000,
+          "km": 0.1,
+          "unlimited": true,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "fe2_e",
+          "conc": 1,
+          "conc0": 1,
+          "vmax": 1000,
+          "km": 0.1,
+          "unlimited": true,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "fe3_e",
+          "conc": 1,
+          "conc0": 1,
+          "vmax": 1000,
+          "km": 0.1,
+          "unlimited": true,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "zn2_e",
+          "conc": 1,
+          "conc0": 1,
+          "vmax": 1000,
+          "km": 0.1,
+          "unlimited": true,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "cu2_e",
+          "conc": 1,
+          "conc0": 1,
+          "vmax": 1000,
+          "km": 0.1,
+          "unlimited": true,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "mn2_e",
+          "conc": 1,
+          "conc0": 1,
+          "vmax": 1000,
+          "km": 0.1,
+          "unlimited": true,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "cobalt2_e",
+          "conc": 1,
+          "conc0": 1,
+          "vmax": 1000,
+          "km": 0.1,
+          "unlimited": true,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "mobd_e",
+          "conc": 1,
+          "conc0": 1,
+          "vmax": 1000,
+          "km": 0.1,
+          "unlimited": true,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "ni2_e",
+          "conc": 1,
+          "conc0": 1,
+          "vmax": 1000,
+          "km": 0.1,
+          "unlimited": true,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "sel_e",
+          "conc": 1,
+          "conc0": 1,
+          "vmax": 1000,
+          "km": 0.1,
+          "unlimited": true,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "slnt_e",
+          "conc": 1,
+          "conc0": 1,
+          "vmax": 1000,
+          "km": 0.1,
+          "unlimited": true,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "tungs_e",
+          "conc": 1,
+          "conc0": 1,
+          "vmax": 1000,
+          "km": 0.1,
+          "unlimited": true,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "co2_e",
+          "conc": 1,
+          "conc0": 1,
+          "vmax": 1000,
+          "km": 0.1,
+          "unlimited": true,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        }
+      ]
+    },
+    "measured": {
+      "set": "none",
+      "tol": 0.2,
+      "ngam": 0,
+      "userName": null,
+      "edited": false,
+      "items": []
+    },
+    "context": {
+      "id": "strain:MG1655",
+      "mode": "complex",
+      "user": null
+    },
+    "perturbations": [],
+    "objective": {
+      "reaction": "BIOMASS_Ec_iML1515_core_75p37M",
+      "maximize": true,
+      "parsimonious": true,
+      "secondary": null
+    },
+    "pools": {
+      "mode": "mdf"
+    },
+    "dynamic": {
+      "hours": 24,
+      "biomass": 0.5,
+      "pool": 0.5
+    },
+    "omics": {
+      "exo": null,
+      "mtb": null,
+      "rna": null,
+      "rnaBasal": null,
+      "prot": null,
+      "mapping": {}
+    },
+    "events": [],
+    "view": {
+      "grouping": "cell",
+      "filter": "all",
+      "quantity": "carbon",
+      "layer": "pools",
+      "inactive": true,
+      "blocked": true,
+      "particles": true,
+      "adaptive": false,
+      "cbEl": "C",
+      "cofTab": "ATP"
+    }
+  },
+  "scenarios": [],
+  "compare_with": null
+}

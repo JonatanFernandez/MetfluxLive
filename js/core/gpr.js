@@ -42,11 +42,15 @@ export function gprActivity(rule, levels) {
  * among dozens of well-expressed ones is more often a measurement or annotation problem than a missing complex: in the
  * Human Protein Atlas, NDUFA6 alone would remove respiratory complex I from a quarter of all cell types (docs, section 6).
  */
-export function gprPresent(rule, off, { complexes = false, minSize = 5, minShare = 0.8 } = {}) {
+export function gprPresent(rule, off, opts = {}) {
   if (!rule) return true;
-  let ast = cache.get(rule);
-  if (ast === undefined) cache.set(rule, (ast = parse(rule)));
-  const flat = (n, op, out = []) => { if (Array.isArray(n) && n[0] === op) { flat(n[1], op, out); flat(n[2], op, out); } else out.push(n); return out; };
+  return presenceEval(ast(rule), off, opts);
+}
+
+const ast = (rule) => { let a = cache.get(rule); if (a === undefined) cache.set(rule, (a = parse(rule))); return a; };
+const flat = (n, op, out = []) => { if (Array.isArray(n) && n[0] === op) { flat(n[1], op, out); flat(n[2], op, out); } else out.push(n); return out; };
+
+function presenceEval(node, off, { complexes = false, minSize = 5, minShare = 0.8 } = {}) {
   const ev = (n) => {
     if (typeof n === "string") return !off.has(n);
     if (!n) return true;
@@ -54,5 +58,40 @@ export function gprPresent(rule, off, { complexes = false, minSize = 5, minShare
     const parts = flat(n, "and"), ok = parts.filter(ev).length;
     return complexes && parts.length >= minSize ? ok >= minShare * parts.length : ok === parts.length;
   };
-  return ev(ast);
+  return ev(node);
+}
+
+const nodeGenes = (n) => {
+  const out = [];
+  const walk = (x) => { if (typeof x === "string") out.push(x); else if (Array.isArray(x)) { walk(x[1]); walk(x[2]); } };
+  walk(n);
+  return [...new Set(out)];
+};
+
+/** The genes named in a rule, in order, without the operators. */
+export const gprGenes = (rule) => (rule ? nodeGenes(ast(rule)) : []);
+
+/** A sub-rule back as text, with the outermost parentheses dropped ("(A and B)" -> "A and B"). */
+function nodeText(n) {
+  if (typeof n === "string") return n;
+  if (!n) return "";
+  return flat(n, n[0]).map((x) => (typeof x === "string" ? x : `(${nodeText(x)})`)).join(` ${n[0]} `);
+}
+
+/**
+ * Why a reaction has no enzyme left: one entry per alternative (top-level "or" branch) that fails, naming the
+ * genes of that branch which are off. `off` must be the same set blockedReactions() was given, and `opts` the
+ * same mode, or the explanation will not match what the simulation actually blocked.
+ * nParts counts the subunits of the branch and nFail how many of them fail, which is not the same as the number
+ * of missing genes: in "(A or B) and C" the isoform pair is ONE subunit, so A and B both being absent still
+ * breaks only one of the two.
+ * @returns [{ branch: "SDHA and SDHB", missing: ["SDHB"], nParts: 2, nFail: 1 }] — empty when the rule holds.
+ */
+export function gprBlockReason(rule, off, opts = {}) {
+  if (!rule || presenceEval(ast(rule), off, opts)) return [];
+  return flat(ast(rule), "or").filter((b) => !presenceEval(b, off, opts)).map((b) => {
+    const parts = flat(b, "and");
+    return { branch: nodeText(b), missing: nodeGenes(b).filter((g) => off.has(g)),
+      nParts: parts.length, nFail: parts.filter((p) => !presenceEval(p, off, opts)).length };
+  });
 }

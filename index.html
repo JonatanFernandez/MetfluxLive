@@ -145,6 +145,7 @@
         </div>
         <p class="hint" id="ctxNote"></p>
         <p class="hint"><button type="button" id="ctxGotoRna" class="link" data-i18n="ctx.gotoRna" data-i18n-title="ctx.gotoRnaTitle"></button></p>
+        <p class="hint" id="ctxExploreLine" hidden><button type="button" id="ctxExploreBtn" class="link"></button></p>
       </section>
       <section id="secMedium" class="fold folded" data-task="sim">
         <h2><span data-i18n="h.medium"></span> <span class="sec-status" id="stMedium"></span> <button id="resetMedium" class="link" data-i18n="h.reset" data-i18n-title="h.resetTitle"></button></h2>
@@ -210,7 +211,6 @@
           <div id="perturbResults" class="dropdown" hidden></div>
         </div>
         <div id="perturbList"></div>
-        <details id="ctxExplore" hidden><summary></summary><div id="ctxExploreBox"></div></details>
         <details id="simScreens" class="sec2"><summary data-i18n="scr.groupTitle"></summary>
           <div class="mode-only" data-only="steady" hidden><span data-i18n="mode.onlySteady"></span> <button type="button" class="link" data-switchmode="steady" data-i18n="mode.switchSteady"></button></div>
           <div class="row"><button id="geneScreen" class="link" data-i18n="scr.button" data-i18n-title="scr.title"></button> <a class="link" data-docs="screen" target="_blank" data-i18n="obj.help"></a></div>
@@ -320,6 +320,7 @@
           <div class="data-mode-h"><b data-i18n="data.rnaBasalTitle"></b> <a class="link" data-docs="userdata" target="_blank" data-i18n="obj.help"></a></div>
           <p class="hint" data-i18n="data.rnaBasalHint"></p>
           <button id="rnaOpen" data-i18n="rna.open" data-i18n-title="rna.openTitle"></button>
+          <details id="rnaBasalPrev" hidden><summary></summary><div id="rnaBasalPrevBox"></div></details>
         </div>
         <div class="data-mode">
           <div class="data-mode-h"><b data-i18n="data.rnaDiffTitle"></b> <a class="link" data-docs="regulators" target="_blank" data-i18n="obj.help"></a></div>
@@ -332,6 +333,7 @@
           <button id="regClear" class="link" data-i18n="reg.clear"></button>
         </div>
         <p class="hint" id="regMarkTxt"></p>
+        <details id="regPrev" hidden><summary></summary><div id="regPrevBox"></div></details>
       </section>
       <section id="secProt" class="fold folded" data-task="data">
         <h2><span data-i18n="data.protTitle"></span> <span class="sec-status" id="stProt"></span></h2>
@@ -347,6 +349,7 @@
           <button id="phosphoOpen" data-i18n="prot.openPhospho" data-i18n-title="prot.openPhosphoTitle"></button>
         </div>
         <p class="hint" id="protNote"></p>
+        <details id="protPrev" hidden><summary></summary><div id="protPrevBox"></div></details>
       </section>
     </aside>
     <div class="resizer" id="resLeft" role="separator" aria-orientation="vertical" tabindex="0" data-i18n-title="h.resize"></div>
@@ -458,6 +461,30 @@
     </form>
   </dialog>
 
+  <dialog id="medCalcDialog" class="editor">
+    <form method="dialog">
+      <header><h3 data-i18n="medcalc.title"></h3><button class="icon" value="cancel" data-i18n-aria="h.close">✕</button></header>
+      <p class="hint" data-i18n-html="medcalc.hint"></p>
+      <div class="ed-grid">
+        <label style="grid-column:1/-1"><span data-i18n="medcalc.met"></span><select id="mcMetSel"></select></label>
+        <label><span data-i18n="medcalc.conc"></span><input id="mcVal" type="number" step="any" min="0" value="5.5"></label>
+        <label><span data-i18n="medcalc.unit"></span><select id="mcUnit">
+          <option value="mM">mM</option>
+          <option value="uM">µM</option>
+          <option value="gL">g/L</option>
+          <option value="mgL">mg/L</option>
+          <option value="pct">% w/v (g/100 mL)</option>
+        </select></label>
+        <label><span data-i18n="medcalc.mw"></span><input id="mcMw" type="number" step="any" min="0.1" value="180.16"></label>
+        <label><span data-i18n="medcalc.vmax"></span><input id="mcVmax" type="number" step="any" min="0" value="0.6"></label>
+        <label><span data-i18n="medcalc.km"></span><input id="mcKm" type="number" step="any" min="0.000001" value="1.5"></label>
+        <label><span data-i18n="medcalc.pgCell"></span><input id="mcPgCell" type="number" step="any" min="0.01" value="300"></label>
+      </div>
+      <div id="mcOut" class="note" style="margin:10px 0 4px;line-height:1.55"></div>
+      <footer><span class="spacer"></span><button value="cancel" data-i18n="h.close"></button><button type="button" id="mcApply" class="primary" data-i18n="medcalc.apply" disabled></button></footer>
+    </form>
+  </dialog>
+
   <dialog id="rxnDialog" class="editor">
     <form method="dialog">
       <header><h3 id="rxnTitle"></h3><a class="link" href="docs.html" data-docs="editing" target="_blank" rel="noopener" data-i18n="ed.requirements"></a><button class="icon" value="cancel" data-i18n-aria="h.close">✕</button></header>
@@ -550,6 +577,13 @@
     </form>
   </dialog>
 
+  <dialog id="ctxExploreDialog" class="editor ctt-dlg">
+    <form method="dialog">
+      <header><h3 id="ctxExploreTitle"></h3><a class="link" data-docs="contexts" target="_blank" data-i18n="obj.help"></a><button class="icon" value="cancel" data-i18n-aria="h.close">✕</button></header>
+      <div id="ctxExploreBox"></div>
+      <footer><span style="flex:1"></span><button class="primary" value="close" data-i18n="sess.close"></button></footer>
+    </form>
+  </dialog>
   <dialog id="rnaDialog" class="editor">
     <form method="dialog" id="rnaForm">
       <header><h3 data-i18n="rna.title"></h3><button class="icon" value="cancel" data-i18n-aria="h.close">✕</button></header>
@@ -635,10 +669,11 @@
       </div>
     </form>
   </dialog>
-  <dialog id="demoDialog" class="editor">
+  <dialog id="demoDialog" class="editor demo-dlg">
     <form method="dialog">
       <header><h3 data-i18n="demo.title"></h3><button class="icon" value="cancel" data-i18n-aria="h.close">✕</button></header>
       <p class="hint" data-i18n="demo.intro"></p>
+      <div id="demoFilters"></div>
       <div id="demoList"></div>
     </form>
   </dialog>

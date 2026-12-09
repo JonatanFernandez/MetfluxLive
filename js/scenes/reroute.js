@@ -7,7 +7,7 @@
  * blocked/source reactions on the left -> bridging metabolites -> compensating reactions ->
  * private cofactor shuttles -> cofactor recyclers on the right.
  */
-export function buildRerouteScene({ model, index }, result) {
+export function buildRerouteScene({ model, index }, result, opts = {}) {
   if (!result?.rxns?.length) return { scene: null, rxnNodeIdx: new Map() };
 
   const rxnSet = new Set(result.rxns.map((r) => r.j));
@@ -33,7 +33,11 @@ export function buildRerouteScene({ model, index }, result) {
     }
   }
 
-  // Compute column index for every node (even columns = reactions at 2*hop, odd columns = bridging mets).
+  // Compute column index for every node.
+  // In standard mode: even columns = reactions at 2*hop, odd columns = bridging mets.
+  // In adaptive mode (`opts.adaptiveCenter`): pin the chosen reaction/metabolite at column 0 (0, 0)
+  // and fan upstream nodes left (negative columns) and downstream/compensating nodes right (positive columns),
+  // preserving 100 % of `result.rxns` and `result.mets`.
   const colOf = new Map(); // key "r:<j>" | "m:<m>" -> float column
   const adjKey = new Map(); // bipartite adjacency for barycenter ordering
   const addAdj = (a, b) => {
@@ -42,8 +46,6 @@ export function buildRerouteScene({ model, index }, result) {
     adjKey.get(a).add(b);
     adjKey.get(b).add(a);
   };
-
-  for (const rInfo of result.rxns) colOf.set(`r:${rInfo.j}`, 2 * rInfo.hop);
 
   // Track which reactions touch each included metabolite (using actual model stoichiometry).
   const rxnsTouchingMet = new Map();
@@ -58,16 +60,67 @@ export function buildRerouteScene({ model, index }, result) {
     }
   }
 
-  for (const [m, list] of rxnsTouchingMet) {
-    if (!list.length) { colOf.set(`m:${m}`, 1); continue; }
-    const hops = list.map((x) => hopByRxn.get(x.j) ?? 0);
-    const minH = Math.min(...hops), maxH = Math.max(...hops);
-    if (minH !== maxH) {
-      colOf.set(`m:${m}`, minH + maxH); // exact midpoint column between 2*minH and 2*maxH
-    } else {
-      // Same hop: place substrates slightly left, products slightly right of that hop column
-      const avgSign = list.reduce((s, x) => s + Math.sign(x.c), 0);
-      colOf.set(`m:${m}`, 2 * minH + (avgSign < 0 ? -0.9 : 0.9));
+  const ac = opts?.adaptiveCenter || null;
+  const centerKey = ac && (ac.type === "rxn" ? (rxnSet.has(ac.ref) ? `r:${ac.ref}` : null) : (metIds.has(ac.ref) ? `m:${ac.ref}` : null));
+  const rxnInfoByJ = new Map(result.rxns.map((x) => [x.j, x]));
+
+  if (centerKey) {
+    // Adaptive centered layout: BFS from centerKey, assigning upstream neighbors left (-1) and downstream right (+1).
+    const dist = new Map([[centerKey, 0]]);
+    const side = new Map([[centerKey, 0]]);
+    const queue = [centerKey];
+    const dirSign = (j) => {
+      const info = rxnInfoByJ.get(j);
+      if (!info) return 1;
+      const v = Math.abs(info.vCur) > 1e-9 ? info.vCur : info.vRef;
+      return v < -1e-9 ? -1 : 1;
+    };
+    while (queue.length) {
+      const u = queue.shift();
+      const du = dist.get(u);
+      for (const nb of (adjKey.get(u) || [])) {
+        if (dist.has(nb)) continue;
+        dist.set(nb, du + 1);
+        let s = side.get(u);
+        if (du === 0) {
+          if (ac.type === "rxn") {
+            const j = ac.ref, m = +nb.slice(2), r = model.rxns[j];
+            const qi = r.m.indexOf(m);
+            const eff = (qi >= 0 ? r.c[qi] : 1) * dirSign(j);
+            s = eff < 0 ? -1 : 1;
+          } else {
+            const m = ac.ref, j = +nb.slice(2), r = model.rxns[j];
+            const qi = r.m.indexOf(m);
+            const eff = (qi >= 0 ? r.c[qi] : 1) * dirSign(j);
+            s = eff > 0 ? -1 : 1; // producers on the left, consumers on the right
+          }
+        }
+        side.set(nb, s || 1);
+        queue.push(nb);
+      }
+    }
+    const maxDist = Math.max(1, ...dist.values());
+    for (const rInfo of result.rxns) {
+      const k = `r:${rInfo.j}`;
+      colOf.set(k, dist.has(k) ? side.get(k) * dist.get(k) : maxDist + 1);
+    }
+    for (const m of metIds) {
+      const k = `m:${m}`;
+      colOf.set(k, dist.has(k) ? side.get(k) * dist.get(k) : maxDist + 1);
+    }
+  } else {
+    for (const rInfo of result.rxns) colOf.set(`r:${rInfo.j}`, 2 * rInfo.hop);
+    for (const [m, list] of rxnsTouchingMet) {
+      if (!list.length) { colOf.set(`m:${m}`, 1); continue; }
+      const hops = list.map((x) => hopByRxn.get(x.j) ?? 0);
+      const minH = Math.min(...hops), maxH = Math.max(...hops);
+      if (minH !== maxH) {
+        colOf.set(`m:${m}`, minH + maxH); // exact midpoint column between 2*minH and 2*maxH
+      } else {
+        // Same hop: place substrates slightly left, products slightly right of that hop column
+        const avgSign = list.reduce((s, x) => s + Math.sign(x.c), 0);
+        colOf.set(`m:${m}`, 2 * minH + (avgSign < 0 ? -0.9 : 0.9));
+      }
     }
   }
 
@@ -122,8 +175,9 @@ export function buildRerouteScene({ model, index }, result) {
 
   const minC = cols.length ? cols[0].c : 0;
   const maxC = cols.length ? cols[cols.length - 1].c : 0;
-  const midC = (minC + maxC) / 2;
+  const midC = centerKey ? 0 : (minC + maxC) / 2;
   const xOf = (c) => (c - midC) * DX;
+  if (centerKey) yPos.set(centerKey, 0);
 
   // Check if multiple compartments appear for any metabolite base so we only show [c] when helpful.
   const compCountByBase = new Map();
@@ -201,6 +255,7 @@ export function buildRerouteScene({ model, index }, result) {
     scene: {
       kind: "sub",
       reroute: true,
+      adaptive: !!centerKey,
       nodes,
       edges,
     },

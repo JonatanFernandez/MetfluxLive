@@ -1,0 +1,814 @@
+{
+  "format": "metfluxlive-session",
+  "version": 1,
+  "app": "MetfluxLive",
+  "created": "2026-12-09T17:43:12.270Z",
+  "model": {
+    "slug": "human-gem",
+    "id": "HumanGEM",
+    "version": "2.1.1"
+  },
+  "model_edits": {
+    "format": "metfluxlive-model-edits",
+    "version": 1,
+    "model": {
+      "id": "HumanGEM",
+      "version": "2.1.1",
+      "slug": "human-gem"
+    },
+    "created": "2026-12-09T17:43:12.270Z",
+    "operations": []
+  },
+  "settings": {
+    "mode": "steady",
+    "medium": {
+      "id": "defaultSerum",
+      "name": "defaultSerum",
+      "saved": null,
+      "components": [
+        {
+          "met": "MAM01965e",
+          "conc": 5.5,
+          "conc0": 5.5,
+          "vmax": 0.6,
+          "km": 1.5,
+          "unlimited": false,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM01975e",
+          "conc": 2,
+          "conc0": 2,
+          "vmax": 0.12,
+          "km": 0.5,
+          "unlimited": false,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM02630e",
+          "conc": 0.2,
+          "conc0": 0.2,
+          "vmax": 2.5,
+          "km": 0.005,
+          "unlimited": false,
+          "hold": true,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM01365e",
+          "conc": 0.4,
+          "conc0": 0.4,
+          "vmax": 0.03,
+          "km": 0.1,
+          "unlimited": false,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM02125e",
+          "conc": 0.2,
+          "conc0": 0.2,
+          "vmax": 0.01,
+          "km": 0.1,
+          "unlimited": false,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM02426e",
+          "conc": 0.8,
+          "conc0": 0.8,
+          "vmax": 0.03,
+          "km": 0.1,
+          "unlimited": false,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM02471e",
+          "conc": 0.2,
+          "conc0": 0.2,
+          "vmax": 0.01,
+          "km": 0.1,
+          "unlimited": false,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM02724e",
+          "conc": 0.4,
+          "conc0": 0.4,
+          "vmax": 0.012,
+          "km": 0.1,
+          "unlimited": false,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM03089e",
+          "conc": 0.08,
+          "conc0": 0.08,
+          "vmax": 0.004,
+          "km": 0.05,
+          "unlimited": false,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM03101e",
+          "conc": 0.4,
+          "conc0": 0.4,
+          "vmax": 0.012,
+          "km": 0.1,
+          "unlimited": false,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM01307e",
+          "conc": 0.1,
+          "conc0": 0.1,
+          "vmax": 0.02,
+          "km": 0.1,
+          "unlimited": false,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM01986e",
+          "conc": 0.4,
+          "conc0": 0.4,
+          "vmax": 0.02,
+          "km": 0.1,
+          "unlimited": false,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM02896e",
+          "conc": 0.4,
+          "conc0": 0.4,
+          "vmax": 0.04,
+          "km": 0.1,
+          "unlimited": false,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM02993e",
+          "conc": 0.8,
+          "conc0": 0.8,
+          "vmax": 0.02,
+          "km": 0.1,
+          "unlimited": false,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM01370e",
+          "conc": 0.1,
+          "conc0": 0.1,
+          "vmax": 0.01,
+          "km": 0.1,
+          "unlimited": false,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM01974e",
+          "conc": 0.1,
+          "conc0": 0.1,
+          "vmax": 0.01,
+          "km": 0.1,
+          "unlimited": false,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM01369e",
+          "conc": 0.1,
+          "conc0": 0.1,
+          "vmax": 0.01,
+          "km": 0.1,
+          "unlimited": false,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM02184e",
+          "conc": 0.8,
+          "conc0": 0.8,
+          "vmax": 0.03,
+          "km": 0.1,
+          "unlimited": false,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM02360e",
+          "conc": 0.8,
+          "conc0": 0.8,
+          "vmax": 0.03,
+          "km": 0.1,
+          "unlimited": false,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM02770e",
+          "conc": 0.3,
+          "conc0": 0.3,
+          "vmax": 0.01,
+          "km": 0.1,
+          "unlimited": false,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM03135e",
+          "conc": 0.8,
+          "conc0": 0.8,
+          "vmax": 0.03,
+          "km": 0.1,
+          "unlimited": false,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM01628e",
+          "conc": 0.2,
+          "conc0": 0.2,
+          "vmax": 0.01,
+          "km": 0.1,
+          "unlimited": false,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM01629e",
+          "conc": 0.2,
+          "conc0": 0.2,
+          "vmax": 0.005,
+          "km": 0.1,
+          "unlimited": false,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM01513e",
+          "conc": 0.03,
+          "conc0": 0.03,
+          "vmax": 0.01,
+          "km": 0.01,
+          "unlimited": false,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM02171e",
+          "conc": 0.04,
+          "conc0": 0.04,
+          "vmax": 0.005,
+          "km": 0.01,
+          "unlimited": false,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM02982e",
+          "conc": 0.01,
+          "conc0": 0.01,
+          "vmax": 0.001,
+          "km": 0.005,
+          "unlimited": false,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM01830e",
+          "conc": 0.01,
+          "conc0": 0.01,
+          "vmax": 0.001,
+          "km": 0.005,
+          "unlimited": false,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM01401e",
+          "conc": 0.001,
+          "conc0": 0.001,
+          "vmax": 0.001,
+          "km": 0.0005,
+          "unlimited": false,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM02680e",
+          "conc": 0.01,
+          "conc0": 0.01,
+          "vmax": 0.001,
+          "km": 0.005,
+          "unlimited": false,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM02583e",
+          "conc": 0.03,
+          "conc0": 0.03,
+          "vmax": 0.002,
+          "km": 0.01,
+          "unlimited": false,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM02817e",
+          "conc": 0.02,
+          "conc0": 0.02,
+          "vmax": 0.001,
+          "km": 0.01,
+          "unlimited": false,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM02842e",
+          "conc": 0.001,
+          "conc0": 0.001,
+          "vmax": 0.001,
+          "km": 0.0005,
+          "unlimited": false,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM02159e",
+          "conc": 0.03,
+          "conc0": 0.03,
+          "vmax": 0.002,
+          "km": 0.01,
+          "unlimited": false,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM02996e",
+          "conc": 0.003,
+          "conc0": 0.003,
+          "vmax": 0.001,
+          "km": 0.001,
+          "unlimited": false,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM01361e",
+          "conc": 0.001,
+          "conc0": 0.001,
+          "vmax": 0.0005,
+          "km": 0.0005,
+          "unlimited": false,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM02394e",
+          "conc": 0.001,
+          "conc0": 0.001,
+          "vmax": 0.0005,
+          "km": 0.0005,
+          "unlimited": false,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM02387e",
+          "conc": 0.05,
+          "conc0": 0.05,
+          "vmax": 0.004,
+          "km": 0.02,
+          "unlimited": false,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM02389e",
+          "conc": 0.05,
+          "conc0": 0.05,
+          "vmax": 0.004,
+          "km": 0.02,
+          "unlimited": false,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM02833e",
+          "conc": 0.001,
+          "conc0": 0.001,
+          "vmax": 0.0005,
+          "km": 0.0005,
+          "unlimited": false,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM01327e",
+          "conc": 0.001,
+          "conc0": 0.001,
+          "vmax": 0.0005,
+          "km": 0.0005,
+          "unlimited": false,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM01935e",
+          "conc": 0.001,
+          "conc0": 0.001,
+          "vmax": 0.0005,
+          "km": 0.0005,
+          "unlimited": false,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM02040e",
+          "conc": 1,
+          "conc0": 1,
+          "vmax": 1000,
+          "km": 0.1,
+          "unlimited": true,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM02039e",
+          "conc": 1,
+          "conc0": 1,
+          "vmax": 1000,
+          "km": 0.1,
+          "unlimited": true,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM02751e",
+          "conc": 1,
+          "conc0": 1,
+          "vmax": 1000,
+          "km": 0.1,
+          "unlimited": true,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM02946e",
+          "conc": 1,
+          "conc0": 1,
+          "vmax": 1000,
+          "km": 0.1,
+          "unlimited": true,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM01821e",
+          "conc": 1,
+          "conc0": 1,
+          "vmax": 1000,
+          "km": 0.1,
+          "unlimited": true,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM02519e",
+          "conc": 1,
+          "conc0": 1,
+          "vmax": 1000,
+          "km": 0.1,
+          "unlimited": true,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM02200e",
+          "conc": 1,
+          "conc0": 1,
+          "vmax": 1000,
+          "km": 0.1,
+          "unlimited": true,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM01413e",
+          "conc": 1,
+          "conc0": 1,
+          "vmax": 1000,
+          "km": 0.1,
+          "unlimited": true,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM02482e",
+          "conc": 1,
+          "conc0": 1,
+          "vmax": 1000,
+          "km": 0.1,
+          "unlimited": true,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM01442e",
+          "conc": 1,
+          "conc0": 1,
+          "vmax": 1000,
+          "km": 0.1,
+          "unlimited": true,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM02046e",
+          "conc": 1,
+          "conc0": 1,
+          "vmax": 1000,
+          "km": 0.1,
+          "unlimited": true,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM02174e",
+          "conc": 1,
+          "conc0": 1,
+          "vmax": 1000,
+          "km": 0.1,
+          "unlimited": true,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM02348e",
+          "conc": 0.005,
+          "conc0": 0.005,
+          "vmax": 0.0005,
+          "km": 0.001,
+          "unlimited": false,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM01450e",
+          "conc": 0.1,
+          "conc0": 0.1,
+          "vmax": 0.002,
+          "km": 0.02,
+          "unlimited": false,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM02674e",
+          "conc": 0.02,
+          "conc0": 0.02,
+          "vmax": 0.002,
+          "km": 0.004,
+          "unlimited": false,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        },
+        {
+          "met": "MAM02646e",
+          "conc": 0.02,
+          "conc0": 0.02,
+          "vmax": 0.002,
+          "km": 0.004,
+          "unlimited": false,
+          "hold": false,
+          "label": null,
+          "fraction": 1
+        }
+      ]
+    },
+    "measured": {
+      "set": "hek293",
+      "tol": 0.2,
+      "ngam": 0,
+      "userName": null,
+      "edited": false,
+      "items": [
+        {
+          "met": "MAM01965e",
+          "rate": 0.528
+        },
+        {
+          "met": "MAM02403e",
+          "rate": -0.695
+        },
+        {
+          "met": "MAM02630e",
+          "rate": 0.335
+        },
+        {
+          "met": "MAM02579e",
+          "rate": -0.017
+        },
+        {
+          "met": "MAM01975e",
+          "rate": 0.029
+        },
+        {
+          "met": "MAM02896e",
+          "rate": 0.037
+        },
+        {
+          "met": "MAM02360e",
+          "rate": 0.019
+        },
+        {
+          "met": "MAM01365e",
+          "rate": 0.016
+        },
+        {
+          "met": "MAM03135e",
+          "rate": 0.014
+        },
+        {
+          "met": "MAM02184e",
+          "rate": 0.013
+        },
+        {
+          "met": "MAM02426e",
+          "rate": 0.012
+        },
+        {
+          "met": "MAM02993e",
+          "rate": 0.0084
+        },
+        {
+          "met": "MAM01370e",
+          "rate": 0.0063
+        },
+        {
+          "met": "MAM02724e",
+          "rate": 0.0058
+        },
+        {
+          "met": "MAM02471e",
+          "rate": 0.0049
+        },
+        {
+          "met": "MAM03101e",
+          "rate": 0.0046
+        },
+        {
+          "met": "MAM01369e",
+          "rate": 0.0041
+        },
+        {
+          "met": "MAM02125e",
+          "rate": 0.0032
+        },
+        {
+          "met": "MAM03089e",
+          "rate": 0.0015
+        },
+        {
+          "met": "MAM01974e",
+          "rate": -0.0096
+        },
+        {
+          "met": "MAM02658e",
+          "rate": -0.009
+        },
+        {
+          "met": "MAM01986e",
+          "rate": -0.0062
+        },
+        {
+          "met": "MAM02770e",
+          "rate": -0.0038
+        }
+      ]
+    },
+    "context": {
+      "id": "hpa_line:HEK293",
+      "mode": "complex",
+      "user": null
+    },
+    "perturbations": [],
+    "objective": {
+      "reaction": "MFL_biomass_nocof",
+      "maximize": true,
+      "parsimonious": true,
+      "secondary": null
+    },
+    "pools": {
+      "mode": "both"
+    },
+    "dynamic": {
+      "hours": 24,
+      "biomass": 0.5,
+      "pool": 0.5
+    },
+    "omics": {
+      "exo": null,
+      "mtb": {
+        "table": "metabolite\tprod_1\tprod_2\tprod_3\tprod_4\tpar_1\tpar_2\tpar_3\tpar_4\ngroup\tproducer\tproducer\tproducer\tproducer\tparent\tparent\tparent\tparent\nNAD+\t0.6868\t0.69019\t0.72062\t0.79426\t0.70164\t0.7403\t0.77258\t0.85817\nAMP\t0.096447\t0.076582\t0.07737\t0.082844\t0.056758\t0.040292\t0.051835\t0.038755\nGDP\t0.16436\t0.15209\t0.14961\t0.1555\t0.14119\t0.12926\t0.14253\t0.14224\nNADP+\t0.087344\t0.0811\t0.074047\t0.073669\t0.092252\t0.085667\t0.088394\t0.088914\nCTP\t0.76248\t0.75126\t0.75704\t0.74557\t0.87618\t0.88547\t0.90235\t0.91547\nUDP-glucuronate\t0.039851\t0.04041\t0.037078\t0.033517\t0.089863\t0.093999\t0.089417\t0.086496\nADP\t0.83756\t0.75572\t0.77579\t0.8128\t0.87175\t0.89408\t0.96329\t0.97539\nUTP\t1.7868\t1.7105\t1.6851\t1.52\t1.9129\t1.9037\t1.9424\t1.9161\nGTP\t1.2885\t1.2985\t1.3476\t1.3974\t1.5026\t1.5925\t1.5693\t1.6188\nATP\t5.1411\t5.1399\t5.254\t5.5141\t5.9296\t6.3729\t6.4717\t6.7516\naspartate\t1.9282\t1.8324\t1.8079\t2.0908\t1.7287\t1.733\t1.8889\t2.1315\nglutamate\t30.006\t28.143\t29.126\t31.876\t31.993\t31.586\t35.202\t36.655\nasparagine\t1.1226\t0.73578\t0.62702\t0.41276\t1.2316\t0.84348\t0.67071\t0.44418\nserine\t28.757\t24.95\t23.104\t19.711\t26.987\t23.639\t23.385\t20.934\nglutamine\t8.0001\t8.1516\t8.7591\t10.729\t10.178\t11.734\t13.721\t18.677\nhistidine\t0.83164\t0.73859\t0.67649\t0.52439\t0.77741\t0.70216\t0.67337\t0.49475\nglycine\t14.462\t12.69\t11.977\t12.036\t14.163\t12.185\t12.468\t14.887\nthreonine\t7.8587\t7.0029\t6.6328\t6.0625\t7.4556\t6.7283\t6.8603\t6.7128\narginine\t2.2335\t2.0038\t1.9713\t1.9528\t2.3619\t2.2299\t2.308\t2.3478\nalanine\t9.9602\t13.187\t16.379\t27.063\t11.277\t16.004\t21.442\t37.884\ntyrosine\t1.3162\t1.1498\t1.0553\t0.79899\t1.4956\t1.305\t1.2366\t0.86784\nvaline\t4.3273\t4.1561\t4.0998\t3.9595\t4.6229\t4.5445\t4.755\t4.5257\nmethionine\t3.6455\t3.3868\t3.265\t3.0258\t3.7787\t3.5265\t3.5868\t3.2733\ntryptophan\t0.71978\t0.68558\t0.68047\t0.62637\t0.7979\t0.77909\t0.79708\t0.68719\nphenylalanine\t2.2799\t2.0991\t1.9951\t1.7709\t2.415\t2.2371\t2.2328\t1.8429\nisoleucine\t4.4907\t4.3149\t4.2564\t4.1377\t4.7779\t4.6403\t4.8174\t4.4845\nornithine\t0.126\t0.28221\t0.30152\t0.36936\t0.10979\t0.28763\t0.32986\t0.41763\nleucine\t7.2846\t6.814\t6.6073\t6.2222\t7.6997\t7.2852\t7.4578\t6.7536\nlysine\t1.2016\t1.1072\t1.0892\t1.0486\t1.2317\t1.1831\t1.2159\t1.2203\nproline\t5.5826\t5.9314\t6.7273\t8.258\t6.1262\t8.8143\t8.6621\t9.8791\nL-lactate\t0.96328\t0.91507\t0.87186\t0.87642\t1.0839\t1.0052\t1.0146\t1.1238\ncis-aconitate\t1.3199\t0.70024\t0.34699\t0.96815\t1.3653\t0.70028\t0.53304\t0.98746\nisocitrate\t0.65826\t0.8062\t0.36566\t2.0552\t0.99623\t0.8009\t0.7359\t2.4037\ncitrate\t0.78673\t0.99048\t0.68349\t2.4849\t1.2042\t1.1008\t1.4146\t2.7783\nfumarate\t1.1664\t0.95911\t0.80509\t0.87438\t1.2948\t1.0784\t1.0213\t0.91618\nsuccinate\t1.736\t1.0895\t0.80422\t0.83747\t1.8313\t1.0628\t0.87031\t0.86833\nOAA\t0.85589\t1.2099\t1.3491\t0.82185\t0.75162\t1.3413\t1.5188\t0.75115\nmalate\t1.2205\t0.99135\t0.8387\t0.82764\t1.3539\t1.0614\t1.0112\t0.87856\nAKG\t1.5642\t1.0062\t0.75777\t0.89326\t1.691\t1.1357\t0.96607\t0.88133\npyruvate\t1.1035\t0.95976\t0.77402\t1.3793\t1.0564\t0.87299\t0.87605\t1.1779\nPEP\t1.0808\t0.91\t0.80614\t1.1869\t1.0408\t0.90874\t1.0019\t1.1702\nglyceraldehyde-3-phosphate\t1.3662\t1.193\t0.99554\t0.41153\t1.5444\t0.86135\t0.63558\t0.42503\nDHAP\t1.7478\t1.1224\t0.76621\t0.85463\t1.92\t1.2057\t0.98116\t0.86323\n3-phospho-D-glycerate|2-phospho-D-glycerate\t0.27679\t0.85712\t1.2808\t1.1823\t0.25987\t1.1414\t1.7069\t1.3652\nglucose-1-phosphate\t1.158\t1.1612\t1.0412\t0.6764\t1.2643\t0.91471\t0.826\t0.65758\nglucose-6-phosphate\t1.3402\t1.018\t0.98942\t1.0507\t1.3509\t0.9231\t1.0262\t0.83132\nfructose-6-phosphate\t3.4083\t1.6747\t0.6887\t1.5577\t3.335\t1.5211\t0.81269\t0.78151\nfructose-1,6-bisphosphate\t0.30469\t0.65271\t0.821\t0.9479\t0.71063\t2.0152\t2.7914\t1.6176\nribose-5-phosphate\t1.3889\t1.306\t1.0593\t0.30569\t1.3013\t0.91346\t0.60768\t0.37489\nribulose-5-phosphate\t1.1496\t0.74232\t0.45355\t1.4351\t1.3598\t0.98788\t1.0264\t1.3169\nD-xylulose-5-phosphate\t1.712\t1.0517\t0.73826\t1.4807\t1.5489\t1.0668\t0.85661\t1.524\nUDP-glucose\t1.2768\t0.95825\t0.78328\t0.89813\t1.3496\t1.0305\t0.97595\t0.95826",
+        "mode": "matrix",
+        "patternA": "producer",
+        "patternB": "parent",
+        "matrixUnit": "rel",
+        "matrixPinMdf": true,
+        "absUnit": "mM",
+        "diffCenter": false,
+        "absPinMdf": true,
+        "overlay": true
+      },
+      "rna": null,
+      "rnaBasal": null,
+      "prot": null,
+      "mapping": {}
+    },
+    "events": [],
+    "view": {
+      "grouping": "cell",
+      "filter": "all",
+      "quantity": "carbon",
+      "layer": "mtb",
+      "inactive": true,
+      "blocked": true,
+      "particles": true,
+      "adaptive": false,
+      "cbEl": "C",
+      "cofTab": "ATP"
+    }
+  },
+  "scenarios": [],
+  "compare_with": null
+}
