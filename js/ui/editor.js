@@ -395,7 +395,7 @@ export function createEditor(app) {
 
   function openMetDialog({ op = null, index = -1, base = null, onDone = null } = {}) {
     const dlg = $("metDialog"), model = S.model;
-    M = { index, onDone, kind: op?.base || base !== null ? "comp" : "new", base: op?.base || (base !== null ? model.bases[base].id : null), comp: op?.comp || "c", name: op?.name || "", formula: op?.formula || "", charge: op?.charge ?? "", smiles: op?.smiles || "", structure: op?.structure || null, smilesFormula: null };
+    M = { index, id: op?.id || null, onDone, kind: op?.base || base !== null ? "comp" : "new", base: op?.base || (base !== null ? model.bases[base].id : null), comp: op?.comp || "c", name: op?.name || "", formula: op?.formula || "", charge: op?.charge ?? "", smiles: op?.smiles || "", structure: op?.structure || null, smilesFormula: null };
     const cs = $("mtComp"); cs.textContent = "";
     for (const [cid, cname] of Object.entries(model.compartments)) cs.add(new Option(`${cid} · ${cname}`, cid));
     cs.value = M.comp;
@@ -445,7 +445,7 @@ export function createEditor(app) {
   function metDraft() {
     if (M.kind === "comp") return { op: "addMet", base: M.base, comp: $("mtComp").value };
     const ch = $("mtCharge").value.trim();
-    return { op: "addMet", comp: $("mtComp").value, name: $("mtName").value.trim(), formula: $("mtFormula").value.trim(), charge: ch === "" ? "" : +ch, smiles: $("mtSmiles").value.trim() ? M.smiles : "", structure: $("mtSmiles").value.trim() ? M.structure : null };
+    return { op: "addMet", ...(M.id ? { id: M.id } : {}), comp: $("mtComp").value, name: $("mtName").value.trim(), formula: $("mtFormula").value.trim(), charge: ch === "" ? "" : +ch, smiles: $("mtSmiles").value.trim() ? M.smiles : "", structure: $("mtSmiles").value.trim() ? M.structure : null };
   }
 
   function validateMet() {

@@ -296,7 +296,7 @@ function capture() {
     mode: S.mode,
     medium: {
       id: S.mediumId, name: mediumName(S.mediumId), saved: savedMedium(S.mediumId),
-      components: S.supplies.map((it) => ({ met: mid(it.met), conc: it.conc, conc0: it.conc0, vmax: it.vmax, km: it.km, unlimited: !!it.unlimited, hold: !!it.hold, label: labelIdx(it.label), fraction: it.fraction ?? 1 })),
+      components: S.supplies.map((it) => ({ met: mid(it.met), conc: it.conc, conc0: it.conc0, vmax: it.vmax, km: it.km, unlimited: !!it.unlimited, hold: !!it.hold, forced: !!it.forced, label: labelIdx(it.label), fraction: it.fraction ?? 1 })),
     },
     measured: {
       set: S.measured.set, tol: S.measured.tol, ngam: S.measured.ngam, trace: S.measured.trace,
@@ -374,7 +374,7 @@ function applySettings(o, opts = {}) {
   for (const c of o.medium.components) {
     const m = met(c.met);
     if (m === undefined) continue;
-    S.supplies.push({ met: m, conc: +c.conc, conc0: +(c.conc0 ?? c.conc), vmax: +c.vmax, km: +c.km, unlimited: !!c.unlimited, hold: !!c.hold, label: label(m, c.label), fraction: +c.fraction || 1 });
+    S.supplies.push({ met: m, conc: +c.conc, conc0: +(c.conc0 ?? c.conc), vmax: +c.vmax, km: +c.km, unlimited: !!c.unlimited, hold: !!c.hold, forced: !!c.forced, label: label(m, c.label), fraction: +c.fraction || 1 });
   }
   const set = o.measured.set === "user" || MEASURED_SETS.some((x) => x.id === o.measured.set) ? o.measured.set : "none";
   S.measured = {
@@ -1633,16 +1633,34 @@ const designPresetCache = new Map();
 /** Everything a demo is allowed to do, each one the function a click would reach. */
 function demoApi() {
   const settle = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-  const DLG_IDS = { exo: "exoDialog", mtb: "mtbDialog", reg: "regDialog", rna: "rnaDialog", prot: "protDialog", medcalc: "medCalcDialog" };
+  const DLG_IDS = { exo: "exoDialog", mtb: "mtbDialog", reg: "regDialog", rna: "rnaDialog", prot: "protDialog", medcalc: "medCalcDialog", editRxn: "rxnDialog", editMet: "metDialog" };
   const closeAllDialogs = () => {
     for (const id of Object.values(DLG_IDS)) if ($(id)?.open) $(id).close();
     document.querySelector("dialog.design[open]")?.close();
   };
   // Non-destructive modal & view switcher for tour Back/Next: re-opens dialogs, zooms pathways, or selects hits.
   const onStep = async (step) => {
+    if (step.editMode !== undefined && S.editMode !== !!step.editMode) {
+      S.editMode = !!step.editMode;
+      $("editBtn")?.classList.toggle("on", S.editMode);
+      editor.render();
+      renderDetails();
+    }
     if (step.open !== undefined) {
       if (!step.open) { closeAllDialogs(); await settle(); }
-      else if (step.open === "design") {
+      else if (step.open === "editMet") {
+        for (const [k, id] of Object.entries(DLG_IDS)) if (k !== "editMet" && $(id)?.open) $(id).close();
+        document.querySelector("dialog.design[open]")?.close();
+        const i = S.edits.findIndex((op) => op.op === "addMet" && (op.id === step.editId || op.name === step.editId));
+        editor.openMetDialog(i >= 0 ? { op: S.edits[i], index: i } : {});
+        await settle();
+      } else if (step.open === "editRxn") {
+        for (const [k, id] of Object.entries(DLG_IDS)) if (k !== "editRxn" && $(id)?.open) $(id).close();
+        document.querySelector("dialog.design[open]")?.close();
+        const i = S.edits.findIndex((op) => (op.op === "addRxn" || op.op === "editRxn") && op.id === step.editId);
+        editor.openRxnDialog(i >= 0 ? { op: S.edits[i], index: i } : {});
+        await settle();
+      } else if (step.open === "design") {
         for (const id of Object.values(DLG_IDS)) if ($(id)?.open) $(id).close();
         const rxn = step.designRxn && S.index?.rxnIndex ? S.index.rxnIndex.get(step.designRxn) : null;
         let preset = null;
@@ -1739,6 +1757,7 @@ function demoApi() {
       cofChanged = true;
     }
     if (step.frameTime !== undefined && S.result?.frames?.length > 1) {
+      stopPlay();
       let best = 0, bestD = Infinity;
       S.result.frames.forEach((f, idx) => { const d = Math.abs(f.t - step.frameTime); if (d < bestD) { bestD = d; best = idx; } });
       if (S.frameIdx !== best) {
@@ -1778,7 +1797,18 @@ function demoApi() {
       const low = String(step.selectMet).toLowerCase();
       const cand = S.model.mets.map((m, i) => [i, m]).filter(([, m]) => !m.removed && S.model.bases[m.b].n.toLowerCase() === low);
       const pick = cand.find(([, m]) => m.c === "m") || cand.find(([, m]) => m.c === "c") || cand[0];
-      if (pick) { S.sel = { type: "met", met: pick[0] }; renderDetails(); await settle(); }
+      if (pick) {
+        if (step.scrollDetails) S.detFold.delete("met.results");
+        S.sel = { type: "met", met: pick[0] };
+        renderDetails();
+        await settle();
+        if (step.scrollDetails) {
+          await new Promise((r) => setTimeout(r, 70));
+          const el = $("details")?.querySelector(step.scrollDetails);
+          if (el) el.scrollIntoView({ behavior: "instant", block: "nearest" });
+          await settle();
+        }
+      }
     }
   };
   let lastScId = null;
@@ -5407,7 +5437,7 @@ function renderSupplies() {
     const pinned = measuredOf(it.met)?.rate > 0;
     row.className = "supply" + (!it.unlimited && it.conc !== it.conc0 ? " changed" : "") + (pinned ? " fixed" : "");
     const name = document.createElement("div"); name.className = "name";
-    name.innerHTML = `${esc(base.n)} <small>[${met.c}]</small>`;
+    name.innerHTML = `${esc(base.n)} <small>[${met.c}]</small>${it.forced && !it.unlimited ? `<span class="forced-tag" title="${esc(t("supply.forcedTitle"))}">PK</span>` : ""}`;
     name.title = `${base.n} — ${compName(met.c)}${S.sim.exchanges.has(it.met) ? "" : t("supply.injection")}${pinned ? t("supply.fixed") : ""}`;
     name.onclick = () => gotoMet(it.met);
     row.appendChild(name);
@@ -5415,6 +5445,7 @@ function renderSupplies() {
       const inf = document.createElement("div"); inf.className = "inf"; inf.textContent = t("supply.unlimited"); row.appendChild(inf);
     } else {
       if (it.hold) name.title += t("supply.hold");
+      if (it.forced) name.title += t("supply.forced");
       const calc = document.createElement("button");
       calc.type = "button";
       calc.className = "calc";
@@ -5559,6 +5590,7 @@ function medCalcSyncMet() {
     $("mcVmax").value = String(it.vmax);
     $("mcKm").value = String(it.km);
   }
+  if ($("mcForced")) { $("mcForced").checked = !!it?.forced; $("mcForced").disabled = !it; }
   if ($("mcApply")) $("mcApply").disabled = !it;
   medCalcRender();
 }
@@ -5582,8 +5614,10 @@ function medCalcRender() {
   const vCap = vmax * sat;
   const umol = vCap * 1000;
   const fmol = pgCell > 0 ? vCap * pgCell : null;
+  const forced = !!$("mcForced")?.checked;
   out.innerHTML = `<div><b>1. ${esc(t("medcalc.step1"))}:</b> ${step1Expr}</div>`
     + `<div><b>2. ${esc(t("medcalc.step2"))}:</b> <code>${vmax} × ${cMm.toPrecision(4)} / (${km} + ${cMm.toPrecision(4)})</code> = <b>${vCap.toPrecision(4)} mmol/gDW/h</b> (${umol.toPrecision(4)} µmol/gDW/h${fmol !== null ? ` · ${fmol.toPrecision(4)} fmol/cell/h` : ""})</div>`
+    + (forced ? `<div class="hint" style="margin-top:4px;color:var(--accent)"><b>PK:</b> ${esc(t("medcalc.forcedOut"))}</div>` : "")
     + `<div class="hint" style="margin-top:4px">${esc(t("medcalc.sat", { pct: (sat * 100).toFixed(1) }))} ${esc(t("medcalc.inorgNote"))}</div>`;
 }
 
@@ -5603,6 +5637,7 @@ function medCalcApply() {
   it.conc0 = it.conc;
   it.vmax = vmax;
   it.km = km;
+  it.forced = !!$("mcForced")?.checked;
   renderSupplies();
   changed();
   $("medCalcDialog")?.close();
@@ -6204,7 +6239,7 @@ function stateFromSettings(o, scFrame, label) {
   const supplies = [];
   for (const c of o.medium.components) {
     const m = L.met.get(c.met);
-    if (m !== undefined && !S.model.mets[m].removed) supplies.push({ met: m, conc: +c.conc, conc0: +(c.conc0 ?? c.conc), vmax: +c.vmax, km: +c.km, unlimited: !!c.unlimited, hold: !!c.hold });
+    if (m !== undefined && !S.model.mets[m].removed) supplies.push({ met: m, conc: +c.conc, conc0: +(c.conc0 ?? c.conc), vmax: +c.vmax, km: +c.km, unlimited: !!c.unlimited, hold: !!c.hold, forced: !!c.forced });
   }
   const measItems = [];
   for (const x of o.measured.items) { const m = L.met.get(x.met); if (m !== undefined && S.sim.exchanges.has(m)) measItems.push({ met: m, rate: +x.rate }); }
@@ -9103,7 +9138,7 @@ function modelDefaultSpec() {
     const mediumComponents = medRaw.map((it) => ({
       met: S.base.model.mets[it.met]?.id || "",
       conc: it.conc, conc0: it.conc0 ?? it.conc, vmax: it.vmax, km: it.km,
-      unlimited: !!it.unlimited, hold: !!it.hold, label: null, fraction: 1,
+      unlimited: !!it.unlimited, hold: !!it.hold, forced: !!it.forced, label: null, fraction: 1,
     }));
     S.base._defSpec = {
       mediumId,
@@ -10092,7 +10127,7 @@ function bindUi() {
   $("modeToggle").querySelectorAll("button").forEach((b) => { b.onclick = () => setMode(b.dataset.mode); });
   $("resetMedium").onclick = () => loadMedium(S.mediumId);
   if ($("mcMetSel")) $("mcMetSel").onchange = medCalcSyncMet;
-  for (const id of ["mcVal", "mcUnit", "mcMw", "mcVmax", "mcKm", "mcPgCell"]) {
+  for (const id of ["mcVal", "mcUnit", "mcMw", "mcVmax", "mcKm", "mcPgCell", "mcForced"]) {
     if ($(id)) $(id).oninput = medCalcRender;
   }
   if ($("mcApply")) $("mcApply").onclick = medCalcApply;

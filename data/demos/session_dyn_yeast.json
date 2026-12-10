@@ -2,7 +2,7 @@
   "format": "metfluxlive-session",
   "version": 1,
   "app": "MetfluxLive",
-  "created": "2026-12-09T18:57:29.651Z",
+  "created": "2026-12-09T21:22:15.370Z",
   "model": {
     "slug": "yeast-gem",
     "id": "yeastGEM_v9.1.1",
@@ -16,7 +16,7 @@
       "version": "9.1.1",
       "slug": "yeast-gem"
     },
-    "created": "2026-12-09T18:57:29.651Z",
+    "created": "2026-12-09T21:22:15.370Z",
     "operations": []
   },
   "settings": {
@@ -327,7 +327,7 @@
       "mode": "none"
     },
     "dynamic": {
-      "hours": 16,
+      "hours": 13,
       "biomass": 0.08,
       "pool": 5
     },

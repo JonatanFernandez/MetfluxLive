@@ -73,7 +73,7 @@ export const DATASETS = [
       scheduled_events: c.mode === "dynamic" ? c.events : [],
       measured_exchanges: c.measured,
       cell_type: c.context || null,
-      medium: { name: c.mediumName, components: c.supplies.map((it) => { const [id, name, comp] = metRow(c, it.met); return { id, name, compartment: comp, concentration_mM: it.unlimited ? null : it.conc, unlimited: !!it.unlimited, vmax: it.vmax, km: it.km, held_constant: !!it.hold, injection: !c.sim.exchanges.has(it.met) }; }) },
+      medium: { name: c.mediumName, components: c.supplies.map((it) => { const [id, name, comp] = metRow(c, it.met); return { id, name, compartment: comp, concentration_mM: it.unlimited ? null : it.conc, unlimited: !!it.unlimited, vmax: it.vmax, km: it.km, held_constant: !!it.hold, forced_uptake: !!it.forced, injection: !c.sim.exchanges.has(it.met) }; }) },
       tracers: c.supplies.filter((it) => it.label && it.label.some((x) => x > 0)).map((it) => { const [id, name, comp] = metRow(c, it.met); return { id, name, compartment: comp, labelled_atoms: Array.from(it.label, (x, a) => (x > 0 ? a : -1)).filter((a) => a >= 0), fraction: it.fraction }; }),
       perturbations: c.perturb.map((p) => ({ type: p.type, target: p.name, residual_activity: p.a })),
       perturbed_reactions: [...c.pert].map(([j, a]) => ({ reaction: c.model.rxns[j].id, residual_activity: a })),

@@ -39,16 +39,17 @@ export function diffMediumComponents(current = [], baseline = [], resolveName = 
       added.push({
         met: c.met, name,
         conc: +c.conc, vmax: +c.vmax, km: +c.km,
-        unlimited: !!c.unlimited, hold: !!c.hold,
+        unlimited: !!c.unlimited, hold: !!c.hold, forced: !!c.forced,
       });
       continue;
     }
     const sameUnlim = !!c.unlimited === !!b.unlimited;
     const sameHold = !!c.hold === !!b.hold;
+    const sameForced = !!c.forced === !!b.forced;
     const sameConc = !!c.unlimited ? true : numEq(c.conc, b.conc);
     const sameVmax = numEq(c.vmax, b.vmax);
     const sameKm = numEq(c.km, b.km);
-    if (sameUnlim && sameHold && sameConc && sameVmax && sameKm) {
+    if (sameUnlim && sameHold && sameForced && sameConc && sameVmax && sameKm) {
       unchangedCount++;
     } else {
       modified.push({
@@ -58,6 +59,7 @@ export function diffMediumComponents(current = [], baseline = [], resolveName = 
         km: +c.km, defaultKm: +b.km,
         unlimited: !!c.unlimited, defaultUnlimited: !!b.unlimited,
         hold: !!c.hold, defaultHold: !!b.hold,
+        forced: !!c.forced, defaultForced: !!b.forced,
       });
     }
   }
@@ -186,7 +188,7 @@ export function summarizeSessionState({
       ...medDiff,
       all: (med.components || []).map((c) => ({
         met: c.met, name: metName(c.met),
-        conc: +c.conc, vmax: +c.vmax, unlimited: !!c.unlimited, hold: !!c.hold,
+        conc: +c.conc, vmax: +c.vmax, unlimited: !!c.unlimited, hold: !!c.hold, forced: !!c.forced,
       })),
     },
   };

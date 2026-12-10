@@ -2,7 +2,7 @@
   "format": "metfluxlive-session",
   "version": 1,
   "app": "MetfluxLive",
-  "created": "2026-12-09T18:57:29.161Z",
+  "created": "2026-12-09T21:22:15.151Z",
   "model": {
     "slug": "ecoli-gem",
     "id": "iML1515",
@@ -16,7 +16,7 @@
       "version": "1",
       "slug": "ecoli-gem"
     },
-    "created": "2026-12-09T18:57:29.161Z",
+    "created": "2026-12-09T21:22:15.151Z",
     "operations": []
   },
   "settings": {
@@ -28,8 +28,8 @@
       "components": [
         {
           "met": "glc__D_e",
-          "conc": 11.1,
-          "conc0": 11.1,
+          "conc": 8,
+          "conc0": 8,
           "vmax": 10.5,
           "km": 0.2,
           "unlimited": false,
@@ -327,8 +327,8 @@
       "mode": "none"
     },
     "dynamic": {
-      "hours": 6,
-      "biomass": 0.08,
+      "hours": 3.3,
+      "biomass": 0.15,
       "pool": 5
     },
     "omics": {

@@ -456,7 +456,7 @@ export function presetMedium(model, id = "default") {
     const mi = byName.get(name.toLowerCase());
     if (mi === undefined) continue;
     if (conc === null && vmax === 0) continue; // listed but closed by default
-    items.push({ met: mi, conc: conc ?? 1, conc0: conc ?? 1, vmax: vmax ?? UNLIMITED, km: km ?? 0.1, unlimited: conc === null, hold: flag === "hold" });
+    items.push({ met: mi, conc: conc ?? 1, conc0: conc ?? 1, vmax: vmax ?? UNLIMITED, km: km ?? 0.1, unlimited: conc === null, hold: flag === "hold", forced: flag === "forced" });
   }
   return items;
 }
@@ -466,7 +466,7 @@ export const defaultMedium = (model) => presetMedium(model, "default");
 export function exportMedium(model, items) {
   return items.map((it) => {
     const met = model.mets[it.met];
-    return { b: model.bases[met.b].id, c: met.c, conc: it.conc, vmax: it.vmax, km: it.km, unlimited: !!it.unlimited, hold: !!it.hold };
+    return { b: model.bases[met.b].id, c: met.c, conc: it.conc, vmax: it.vmax, km: it.km, unlimited: !!it.unlimited, hold: !!it.hold, forced: !!it.forced };
   });
 }
 
@@ -479,7 +479,7 @@ export function importMedium(model, saved) {
     const mi = at.get(s.b + "|" + s.c);
     const conc = +s.conc, vmax = +s.vmax, km = +s.km;
     if (mi === undefined || !(conc >= 0) || !(vmax >= 0) || !(km > 0)) continue;
-    items.push({ met: mi, conc, conc0: conc, vmax, km, unlimited: !!s.unlimited, hold: !!s.hold });
+    items.push({ met: mi, conc, conc0: conc, vmax, km, unlimited: !!s.unlimited, hold: !!s.hold, forced: !!s.forced });
   }
   return items;
 }
@@ -497,7 +497,8 @@ export function applyMedium(model, exchanges, medium, baseLb, baseUb) {
     const e = exchanges.get(it.met);
     if (!e) continue;
     const cap = it.unlimited ? UNLIMITED : uptakeCapacity(it.conc, it.vmax, it.km);
-    if (e.dir < 0) lb[e.rxn] = -cap; else ub[e.rxn] = cap;
+    if (e.dir < 0) { lb[e.rxn] = -cap; if (it.forced && !it.unlimited) ub[e.rxn] = -cap; }
+    else { ub[e.rxn] = cap; if (it.forced && !it.unlimited) lb[e.rxn] = cap; }
   }
   return { lb, ub };
 }

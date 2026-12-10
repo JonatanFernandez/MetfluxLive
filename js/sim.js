@@ -70,7 +70,7 @@ export class Simulator {
   }
 
   _key(cfg, supplies) {
-    return JSON.stringify([cfg.objective, cfg.maximize, cfg.parsimonious, cfg.secondary || null, cfg.measured || null, cfg.context ? [cfg.context.id, cfg.context.mode, cfg.context.block.length] : null, supplies.map((it) => [it.met, it.conc, it.vmax, it.km, it.unlimited ? 1 : 0, it.hold ? 1 : 0])]);
+    return JSON.stringify([cfg.objective, cfg.maximize, cfg.parsimonious, cfg.secondary || null, cfg.measured || null, cfg.context ? [cfg.context.id, cfg.context.mode, cfg.context.block.length] : null, supplies.map((it) => [it.met, it.conc, it.vmax, it.km, it.unlimited ? 1 : 0, it.hold ? 1 : 0, it.forced ? 1 : 0])]);
   }
 
   /**
@@ -288,7 +288,13 @@ export class Simulator {
         const lim = capLimit.get(it.met);
         if (lim === undefined) continue;
         const e = this.exchanges.get(it.met);
-        if (e.dir < 0) lb[e.rxn] = Math.max(lb[e.rxn], -lim); else ub[e.rxn] = Math.min(ub[e.rxn], lim);
+        if (e.dir < 0) {
+          lb[e.rxn] = Math.max(lb[e.rxn], -lim);
+          if (it.forced && !it.unlimited) ub[e.rxn] = lb[e.rxn];
+        } else {
+          ub[e.rxn] = Math.min(ub[e.rxn], lim);
+          if (it.forced && !it.unlimited) lb[e.rxn] = ub[e.rxn];
+        }
       }
     }
     // a reaction closed in the published model but usable as objective (Mouse-GEM's MAR13082): open while it is the objective
@@ -477,7 +483,7 @@ export class Simulator {
     const put = (it, labelled) => {
       const conc = it.unlimited ? 1 : it.conc;
       st.set(it.met, {
-        conc, vmax: it.vmax, km: it.km, unlimited: !!it.unlimited, hold: !!it.hold,
+        conc, vmax: it.vmax, km: it.km, unlimited: !!it.unlimited, hold: !!it.hold, forced: !!it.forced,
         batches: conc > 0 ? [{ amt: conc, label: labelled && hasLabel(it) ? Float64Array.from(it.label, (x) => (x > 0 ? 1 : 0)) : null, frac: it.fraction ?? 1 }] : [],
       });
     };
@@ -485,18 +491,18 @@ export class Simulator {
     const apply = (ev) => {
       if (ev.type === "medium") {
         const keep = new Set(ev.items.map((it) => it.met));
-        for (const [met, s] of st) if (!keep.has(met)) { s.conc = 0; s.unlimited = false; s.hold = false; s.batches = []; }
+        for (const [met, s] of st) if (!keep.has(met)) { s.conc = 0; s.unlimited = false; s.hold = false; s.forced = false; s.batches = []; }
         for (const it of ev.items) if (exchanges.has(it.met)) put(it, false);
         outConc.clear(); // secreted products are washed away with the old medium
       } else if (exchanges.has(ev.met) && ev.conc > 0) {
         let s = st.get(ev.met);
-        if (!s) st.set(ev.met, (s = { conc: 0, vmax: ev.vmax, km: ev.km, unlimited: false, hold: false, batches: [] }));
+        if (!s) st.set(ev.met, (s = { conc: 0, vmax: ev.vmax, km: ev.km, unlimited: false, hold: false, forced: false, batches: [] }));
         if (s.unlimited) return;
         s.conc += ev.conc;
         s.batches.push({ amt: ev.conc, label: hasLabel(ev) ? Float64Array.from(ev.label, (x) => (x > 0 ? 1 : 0)) : null, frac: ev.fraction ?? 1 });
       }
     };
-    const supplyList = () => [...injections, ...[...st].map(([met, s]) => ({ met, conc: s.conc, vmax: s.vmax, km: s.km, unlimited: s.unlimited, hold: s.hold }))];
+    const supplyList = () => [...injections, ...[...st].map(([met, s]) => ({ met, conc: s.conc, vmax: s.vmax, km: s.km, unlimited: s.unlimited, hold: s.hold, forced: s.forced }))];
     const mkInputs = (res) => {
       const inputs = [];
       for (const [met, ex] of exchanges) {
@@ -560,10 +566,10 @@ export class Simulator {
         limit.set(met, avail);
       }
       if (!need) for (const [m, cap] of caps) {
-        const prev = lastCaps.get(m) ?? 0, ex = exchanges.get(m);
+        const prev = lastCaps.get(m) ?? 0, ex = exchanges.get(m), s = st.get(m);
         const used = res.v[ex.rxn] * ex.dir;
-        // re-solve only when a binding capacity moved noticeably (each solve costs seconds)
-        if (used > cap * 1.08 || (used > prev * 0.98 && cap > prev * 1.08)) { need = true; break; }
+        // re-solve only when a binding capacity moved noticeably (each solve costs seconds), or when forced PK influx decays
+        if (used > cap * 1.08 || (used > prev * 0.98 && cap > prev * 1.08) || (s?.forced && Math.abs(cap - prev) > 0.05 * Math.max(cap, prev, 1e-6))) { need = true; break; }
       }
       if (need) {
         res = await this._solve(cfg, supplyList(), null, limit, pertCaps);

@@ -98,6 +98,7 @@ h3 { margin: 0; font-size: 16px; } h4 { margin: 14px 0 6px; font-size: 13px; }
 .supply { display: grid; grid-template-columns: 1fr 22px 70px 26px 22px; gap: 4px; align-items: center; padding: 3px 0; }
 .supply .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; cursor: pointer; }
 .supply .name small { color: var(--muted); }
+.supply .forced-tag { font-size: 9.5px; padding: 0 4px; border-radius: 3px; background: rgba(217, 119, 6, .18); color: #f59e0b; font-weight: 700; margin-left: 4px; vertical-align: middle; letter-spacing: .02em; }
 .supply input { width: 100%; padding: 3px 6px; font-size: 12.5px; }
 .supply .inf { grid-column: 2 / 4; text-align: right; color: var(--muted); font-size: 12px; padding-right: 6px; }
 .supply button { padding: 1px 0; font-size: 15px; line-height: 1; border-color: transparent; background: none; color: var(--muted); }
