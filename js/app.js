@@ -504,9 +504,9 @@ async function loadScenario(sc, ask = true) {
  * result is reused as it is; otherwise the scenario is loaded and recomputed. Replacing an unsaved situation asks first.
  * @returns whether the scenario is now shown
  */
-async function showScenario(sc) {
+async function showScenario(sc, ask = true) {
   if (!sc || sc.ctx.slug !== S.slug) return false;
-  if (!S.shown && S.result && !confirm(t("cmp.loadConfirm", { name: sc.name }))) return false;
+  if (ask && !S.shown && S.result && !confirm(t("cmp.loadConfirm", { name: sc.name }))) return false;
   if (JSON.stringify(sc.ops) !== opsKey()) { await loadScenario(sc, false); return true; }
   clearTimeout(autoTimer); S.runSeq++; stopPlay();
   applySettings(sc.settings);
@@ -1738,6 +1738,22 @@ function demoApi() {
       renderPerturb();
       await run();
       if (S.poolMode !== "none") await runPoolPred();
+    }
+    if (step.showScenario) {
+      const sc = S.scenarios.find((x) => x.ctx.slug === S.slug && x.name === step.showScenario);
+      if (sc && S.shown !== sc.id) {
+        if (S.compare === sc.id) S.compare = null;
+        await showScenario(sc, false);
+        if (S.poolMode !== "none") await runPoolPred();
+      }
+    }
+    if (step.compareWith !== undefined) {
+      const refSc = step.compareWith ? S.scenarios.find((x) => x.ctx.slug === S.slug && x.name === step.compareWith) : null;
+      const wantId = refSc ? refSc.id : null;
+      if (S.compare !== wantId) {
+        compare.setCompare(wantId);
+        if (S.poolMode !== "none") await runPoolPred();
+      }
     }
     if (step.grouping && S.grouping !== step.grouping) {
       S.grouping = step.grouping;
