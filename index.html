@@ -434,6 +434,31 @@
         <button id="playBtn" class="icon">▶</button>
         <input id="timeSlider" type="range" min="0" max="0" value="0">
         <span id="timeLabel"></span>
+        <button id="plotBtn" class="icon tp-btn" type="button" data-i18n-title="tp.open" data-i18n-aria="tp.open" aria-pressed="false" hidden><svg width="16" height="14" viewBox="0 0 16 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 1v11.5H15"/><path d="M3.5 10l3-4 2.5 2.5L14 2.5"/></svg></button>
+      </div>
+      <!-- Time-course plotter for dynamic runs (js/ui/timeplot.js): docked above the time bar it shares an axis with. -->
+      <div id="plotDock" class="tp-dock" hidden>
+        <div id="tpGrip" class="tp-grip" data-i18n-title="tp.grip"></div>
+        <div class="tp-head">
+          <strong class="tp-title" data-i18n="tp.title"></strong><span id="tpCount" class="tp-count"></span>
+          <div class="tp-search">
+            <input id="tpSearch" type="search" data-i18n-ph="tp.searchPh" autocomplete="off" spellcheck="false">
+            <div id="tpRes" class="dropdown" hidden></div>
+          </div>
+          <button id="tpBiomass" type="button" class="tp-tg" data-i18n="tp.biomass"></button>
+          <button id="tpMu" type="button" class="tp-tg" data-i18n="tp.muShort"></button>
+          <label class="tp-log"><input id="tpLog" type="checkbox"> <span data-i18n="tp.log"></span></label>
+          <span class="tp-sp"></span>
+          <button id="tpCsv" type="button" class="link" data-i18n="tp.csv"></button>
+          <button id="tpClear" type="button" class="link" data-i18n="tp.clear"></button>
+          <button id="tpClose" type="button" class="icon" data-i18n-aria="tp.close" data-i18n-title="tp.close">✕</button>
+        </div>
+        <div id="tpPick" class="tp-pick" hidden></div>
+        <div id="tpChips" class="tp-chips"></div>
+        <div id="tpMsg" class="tp-msg" role="status" hidden></div>
+        <div id="tpBody" class="tp-body" tabindex="0"></div>
+        <div id="tpNote" class="tp-note"></div>
+        <div id="tpTip" class="tp-tip" hidden></div>
       </div>
       <div id="listView" hidden></div>
       <div id="emptyNote" data-i18n="empty.filter" hidden></div>

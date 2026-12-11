@@ -109,3 +109,9 @@ body.mobile .task-tabs { top: 44px; z-index: 2; padding: 6px 10px; }
 body.mobile .task-tabs button { min-height: 34px; font-size: 12.5px; }
 body.mobile .cmp-views button { padding: 5px 10px; }
 body.mobile .cmp-views button span { max-width: 9ch; }
+
+/* time-course plotter: full width above the time bar */
+/* with a time bar on screen the status line moves above it, or it covers the bar's right end (and the 📈 button) */
+body.mobile:has(#timeline:not([hidden])) #statusBox { bottom: calc(var(--tabs-h) + var(--safe-b) + 98px); }
+body.mobile .tp-dock { left: 8px; right: 8px; bottom: calc(var(--tabs-h) + var(--safe-b) + 98px); max-height: 52dvh; }
+body.mobile .tp-search { flex-basis: 100%; max-width: none; order: 5; }

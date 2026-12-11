@@ -35,6 +35,7 @@ import { t, initLang, setLang, getLang, docsLang, applyDom, LANGS } from "./i18n
 import { applyEdits, editedLayout, editsFile, readEditsFile, modelLookups, EDIT_FORMAT } from "./core/edits.js";
 import { createEditor } from "./ui/editor.js";
 import { createCompare } from "./ui/compare.js";
+import { createTimePlot } from "./ui/timeplot.js";
 import { renderCtxTable, renderTablePreview, CTT_CSS } from "./ui/ctxtable.js";
 import { startTour, TOUR_STEPS, TOUR_STEPS_MOBILE } from "./ui/tour.js";
 import { initMobile, isMobile, showSheet, hideSheet } from "./ui/mobile.js";
@@ -81,7 +82,8 @@ const PQ = {
 const rxnTagIndex = () => (S.model ? (S.rxnTags || (S.rxnTags = buildReactionTagIndex(S.model))) : null);
 const RTAG_GROUP = new Map(RXN_TAGS.map((x) => [x.id, x.group]));
 const RTAG_UI = { activeOnly: false, filter: "" };
-let map, editor, compare;
+let map, editor, compare, tplot;
+const metIdCache = new WeakMap(); // model -> Map(met id -> index), for the time-course plotter
 const small = (s) => ` <small style="color:var(--muted);font-weight:400">${s}</small>`;
 // dG'm (kJ/mol, low end of the estimate) above which a direction is impossible in any cell
 const IMPOSSIBLE_DG = 100;
@@ -110,7 +112,24 @@ async function boot() {
   window.__metflux = { S, get map() { return map; } }; // for diagnostics and automated tests
   map = new MapView($("map"), { onSelect: onMapSelect, onOpen: onMapOpen, onHover: onMapHover, onContext: openCtxMenu, onNav: navGo });
   editor = createEditor({ S, setEdits, gotoReaction, gotoMet, refreshDetails: renderDetails });
-  compare = createCompare({ S, capture, opsKey, load: (sc) => loadScenario(sc), show: showScenario, redraw: () => { applyFrame(); renderDetails(); refreshSidebarBadges(); if (S.poolMode !== "none") runPoolPred(); }, mediumName, frame });
+  compare = createCompare({ S, capture, opsKey, load: (sc) => loadScenario(sc), show: showScenario, redraw: () => { applyFrame(); renderDetails(); refreshSidebarBadges(); if (S.poolMode !== "none") runPoolPred(); tplot?.render(); }, mediumName, frame });
+  tplot = createTimePlot({
+    S, esc, fmtFlux, fmtTime, isGrowthRxn, compName,
+    rxnIdx: (id) => S.index?.rxnIndex?.get(id),
+    metIdx: (id) => { let L = metIdCache.get(S.model); if (!L) metIdCache.set(S.model, (L = modelLookups(S.model).met)); return L.get(id); },
+    turnover: frameTurnover,
+    // the compared scenario, when it is a dynamic run of the same model: its curves are drawn dashed
+    compareRun: () => {
+      const sc = S.compare ? S.scenarios.find((x) => x.id === S.compare && x.ctx.slug === S.slug) : null;
+      if (!sc || !sc.result || sc.result.frames.length < 2) return null;
+      return sc.opsKey === opsKey() ? { name: sc.name, frames: sc.result.frames } : { name: sc.name, differs: true };
+    },
+    shownName: () => S.scenarios.find((x) => x.id === S.shown)?.name ?? t("cmp.now"),
+    onSeek: (k) => { stopPlay(); S.frameIdx = k; $("timeSlider").value = k; applyFrame(); renderDetails(); schedulePoolPred(); },
+    gotoRxn: (j) => gotoReaction(j),
+    gotoMet: (m) => gotoMet(m),
+    onChange: () => renderDetails(),
+  });
   bindUi();
   syncModeUi();
   editor.bind();
@@ -346,6 +365,7 @@ function capture() {
       inactive: !!map?.options?.inactive, blocked: !!map?.options?.blocked,
       particles: !!map?.options?.particles, adaptive: !!S.adaptive,
       cbEl: S.cbEl || "C", cofTab: S.cofTab || "ATP",
+      plot: tplot ? tplot.getState() : undefined,
     },
   };
 }
@@ -469,6 +489,7 @@ function applySettings(o, opts = {}) {
     if (v.quantity && QUANTITIES.includes(v.quantity)) { S.quantity = v.quantity; if ($("quantSel")) $("quantSel").value = v.quantity; }
     if (v.cbEl === "C" || v.cbEl === "N") S.cbEl = v.cbEl;
     if (v.cofTab) S.cofTab = v.cofTab;
+    if (v.plot) tplot?.setState(v.plot);
     if (v.adaptive !== undefined && $("optAdaptive")) { S.adaptive = !!v.adaptive; $("optAdaptive").checked = S.adaptive; }
     if (map?.options) {
       if (v.inactive !== undefined) { map.options.inactive = !!v.inactive; if ($("optInactive")) $("optInactive").checked = !!v.inactive; }
@@ -1767,6 +1788,8 @@ function demoApi() {
     if (step.layer) {
       try { setLayer(step.layer); } catch { /* layer unavailable */ }
     }
+    // a time-course plot for the step: { series: [...], log, open } as stored by tplot.getState()
+    if (step.plot) tplot?.setState({ open: true, ...step.plot });
     let cofChanged = false;
     if (step.includeCofactors !== undefined && RR.includeCofactors !== !!step.includeCofactors) {
       RR.includeCofactors = !!step.includeCofactors;
@@ -4672,6 +4695,7 @@ function applyFrame() {
   $("emptyNote").hidden = !(mask && S.view.kind !== "list" && map.visibleCount() === 0);
   renderLegend(mode, view);
   if (S.result && S.result.frames.length > 1 && f) $("timeLabel").textContent = fmtTime(f.t);
+  tplot?.cursor();
 }
 
 function setupTimeline() {
@@ -4679,6 +4703,7 @@ function setupTimeline() {
   $("timeline").hidden = n <= 1;
   const sl = $("timeSlider");
   sl.max = Math.max(0, n - 1); sl.value = S.frameIdx;
+  tplot?.render();
 }
 function startPlay() {
   stopPlay();
@@ -7634,6 +7659,13 @@ const detSec = (id, titleKey, body, badge = "") => {
   return `<details class="det-sec" data-detsec="${id}"${open}><summary><span>${esc(t(titleKey))}</span>${badge ? `<span class="det-sec-badge">${badge}</span>` : ""}</summary><div class="det-sec-body">${body}</div></details>`;
 };
 
+/** "Plot over time" on a reaction or metabolite card, only for a dynamic result (js/ui/timeplot.js). */
+function plotAddBtn(kind, ref) {
+  if (!tplot || !S.result || S.result.frames.length < 2) return "";
+  const on = tplot.plotted(kind, ref);
+  return `<button type="button" class="link tp-add${on ? " on" : ""}" data-plotadd="${kind}:${ref}">${esc(t(on ? "tp.onPlot" : "tp.add"))}</button>`;
+}
+
 function metHtml(m) {
   const { model, index } = S, met = model.mets[m], base = model.bases[met.b], f = frame();
   const st = S.structures[base.id];
@@ -7641,7 +7673,7 @@ function metHtml(m) {
     .filter((x) => x[1]).map(([k, v, url]) => `<a href="${url}${encodeURIComponent(v)}" target="_blank" rel="noopener">${k} ${esc(v)}</a>`).join(" · ");
 
   // ---- Header (always visible) ----
-  let h = `<div class="kind">${t("met.kind")}</div><h3>${esc(base.n)}</h3>`;
+  let h = `<div class="kind">${t("met.kind")}</div><h3>${esc(base.n)}</h3>${plotAddBtn("met", m)}`;
   if (met.user || base.user) h += `<div class="note edtag">${t(base.user ? "ed.tagNewMet" : "ed.tagNewComp")}</div>`;
   h += `<div class="tabs">${index.metsOfBase[met.b].filter((x) => !model.mets[x].removed).map((x) => `<button class="${x === m ? "on" : ""}" data-go="met:${x}">${esc(compName(model.mets[x].c))}</button>`).join("")}</div>`;
 
@@ -8000,7 +8032,7 @@ function rxnHtml(j) {
     : "";
 
   // ---- Header (always visible) ----
-  const head = `<div class="kind">${t("rxn.kind")}</div><h3>${esc(r.n)}</h3>${tag ? `<div class="note edtag">${tag}</div>` : ""}
+  const head = `<div class="kind">${t("rxn.kind")}</div><h3>${esc(r.n)}</h3>${plotAddBtn("rxn", j)}${tag ? `<div class="note edtag">${tag}</div>` : ""}
     <div class="meta">${r.id} · <span class="linkish" data-go="sub:${r.ss}">${esc(model.subsystems[r.ss])}</span></div>${tagsHtml}`;
 
   // ---- 1. Properties (inherent to the model) ----
@@ -8706,6 +8738,7 @@ function renderDetails() {
   on("openExport", () => openExport());
   box.querySelectorAll("[data-rnaact]").forEach((b) => { b.onclick = () => handleRnaCtxAction(b.dataset.rnaact); });
   box.querySelectorAll("[data-editgpr]").forEach((b) => { b.onclick = () => openGprEditor(b.dataset.editgpr); });
+  box.querySelectorAll("[data-plotadd]").forEach((b) => { b.onclick = () => { const [k, r] = b.dataset.plotadd.split(":"); tplot.addFrom(k, +r); }; });
   box.querySelectorAll("[data-ctxrescue]").forEach((b) => { b.onclick = () => setGeneRescued(b.dataset.ctxrescue.split(",").filter(Boolean), true); });
   box.querySelectorAll("[data-ctxkeep]").forEach((b) => { b.onclick = () => setGeneRescued(b.dataset.ctxkeep, b.dataset.on === "1"); });
   on("membrane", () => {
@@ -9913,6 +9946,7 @@ function changeLanguage(lang) {
   if (S.view.kind === "global") map.setScene(globalScene(), true);
   else if (S.view.kind === "sub" && isCascade()) map.setScene(subScene(S.view.ss), true);
   if (S.ctxData) S.ctxIndex = new ContextIndex(S.ctxData, ctxLabels);
+  tplot?.render();
   design.reset(); renderTracerLib();
   renderContext(); renderMediumSel(); renderSupplies(); renderMeasured(); renderPerturb(); renderEvents(); renderObjective(); renderSecondary(); renderCrumbs(); applyFrame(); renderDetails();
   editor.render(); compare.render(); renderEditBadge();
