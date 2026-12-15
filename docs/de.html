@@ -645,6 +645,9 @@
 <div class="note">Ein Metabolit, den die Zellen ins Medium abgeben und später wieder aufnehmen (Laktat, Alanin…), zählt bei der Rückkehr als unmarkiert.</div>
 <div class="note">Der dynamische Modus ist eine Näherung („dynamische FBA“). Alle intrazellulären Pools erhalten dieselbe Größe, was in echten Zellen nicht zutrifft: Lesen Sie Markierungs<em>zeiten</em> als Richtwerte und die <em>Reihenfolge</em>, in der Dinge markiert werden, als den aussagekräftigen Teil.</div>
 
+<h3>Zeitverlaufsplot &amp; Zeitauflösung</h3>
+<p>Im dynamischen Modus zeichnet das <b>Zeitverlaufsplot</b>-Dock Flüsse, Gene (GPR), Mediumkonzentrationen, Umsatz, <sup>13</sup>C-Markierung und Wachstumsrate (μ) gestapelt nach Einheit (Vergleichsszenarien gestrichelt, Klick springt zum Zeitpunkt, Log-Zeitachse, CSV-Export) samt Zeitauflösungs-Auswahl.</p>
+
 <h3 id="de-pools">Pool-Anreicherung und -Verarmung (MOMA-Slack &amp; MDF)</h3>
 <p>Die Standard-FBA erzwingt im Fließgleichgewicht strikte Massenbilanz (<code>S·v = 0</code>) und zeigt daher nicht, welche intrazellulären Metaboliten sich anstauen oder erschöpfen, wenn ein Enzym blockiert wird oder ein Weg nahe dem thermodynamischen Gleichgewicht läuft. Die optionale Auswahl <b>Pool-Anreicherung &amp; -Verarmung</b> unter <b>Simulieren</b> (standardmäßig aus) ergänzt zwei komplementäre, kinetikfreie lineare Prädiktoren direkt im Browser:</p>
 <ul>
@@ -659,6 +662,8 @@
 <p>Jede Stoffwechselweg-Karte zeigt einen kontinuierlichen Orientierungsindex <code>I ∈ [−1, +1]</code> (<b>Katabol</b> ≤ −0,18, <b>Amphibol</b>, <b>Anabol</b> ≥ +0,18), der zugleich die dynamische horizontale Achse der Ansichten <b>Bowtie</b> und <b>Doppelachse</b> steuert. Er wird direkt aus der Netto-Randstöchiometrie <code>Δn<sub>m</sub> = Σ S<sub>m,j</sub>·v<sub>j</sub></code> (interne Zwischenprodukte kürzen sich heraus) über vier Komponenten berechnet: <b>Molekülgröße</b> (mittlere C-Zahl ein vs. aus, CoA-C<sub>21</sub> abgezogen, Gewicht 0,38), <b>Energiebilanz</b> (Netto-ATP/NTP, Gewicht 0,30), <b>Redox &amp; C-Oxidation</b> (NADPH-Verbrauch vs. NADH/QH<sub>2</sub>-Bildung, Atmungs-O<sub>2</sub> und Δγ<sub>C</sub>, Gewicht 0,22) sowie <b>Biomasse vs. Ausscheidung</b> (Gewicht 0,14). Austausch-/Nachfrage- und reine Transportwege werden neutral auf <code>0</code> fixiert. Zwei Bestandteile stammen aus der Literatur: der Reduktionsgrad <code>γ<sub>C</sub></code> (Minkevich &amp; Eroshin 1973; Roels 1980) und die Bowtie-Organisation metabolischer Netzwerke (Ma &amp; Zeng 2003; Csete &amp; Doyle 2004). Der Index selbst wird hier definiert; seine Gewichte sind feste Konstanten, für alle Modelle und Organismen gleich.</p>
 
 <h2 id="de-medium">9. Das Medium</h2>
+<p class="note"><b>Flussrechner &amp; erzwungene Aufnahme (PK-dFBA):</b> Das Rechner-Symbol wandelt Konzentrationen (mM, µM, mg/L, % O<sub>2</sub>) in Michaelis–Menten-Grenzen um; <b>Erzwungene / passive Diffusion</b> fixiert <code>v = V<sub>max</sub>·C/(K<sub>m</sub>+C)</code> für Xenobiotika (Beispiel 20).</p>
+
 <p>Ein stöchiometrisches Modell kennt keine Konzentrationen, nur Grenzen der Aufnahme. Die Anwendung wandelt jede Konzentration mit einer Sättigungsregel in eine maximale Aufnahmerate um:</p>
 <div class="formula">maximale Aufnahme = V<sub>max</sub> · C / (K<sub>m</sub> + C)</div>
 <p>Eine niedrige Konzentration zu verdoppeln, verdoppelt also ungefähr, was die Zelle aufnehmen darf, während die Verdopplung einer bereits sättigenden wenig ändert. Fahren Sie mit der Maus über ein Konzentrationsfeld, um die resultierende Grenze zu sehen. Die Zelle muss das Erlaubte nicht ausschöpfen: Die FBA nimmt, was dem Ziel dient.</p>

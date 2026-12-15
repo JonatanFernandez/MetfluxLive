@@ -100,16 +100,9 @@ because it uses ES modules, a Web Worker and WebAssembly). No internet connectio
   bottlenecks, traces 3-step `TF → mRNA → metabolite` chains, highlights TF-regulated reactions on the map, and tests
   TF-driven enzyme scaling directly in FBA. Docs › Regulatory hypotheses.
 - **Proteomics & phosphoproteomics (*Interpret*)** — works across all 8 GEMs (UniProt/FASTA/isoform resolution, protein-group GPR disambiguation, asymmetric basal context rescue, differential $E_B/E_A$ flux caps, RNA-vs-proteomics concordance, 4-layer bottleneck classification, organism-scoped curated phosphosites plus a 100 % local BYOD PhosphoSitePlus loader). Also includes **33 organism-grouped culture media** (6 sections) and **94 HiGHS-verified tissue-diverse objectives** with full bibliographic tables in Docs.
-- **Worked examples (*Examples*)** — eight reproducible guided experiments built directly from published data and
-  aligned with each analysis workflow in the Docs, each with its own step-by-step walkthrough (where to enter data,
-  required table format, and tour of the results): (1) `SDHB` knockout, A→B comparison, conditional screens and
-  **Combined MOMA-slack + ΔMDF** pool predictions (Cardaci et al. 2015), (2) `[U-13C6]glucose` normoxia vs. hypoxia
-  isotope tracing and paired citrate MIDs, (3) HEK293 spent-medium exometabolomics fitting (Dietmair et al. 2012),
-  (4) HEK293 producer vs. non-producer intracellular metabolomics contrast, Δ(ΔG′) and map overlay (Dietmair et al.
-  2012), (5) custom cell-type context from HCT116 RNA-seq TPM (DepMap 26Q3), (6) *E. coli* `ΔarcA` vs. WT
-  differential RNA-seq TF inference (Pal et al. 2020, GSE153906), (7) paired whole-transcriptome RNA-seq and
-  intracellular metabolomics of anaerobic *E. coli* regulator knockouts (GSE195954 + ST002076), and (8) single-condition
-  **Thermodynamic MDF** intracellular pool pressures in aerobic *E. coli* M9 glucose (Noor et al. 2014; Bennett et al. 2009).
+- **Co-expression networks, modules & *E. coli* iModulons (*Interpret*)** — bundled across all 8 GEMs (`data/*/coexpression.bin`, `coexmodules.json`, plus `data/ecoli-gem/imodulons.json` from PRECISE-1K): worker-backed random-walk propagation (`js/core/coexprop.js`, `js/core/coexpr.worker.js`) scores reaction-level regulatory pressure from differential RNA-seq, powers the **Co-expression neighbourhood** map layer and *"Reactions that move with this one"* view, and ranks coordinated gene modules alongside active TFs. Docs › Co-expression networks.
+- **Worked examples (*Examples*)** — **20 reproducible guided examples** built from published studies and organised into **5 categories** (Knockouts/Tracing/Thermodynamics, Dynamic dFBA & Events, Exometabolomics/Metabolomics, RNA-seq/Objectives/Regulators, and Proteomics/Multi-omics), each with a **3-phase walkthrough director** (Intention → Narrated Demonstration → Results + Replay), chaptered typed cards, shared glossary, and precomputed exact solver caches (`data/demos/cache/*.mfcache`) so heavy Human-GEM and dFBA examples open in seconds.
+- **Dynamic time-course plot, medium flux calculator & forced/passive PK uptake** — dynamic simulations include a stacked **Time-course plot** (`js/ui/timeplot.js`) for fluxes, genes, medium concentrations, turnover and ¹³C enrichment (one panel per unit, dashed scenario overlays, click-to-jump, log time axis, CSV export) plus a time-resolution selector; the **Medium flux calculator** converts concentration units into Michaelis–Menten uptake bounds; and **Forced / passive diffusion uptake** pins xenobiotic uptake (`v = V_max·C/(K_m+C)`) for PK-dFBA drug metabolism studies.
 - **Moving around and appearance** — back/forward (‹ ›, Alt+←/→), right-panel `←` back button and full breadcrumb trail (restoring both map view and cached FVA / phase-plane results), one-click jumps from any regulon subroute into the full containing pathway with regulated steps highlighted, reactions of other pathways around a selected
   metabolite, a map centred on any metabolite or reaction (right-click menu, or "adaptive" on click; disabled with an explanation in fixed membrane layouts), and an
   Appearance dialog (backgrounds, accent, flux colour, colour scales, colour-blind safe compartments).
@@ -189,16 +182,21 @@ js/core/measured.js          measured exchange fluxes (NCI-60, HEK293, fibroblas
 js/core/contexts.js          cell-type contexts: genes off, blocked reactions, search
 js/core/exodata.js, fitexchange.js   spent-medium rate estimation, C/N/RQ balance, LP flux consistency fit
 js/core/metcontrast.js       intracellular metabolomics contrast, permutation null, reaction Δ(ΔG′)
-js/core/reginfer.js          sparse exact ULM TF activity inference and multi-omic bottleneck classification
+js/core/reginfer.js, genekey.js      sparse exact ULM TF inference, multi-omic bottlenecks & gene-key normalisation
+js/core/coexprop.js, coexpr.worker.js  co-expression random-walk propagation & module/iModulon scoring
+js/core/proteomics.js, poolpredict.js  quantitative proteomics/phosphoproteomics caps; MOMA-slack & two-pass MDF
+js/core/rescache.js          exact 64-bit hashed solver result cache (.mfcache) for worked examples
 js/core/edits.js, chem.js    model edits (apply, validate, layout) and chemistry (SMILES, atom maps via RDKit)
-js/ui/editor.js, compare.js, demos.js  model editor dialogs; scenarios/comparison; worked examples
+js/ui/editor.js, compare.js, demos.js  model editor dialogs; scenarios/comparison; 20 worked examples
+js/ui/director.js, tour.js, timeplot.js  3-phase walkthrough director & narrator; stacked dynamic time-course plot
 js/scenes/membrane.js, regulon.js      membrane/OxPhos, regulon route and focus scene builders
 js/celllayout.js, js/cascade.js, js/i18n.js   cell and cascade layouts; EN/ES texts
 js/export/                   results download: datasets, SVG charts, vector map SVG (mapsvg.js), zip writer
 docs.html, docs/             documentation in 7 languages
 vendor/highs/                HiGHS LP solver compiled to WebAssembly (MIT)
 vendor/rdkit/                RDKit MinimalLib 2026.03.6, WebAssembly (BSD-3), used only by the model editor
-data/<model>/                model.json, structures.json, atommaps.json, layout.json, thermo.json, contexts.json, regulons.json
+data/<model>/                model.json, structures.json, atommaps.json, layout.json, thermo.json, contexts.json, regulons.json, coexpression.bin, coexmodules.json
+data/demos/cache/            precomputed exact solver caches (.mfcache) for all 20 worked examples
 ```
 
 The preprocessing, testing and validation scripts used to generate the files in `data/` are not part of the web
@@ -223,7 +221,7 @@ The licence is also written inside each file (`meta.license`).
 `data/tasks/metabolicTasks_Essential.txt` is copied unchanged from Human-GEM 2.1.1 (CC BY 4.0, Robinson et al. 2020);
 it is used to build cell types from the user's RNA-seq data in the browser.
 
-To share or host the app you only need `index.html`, `docs.html`, `docs/`, `css/`, `js/`, `vendor/` and `data/` (about 73 MB, 7 MB of it RDKit).
+To share or host the app you only need `index.html`, `docs.html`, `docs/`, `css/`, `js/`, `vendor/` and `data/` (about 114 MB, 7 MB of it RDKit).
 Python is used only for preprocessing, never at run time.
 
 ### Rebuilding the data or adding another model
@@ -307,16 +305,22 @@ spread over the products and the metabolite is drawn with a dashed border.
 The self-contained Node test suite lives in `tests/` (zero npm dependencies, Node ≥ 18) and runs automatically on every push and pull request via GitHub Actions (`.github/workflows/tests.yml`):
 
 ```bash
-npm test                                           # syntax-check all JS modules + run all 8 assertion suites
+npm test                                           # syntax-check all JS modules + run all 14 assertion suites
 node tests/run.mjs carbonbudget demos              # run a subset of suites
 node tests/test_carbonbudget.mjs                   # carbon/nitrogen budget across all 8 GEMs
 node tests/test_exofit.mjs                         # exometabolome importer, cell-free decay and L1 fit
-node tests/test_layouts.mjs                        # layouts, pathfinder, Seahorse, reroute, orientation & 7-lang i18n
-node tests/test_demos.mjs                          # worked examples, walkthrough and published validation tables
+node tests/test_layouts.mjs                        # layouts, pathfinder, Seahorse, reroute, MDF, orientation & 7-lang i18n
+node tests/test_demos.mjs                          # all 20 worked examples, walkthroughs and published validation tables
 node tests/test_isotopologues.mjs [human-gem]      # isotopologue sampler vs positional tracer
 node tests/test_dynamic.mjs [human-gem]            # scheduled events (pulse, chase) and isotopologues over time
 node tests/test_edits.mjs [human-gem]              # model edits: validation, SMILES, atom maps, FBA + tracing
 node tests/test_contexts.mjs [human-gem] [n]       # cell-type context blocking and measured sets
+node tests/test_session.mjs                        # session import/export, diffs and proteomics cap references
+node tests/test_regulons.mjs                       # TF regulons across all 8 organisms and ULM inference
+node tests/test_rescache.mjs                       # 64-bit solver result cache hashing and codec
+node tests/test_coexpression.mjs                   # binary co-expression networks, propagation and modules
+node tests/test_proteomics.mjs                     # proteomics/phosphoproteomics parsing, GPR projection and flux caps
+node tests/test_media_objectives.mjs               # 33 culture media and 94 cellular objectives across all 8 GEMs
 node tests/test_fba.mjs [human-gem] [default]      # diagnostic: FBA/pFBA on a built-in medium
 node tests/test_tracer.mjs [human-gem]             # diagnostic: label fates in central metabolism
 ```
@@ -331,21 +335,12 @@ tools/.venv/bin/python tools/inspect_map.py human-gem MAR04145   # show the atom
 
 ### Limitations
 
-- **Regulatory networks cover four of the eight models.** Human, mouse, rat and *E. coli* have signed
-  TF → target networks; *Drosophila*, *C. elegans*, zebrafish and yeast do not, and this is a limit of the
-  sources rather than of the application. Everything the regulatory layer does rests on each edge carrying a
-  **sign**: the predicted direction is the regulator's own change times the sign of the edge, so without it the
-  direction on the map, the concordance with metabolomics and the up/down reading all collapse, and only a
-  weaker "is this regulon coherently perturbed" question survives. CollecTRI, which supplies human, mouse and
-  rat, serves no other organism (the API rejects 7227, 6239 and 7955). For *Drosophila* and *C. elegans* the
-  available resources are REDfly (curated cis-regulatory **sequences**, whose predicted modules are not even
-  linked to target genes) and modERN (ChIP-seq binding profiles, and binding is not regulation); a sign could be
-  **derived** from modERN's RNAi knockdown series, which is legitimate but conflates direct with indirect
-  targets and comes from one assay in whole embryos, so it would not be of comparable quality and would have to
-  be labelled as such. YEASTRACT+ holds 215,398 associations for yeast, but 76.9 % rest on expression evidence
-  only, which has the same indirectness problem and would need filtering by binding evidence, plus a licence
-  check. For zebrafish we found nothing usable. Adding any of these is pending a source good enough to justify
-  presenting it beside the curated ones.
+- **Regulatory network caveats across the eight models.** All eight bundled GEMs ship both TF regulons and
+  co-expression networks, but their evidence grades differ by organism: human, mouse, *E. coli* and yeast have curated
+  signed TF → target networks; rat and zebrafish are projected from human CollecTRI via curated RGD/ZFIN orthology
+  (assuming regulatory conservation); *Drosophila* (TFLink + JASPAR) and *C. elegans* (CelEsT v1.1) are unsigned, so
+  they score regulon perturbation magnitude rather than activation/repression direction. Organism-specific caveats are
+  surfaced directly in the Regulators dialog via `meta.limitations`.
 
 - FBA uses neither concentrations nor kinetics: concentration only sets the maximum uptake. The default
   `Vmax`/`Km` values (`js/core/medium.js`) are orders of magnitude for cultured mammalian cells.
@@ -506,17 +501,9 @@ porque usa módulos ES, un Web Worker y WebAssembly). No necesita conexión.
   **postranscripcionales / alostéricos**, traza cadenas `TF → ARNm → metabolito`, marca regulones en el mapa y prueba
   en FBA el escalado enzimático impulsado por un TF. Docs › Hipótesis regulatorias.
 - **Proteómica y fosfoproteómica (*Interpretar*)** — disponible en los 8 GEMs (resolución UniProt/FASTA/isoformas, desambiguación de grupos proteicos en GPR, rescate basal asimétrico, techos de flujo diferenciales $E_B/E_A$, concordancia RNA-vs-proteómica, clasificador de cuellos de botella en 4 capas, fosfositios curados por organismo y cargador local BYOD de PhosphoSitePlus). Incluye además **33 medios de cultivo agrupados por organismo** (6 secciones) y **94 objetivos tisulares verificados por HiGHS** con tabla bibliográfica completa en Docs.
-- **Ejemplos guiados (*Ejemplos*)** — ocho experimentos reproducibles construidos a partir de datos publicados y
-  alineados con cada tipo de análisis de la documentación, cada uno con su propio recorrido paso a paso (dónde
-  pegar los datos, formato exacto de tabla y tour por los resultados): (1) knockout de `SDHB`, comparación A→B,
-  cribados condicionales y predicción diferencial de pools **Combinado MOMA-slack + ΔMDF** (Cardaci et al. 2015),
-  (2) trazado isotópico con `[U-13C6]glucosa` en normoxia frente a hipoxia y barras pareadas de citrato, (3) ajuste
-  de exometabolómica en medio gastado de HEK293 (Dietmair et al. 2012), (4) contraste de metabolómica intracelular
-  en HEK293 productora frente a parental, Δ(ΔG′) y capa en el mapa (Dietmair et al. 2012), (5) tipo celular propio
-  desde RNA-seq TPM de HCT116 (DepMap 26Q3), (6) inferencia de reguladores a partir de RNA-seq diferencial en
-  *E. coli* `ΔarcA` frente a WT (Pal et al. 2020, GSE153906), (7) RNA-seq de transcriptoma completo y metabolómica
-  intracelular pareados en knockouts de reguladores de *E. coli* anaerobia (GSE195954 + ST002076), y (8) presiones
-  termodinámicas de pools en condición única (**MDF termodinámico**) en *E. coli* M9 glucosa aerobia (Noor et al. 2014; Bennett et al. 2009).
+- **Redes de coexpresión, módulos e iModulons de *E. coli* (*Interpretar*)** — incluidas en los 8 GEM (`data/*/coexpression.bin`, `coexmodules.json` y `data/ecoli-gem/imodulons.json` de PRECISE-1K): propagación por paseo aleatorio en Web Worker (`js/core/coexprop.js`, `js/core/coexpr.worker.js`) que puntúa la presión regulatoria por reacción desde RNA-seq diferencial, alimenta la capa **Vecindario de coexpresión** y la vista *«Reacciones que se mueven con esta»*, y ordena módulos génicos coordinados junto a los TFs activos. Docs › Redes de coexpresión.
+- **Ejemplos guiados (*Ejemplos*)** — **20 ejemplos guiados reproducibles** basados en estudios publicados y organizados en **5 categorías** (Knockouts/Trazado/Termodinámica, Simulación dinámica y eventos dFBA, Exometabolómica/Metabolómica, Contextos RNA-seq/Objetivos/Reguladores y Proteómica/Multi-ómica), cada uno con un **director interactivo en 3 fases** (Intención → Demostración narrada → Resultados + Repetir), tarjetas por capítulos, glosario compartido y cachés exactas del solver (`data/demos/cache/*.mfcache`) para abrir en segundos los modelos pesados de Human-GEM y dFBA.
+- **Gráfico temporal dinámico, calculadora de flujo y captación forzada/pasiva PK** — el modo dinámico incluye un **gráfico temporal apilado** (`js/ui/timeplot.js`) de flujos, genes, concentraciones del medio, recambio y enriquecimiento ¹³C (un panel por unidad, comparación discontinua entre escenarios, clic para saltar de instante, eje logarítmico, exportación CSV) y selector de resolución temporal; la **calculadora de flujo del medio** convierte concentraciones a límites Michaelis–Menten; y el modo de **captación forzada / difusión pasiva** fija la entrada de xenobióticos (`v = V_max·C/(K_m+C)`) en estudios PK-dFBA.
 - **Navegación y apariencia** — atrás/adelante (‹ ›, Alt+←/→), botón `←` y rastro completo en el panel derecho (restaurando la vista del mapa y conservando en caché los resultados de FVA y plano de fase), salto en un clic desde cualquier subruta de un regulón al pathway general con sus reacciones resaltadas, reacciones de otras rutas alrededor de un
   metabolito seleccionado, mapa centrado en cualquier metabolito o reacción (menú del clic derecho, o
   «adaptable» al hacer clic; desactivado con explicación en vistas fijas con membranas) y un diálogo de Apariencia (fondos, acento, color del flujo, escalas de color,
@@ -599,16 +586,21 @@ js/core/measured.js          flujos de intercambio medidos (NCI-60, HEK293, fibr
 js/core/contexts.js          tipos celulares: genes apagados, reacciones bloqueadas, búsqueda
 js/core/exodata.js, fitexchange.js   tasas en medio gastado, balance C/N/RQ, ajuste LP de consistencia de flujos
 js/core/metcontrast.js       contraste de metabolómica intracelular, prueba nula por permutación, Δ(ΔG′)
-js/core/reginfer.js          inferencia ULM dispersa exacta de TFs y clasificación multiómica de cuellos de botella
+js/core/reginfer.js, genekey.js      inferencia ULM de TFs, cuellos multiómicos y normalización de claves génicas
+js/core/coexprop.js, coexpr.worker.js  propagación por paseo aleatorio en redes de coexpresión y módulos/iModulons
+js/core/proteomics.js, poolpredict.js  proteómica/fosfoproteómica y techos de flujo; MOMA-slack y MDF en dos pasadas
+js/core/rescache.js          caché exacta del solver con hash de 64 bits (.mfcache) para ejemplos guiados
 js/core/edits.js, chem.js    ediciones del modelo (aplicar, validar, disposición) y química (SMILES, mapas de átomos con RDKit)
-js/ui/editor.js, compare.js, demos.js  diálogos del editor del modelo; escenarios/comparación; ejemplos guiados
+js/ui/editor.js, compare.js, demos.js  diálogos del editor del modelo; escenarios/comparación; 20 ejemplos guiados
+js/ui/director.js, tour.js, timeplot.js  director en 3 fases y narrador; gráfico temporal apilado del modo dinámico
 js/scenes/membrane.js, regulon.js      escenas de membranas/OxPhos, rutas de regulón y foco local
 js/celllayout.js, js/cascade.js, js/i18n.js   disposición celular y en cascada; textos EN/ES
 js/export/                   descarga de resultados: tablas, gráficas SVG, mapa vectorial SVG (mapsvg.js), escritor de zip
 docs.html, docs/             documentación en 7 idiomas
 vendor/highs/                solver LP HiGHS compilado a WebAssembly (MIT)
 vendor/rdkit/                RDKit MinimalLib 2026.03.6, WebAssembly (BSD-3), sólo para el editor del modelo
-data/<modelo>/               model.json, structures.json, atommaps.json, layout.json, thermo.json, contexts.json, regulons.json
+data/<modelo>/               model.json, structures.json, atommaps.json, layout.json, thermo.json, contexts.json, regulons.json, coexpression.bin, coexmodules.json
+data/demos/cache/            cachés exactas precalculadas (.mfcache) para los 20 ejemplos guiados
 ```
 
 Los scripts de preprocesado, pruebas y validación usados para generar los ficheros de `data/` no forman parte de la
@@ -618,14 +610,21 @@ aplicación web y están en un repositorio aparte: **[MetfluxTools](https://gith
 (versión 26.0, CC BY-SA 4.0) y se distribuye bajo
 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), con atribución al Human Protein Atlas; la
 descripción de las líneas celulares sale de Cellosaurus 57.0 (CC BY 4.0). `data/mouse-gem/contexts.json`
-deriva de Bgee 15.2 y es CC0. `data/human-gem/regulons.json` y `data/mouse-gem/regulons.json` derivan de
-CollecTRI (Müller-Dott et al. 2023) vía OmniPath y se distribuyen bajo CC BY-SA 4.0.
-`data/ecoli-gem/regulons.json` deriva de RegulonDB v14.5.1 (Salgado et al. 2023, CCG-UNAM; licencia académica).
+deriva de Bgee 15.2 y es CC0. `data/human-gem/regulons.json` y `data/mouse-gem/regulons.json` derivan de CollecTRI (Müller-Dott et al. 2023) vía OmniPath (CC BY-SA 4.0);
+`data/rat-gem/regulons.json` y `data/zebrafish-gem/regulons.json` proyectan CollecTRI humano mediante ortología curada RGD (Vedi et al. 2025) y ZFIN (Bradford et al. 2022, CC BY 4.0).
+`data/ecoli-gem/regulons.json` deriva de RegulonDB v14.5.1 (Salgado et al. 2023, CCG-UNAM; licencia académica),
+`data/yeast-gem/regulons.json` de YEASTRACT+ S288c (Coutinho et al. 2026; recurso académico abierto),
+`data/fruitfly-gem/regulons.json` de TFLink v1.0 (Liska et al. 2022; no comercial) + JASPAR 2024 (CC BY 4.0), y
+`data/worm-gem/regulons.json` de CelEsT v1.1 (Perez 2025; CC0 1.0 / CC BY 4.0).
+Los archivos `coexpression.bin` de los siete modelos eucariotas derivan de COXPRESdb v8.1 (Obayashi et al. 2023;
+CC BY 4.0, Zenodo 6861444) y `data/ecoli-gem/coexpression.bin` de PRECISE-1K (Lamoureux et al. 2023; MIT); cada uno
+lleva su fuente y licencia en la cabecera y el JSON legible se conserva en MetfluxTools (`tools/coexpression/`).
+Los archivos `coexmodules.json` heredan la misma licencia y `data/ecoli-gem/imodulons.json` contiene los iModulons de PRECISE-1K (MIT).
 La licencia también va escrita dentro de cada archivo (`meta.license`).
 `data/tasks/metabolicTasks_Essential.txt` se copia sin cambios de Human-GEM 2.1.1 (CC BY 4.0, Robinson et al. 2020);
 se usa para construir tipos celulares a partir del RNA-seq del usuario en el navegador.
 
-Para compartir o alojar la app basta con `index.html`, `docs.html`, `docs/`, `css/`, `js/`, `vendor/` y `data/` (unos 73 MB, 7 de ellos RDKit).
+Para compartir o alojar la app basta con `index.html`, `docs.html`, `docs/`, `css/`, `js/`, `vendor/` y `data/` (unos 114 MB, 7 de ellos RDKit).
 Python solo se usa en el preprocesado, nunca en ejecución.
 
 ### Regenerar los datos o añadir otro modelo
@@ -709,16 +708,22 @@ reparte entre los productos y el metabolito se dibuja con borde discontinuo.
 La batería autocontenida de pruebas en Node está en `tests/` (sin dependencias de npm, Node ≥ 18) y se ejecuta automáticamente en cada push y pull request con GitHub Actions (`.github/workflows/tests.yml`):
 
 ```bash
-npm test                                           # comprueba sintaxis de todos los JS + ejecuta las 8 suites
+npm test                                           # comprueba sintaxis de todos los JS + ejecuta las 14 suites
 node tests/run.mjs carbonbudget demos              # ejecutar un subconjunto de suites
 node tests/test_carbonbudget.mjs                   # reparto de carbono y nitrógeno en los 8 GEM
 node tests/test_exofit.mjs                         # importador de exometaboloma, control sin células y ajuste L1
-node tests/test_layouts.mjs                        # layouts, buscador de rutas, Seahorse, compensación, orientación e i18n
-node tests/test_demos.mjs                          # ejemplos guiados, recorrido y tablas publicadas de validación
+node tests/test_layouts.mjs                        # layouts, buscador de rutas, Seahorse, compensación, MDF, orientación e i18n
+node tests/test_demos.mjs                          # los 20 ejemplos guiados, recorridos y tablas publicadas de validación
 node tests/test_isotopologues.mjs [human-gem]      # isotopólogos frente al trazador posicional
 node tests/test_dynamic.mjs [human-gem]            # eventos programados (pulso, caza) e isotopólogos en el tiempo
 node tests/test_edits.mjs [human-gem]              # ediciones: validación, SMILES, mapas de átomos, FBA y trazado
 node tests/test_contexts.mjs [human-gem] [n]       # contextos celulares y conjuntos medidos
+node tests/test_session.mjs                        # importación/exportación de sesiones, diffs y referencias de techos
+node tests/test_regulons.mjs                       # regulones de TFs en los 8 organismos e inferencia ULM
+node tests/test_rescache.mjs                       # caché exacta del solver con hash de 64 bits y códec
+node tests/test_coexpression.mjs                   # redes binarias de coexpresión, propagación y módulos
+node tests/test_proteomics.mjs                     # proteómica/fosfoproteómica, proyección GPR y techos de flujo
+node tests/test_media_objectives.mjs               # 33 medios de cultivo y 94 objetivos celulares en los 8 GEM
 node tests/test_fba.mjs [human-gem] [default]      # diagnóstico: FBA/pFBA con un medio predefinido
 node tests/test_tracer.mjs [human-gem]             # diagnóstico: destinos de marca en metabolismo central
 ```
@@ -733,21 +738,12 @@ tools/.venv/bin/python tools/inspect_map.py human-gem MAR04145   # ver el mapa a
 
 ### Limitaciones
 
-- **Las redes regulatorias cubren cuatro de los ocho modelos.** Humano, ratón, rata y *E. coli* tienen redes
-  factor → diana con signo; *Drosophila*, *C. elegans*, pez cebra y levadura no, y es una limitación de las
-  fuentes, no de la aplicación. Todo lo que hace la capa regulatoria descansa en que cada arista lleve
-  **signo**: la dirección predicha es el cambio del propio regulador por el signo de la arista, así que sin él
-  se caen la dirección en el mapa, la concordancia con metabolómica y la lectura al alza o a la baja, y solo
-  sobrevive la pregunta más débil de si un regulón está coherentemente alterado. CollecTRI, que surte a humano,
-  ratón y rata, no sirve ningún otro organismo (la API rechaza 7227, 6239 y 7955). Para *Drosophila* y
-  *C. elegans* lo disponible es REDfly (**secuencias** cis-reguladoras curadas, cuyos módulos predichos ni
-  siquiera están ligados a genes diana) y modERN (perfiles de unión por ChIP-seq, y unirse no es regular); el
-  signo podría **derivarse** de las series de RNAi de modERN, lo cual es legítimo pero confunde dianas directas
-  con indirectas y procede de un único ensayo en embrión entero, así que no sería de calidad comparable y
-  habría que etiquetarlo como tal. YEASTRACT+ tiene 215.398 asociaciones para levadura, pero el 76,9 % se apoya
-  solo en evidencia de expresión, con el mismo problema de indirección, y habría que filtrarlas por evidencia de
-  unión y comprobar la licencia. Para pez cebra no encontramos nada utilizable. Añadir cualquiera de estas
-  queda pendiente de una fuente lo bastante buena como para presentarla junto a las curadas.
+- **Matices de las redes regulatorias en los ocho modelos.** Los ocho GEM incluyen regulones de TFs y redes de
+  coexpresión, pero su grado de evidencia varía por organismo: humano, ratón, *E. coli* y levadura cuentan con redes
+  curadas con signo; rata y pez cebra se proyectan desde CollecTRI humano por ortología curada RGD/ZFIN (asumiendo
+  conservación regulatoria); *Drosophila* (TFLink + JASPAR) y *C. elegans* (CelEsT v1.1) carecen de signo, por lo que
+  puntúan la magnitud de alteración del regulón y no su sentido de activación/represión. Los matices de cada organismo
+  se muestran directamente en el diálogo de Reguladores mediante `meta.limitations`.
 
 - FBA no usa concentraciones ni cinéticas: la concentración solo fija la captación máxima. Los valores
   `Vmax`/`Km` por defecto (`js/core/medium.js`) son órdenes de magnitud para células de mamífero en cultivo.
@@ -802,8 +798,8 @@ Los ficheros de `data/` derivan de recursos públicos y conservan sus licencias:
 - iML1515: tal como lo distribuye [BiGG Models](http://bigg.ucsd.edu) (condiciones de la Universidad de
   California; el uso comercial puede requerir su permiso);
 - contextos de tipos celulares humanos: CC BY-SA 4.0 (Human Protein Atlas); los demás contextos animales: CC0 (Bgee);
-- regulones de TF con signo: humano y ratón derivados de CollecTRI (Müller-Dott et al. 2023) vía OmniPath (CC BY-SA 4.0);
-  *E. coli* derivado de RegulonDB v14.5.1 (Salgado et al. 2023, CCG-UNAM; licencia académica);
+- regulones de TF (los 8 organismos): humano y ratón de CollecTRI vía OmniPath (CC BY-SA 4.0); rata y pez cebra vía ortología curada RGD/ZFIN (CC BY 4.0); *E. coli* de RegulonDB v14.5.1 (licencia académica); *S. cerevisiae* de YEASTRACT+ (académica abierta); *D. melanogaster* de TFLink v1.0 (no comercial) + JASPAR 2024 (CC BY 4.0); *C. elegans* de CelEsT v1.1 (CC0 1.0 / CC BY 4.0);
+- redes de coexpresión y módulos (`coexpression.bin`, `coexmodules.json`, `imodulons.json`): COXPRESdb v8.1 (CC BY 4.0) para los 7 eucariotas y PRECISE-1K (MIT) para *E. coli*;
 - estructuras de metabolitos de MetaNetX/MNXref: CC BY 4.0, usadas solo cuando su fuente es ChEBI, SwissLipids o
   LIPID MAPS (CC BY 4.0).
 

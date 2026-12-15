@@ -645,6 +645,9 @@
 <div class="note">Un métabolite que les cellules sécrètent dans le milieu puis réabsorbent (lactate, alanine…) est compté comme non marqué à son retour.</div>
 <div class="note">Le mode dynamique est une approximation (« FBA dynamique »). Tous les pools intracellulaires reçoivent la même taille, ce qui est faux dans les cellules réelles : lisez les <em>temps</em> de marquage comme indicatifs, et l'<em>ordre</em> dans lequel les choses se marquent comme la partie informative.</div>
 
+<h3>Graphique temporel et résolution</h3>
+<p>En mode dynamique, le panneau <b>Graphique temporel</b> trace au fil du temps les flux, gènes (GPR), concentrations du milieu, renouvellements, enrichissements <sup>13</sup>C et taux de croissance (μ), empilés par unité physique (scénarios comparés en pointillés, clic pour sauter à un instant, axe logarithmique, export CSV), avec un sélecteur de résolution temporelle.</p>
+
 <h3 id="fr-pools">Accumulation et déplétion des pools (MOMA-slack &amp; MDF)</h3>
 <p>La FBA standard impose un bilan de masse strict (<code>S·v = 0</code>) à l'état stationnaire et n'indique donc jamais quels métabolites intracellulaires s'accumulent ou s'épuisent lorsqu'une enzyme est bloquée ou qu'une voie opère près de l'équilibre thermodynamique. Le sélecteur optionnel <b>Accumulation et déplétion des pools</b> dans <b>Simuler</b> (désactivé par défaut) ajoute deux prédicteurs linéaires complémentaires sans paramètres cinétiques :</p>
 <ul>
@@ -659,6 +662,8 @@
 <p>Chaque fiche de voie affiche un indice continu <code>I ∈ [−1, +1]</code> (<b>Catabolique</b> ≤ −0,18, <b>Amphibolique</b>, <b>Anabolique</b> ≥ +0,18), qui gouverne aussi l'axe horizontal dynamique des vues <b>Nœud papillon</b> et <b>Double axe</b>. Calculé sur la stœchiométrie nette à la frontière de la voie <code>Δn<sub>m</sub> = Σ S<sub>m,j</sub>·v<sub>j</sub></code> (les intermédiaires internes s'annulent), il combine quatre composantes : <b>Taille moléculaire</b> (nombre moyen de C entrants vs sortants, queue C<sub>21</sub> du CoA soustraite, poids 0,38), <b>Bilan énergétique</b> (ATP/NTP net, poids 0,30), <b>Redox &amp; oxydation du C</b> (consommation de NADPH vs production de NADH/QH<sub>2</sub>, O<sub>2</sub> respiratoire et Δγ<sub>C</sub>, poids 0,22) et <b>Biomasse vs excrétion</b> (poids 0,14). Les pseudo-réactions d'échange et le transport pur sont fixés à <code>0</code>. Deux ingrédients viennent de la littérature : le degré de réduction <code>γ<sub>C</sub></code> (Minkevich &amp; Eroshin 1973 ; Roels 1980) et l'organisation en nœud papillon des réseaux métaboliques (Ma &amp; Zeng 2003 ; Csete &amp; Doyle 2004). L'indice lui-même est défini ici ; ses poids sont des constantes fixes, identiques pour tous les modèles et organismes.</p>
 
 <h2 id="fr-medium">9. Le milieu</h2>
+<p class="note"><b>Calculatrice de flux &amp; absorption forcée (PK-dFBA) :</b> l'icône calculatrice convertit les concentrations (mM, µM, mg/L, % O<sub>2</sub>) en bornes Michaelis–Menten ; l'option <b>Absorption forcée / diffusion passive</b> fixe <code>v = V<sub>max</sub>·C/(K<sub>m</sub>+C)</code> pour les xénobiotiques (Exemple 20).</p>
+
 <p>Un modèle stœchiométrique n'a pas de concentrations, seulement des limites d'absorption. L'application convertit chaque concentration en vitesse d'absorption maximale par une règle de saturation :</p>
 <div class="formula">absorption maximale = V<sub>max</sub> · C / (K<sub>m</sub> + C)</div>
 <p>Ainsi, doubler une concentration faible double à peu près ce que la cellule peut prendre, alors que doubler une concentration déjà saturante change peu. Survolez une case de concentration pour voir la limite obtenue. La cellule n'est pas obligée d'utiliser tout ce qui lui est permis : la FBA prend ce qui sert l'objectif.</p>

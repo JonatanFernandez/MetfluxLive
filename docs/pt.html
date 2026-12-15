@@ -645,6 +645,9 @@
 <div class="note">Um metabólito que as células secretam para o meio e depois voltam a captar (lactato, alanina…) conta como não marcado quando regressa.</div>
 <div class="note">O modo dinâmico é uma aproximação («FBA dinâmico»). Todos os pools intracelulares recebem o mesmo tamanho, o que não é verdade nas células reais: leia os <em>tempos</em> de marcação como indicativos, e a <em>ordem</em> em que as coisas se marcam como a parte informativa.</div>
 
+<h3>Gráfico temporal e resolução</h3>
+<p>No modo dinâmico, o painel <b>Gráfico temporal</b> plota fluxos, genes (GPR), concentrações do meio, turnover, enriquecimento <sup>13</sup>C e taxa de crescimento (μ) empilhados por unidade (cenários comparados em tracejado, clique para saltar no tempo, eixo log, exportação CSV), com seletor de resolução temporal.</p>
+
 <h3 id="pt-pools">Acúmulo e depleção de pools (MOMA-slack e MDF)</h3>
 <p>O FBA padrão impõe balanço de massa estrito (<code>S·v = 0</code>) em estado estacionário e por isso não mostra quais metabólitos intracelulares se acumulam ou se esgotam quando uma enzima é bloqueada ou uma via opera perto do equilíbrio termodinâmico. O seletor opcional <b>Acúmulo e depleção de pools</b> em <b>Simular</b> (desativado por padrão) adiciona dois preditores lineares complementares sem parâmetros cinéticos:</p>
 <ul>
@@ -659,6 +662,8 @@
 <p>Cada ficha de via apresenta um índice contínuo <code>I ∈ [−1, +1]</code> (<b>Catabólica</b> ≤ −0,18, <b>Anfibólica</b>, <b>Anabólica</b> ≥ +0,18), que também comanda o eixo horizontal dinâmico das vistas <b>Gravata (Bowtie)</b> e <b>Duplo eixo</b>. Calculado pela estequiometria líquida na fronteira da via <code>Δn<sub>m</sub> = Σ S<sub>m,j</sub>·v<sub>j</sub></code> (intermediários internos se cancelam), combina quatro componentes: <b>Tamanho molecular</b> (média de C que entram vs. saem, descontando a cauda C<sub>21</sub> do CoA, peso 0,38), <b>Balanço energético</b> (ATP/NTP líquido, peso 0,30), <b>Redox e oxidação do C</b> (consumo de NADPH vs. geração de NADH/QH<sub>2</sub>, O<sub>2</sub> respiratório e Δγ<sub>C</sub>, peso 0,22) e <b>Biomassa vs. excreção</b> (peso 0,14). As pseudorreações de troca e o transporte puro permanecem neutros em <code>0</code>. Dois ingredientes vêm da literatura: o grau de redução <code>γ<sub>C</sub></code> (Minkevich &amp; Eroshin 1973; Roels 1980) e a organização em gravata das redes metabólicas (Ma &amp; Zeng 2003; Csete &amp; Doyle 2004). O índice em si é definido aqui; os seus pesos são constantes fixas, idênticas para todos os modelos e organismos.</p>
 
 <h2 id="pt-medium">9. O meio</h2>
+<p class="note"><b>Calculadora de fluxo e captação forçada (PK-dFBA):</b> o ícone de calculadora converte concentrações (mM, µM, mg/L, % O<sub>2</sub>) em limites Michaelis–Menten; a opção <b>Captação forçada / difusão passiva</b> fixa <code>v = V<sub>max</sub>·C/(K<sub>m</sub>+C)</code> para xenobióticos (Exemplo 20).</p>
+
 <p>Um modelo estequiométrico não tem concentrações, só limites de captação. A aplicação converte cada concentração numa taxa máxima de captação com uma regra de saturação:</p>
 <div class="formula">captação máxima = V<sub>max</sub> · C / (K<sub>m</sub> + C)</div>
 <p>Assim, dobrar uma concentração baixa quase dobra o que a célula pode captar, enquanto dobrar uma já saturante muda pouco. Passe o cursor sobre uma caixa de concentração para ver o limite resultante. A célula não precisa usar todo o permitido: o FBA toma o que serve ao objetivo.</p>

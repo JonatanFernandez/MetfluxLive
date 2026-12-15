@@ -645,6 +645,9 @@
 <div class="note">Un metabolita che le cellule secernono nel terreno e poi riassorbono (lattato, alanina…) conta come non marcato quando ritorna.</div>
 <div class="note">La modalità dinamica è un'approssimazione («FBA dinamico»). A tutti i pool intracellulari è data la stessa dimensione, il che non è vero nelle cellule reali: leggi i <em>tempi</em> di marcatura come indicativi, e l'<em>ordine</em> in cui le cose si marcano come la parte informativa.</div>
 
+<h3>Grafico temporale e risoluzione</h3>
+<p>In modalità dinamica, il pannello <b>Grafico temporale</b> traccia flussi, geni (GPR), concentrazioni del terreno, turnover, arricchimento <sup>13</sup>C e tasso di crescita (μ) impilati per unità (scenari confrontati tratteggiati, clic per saltare all'istante, asse log, esportazione CSV), con selettore di risoluzione temporale.</p>
+
 <h3 id="it-pools">Accumulo e deplezione dei pool (MOMA-slack e MDF)</h3>
 <p>L'FBA standard impone un bilancio di massa rigoroso (<code>S·v = 0</code>) allo stato stazionario e non mostra quali metaboliti intracellulari si accumulano o si esauriscono quando un enzima è bloccato o una via lavora vicino all'equilibrio termodinamico. Il selettore opzionale <b>Accumulo e deplezione dei pool</b> in <b>Simula</b> (spento per default) aggiunge due predittori lineari complementari privi di parametri cinetici:</p>
 <ul>
@@ -659,6 +662,8 @@
 <p>Ogni scheda di via riporta un indice continuo <code>I ∈ [−1, +1]</code> (<b>Catabolica</b> ≤ −0,18, <b>Anfibolica</b>, <b>Anabolica</b> ≥ +0,18), che guida anche l'asse orizzontale dinamico delle viste <b>Farfalla (Bowtie)</b> e <b>Doppio asse</b>. Calcolato sulla stechiometria netta al confine della via <code>Δn<sub>m</sub> = Σ S<sub>m,j</sub>·v<sub>j</sub></code> (gli intermedi interni si elidono), combina quattro componenti: <b>Dimensione molecolare</b> (C medi in ingresso vs uscita, sottraendo la coda C<sub>21</sub> del CoA, peso 0,38), <b>Bilancio energetico</b> (ATP/NTP netto, peso 0,30), <b>Redox e ossidazione del C</b> (consumo di NADPH vs produzione di NADH/QH<sub>2</sub>, O<sub>2</sub> respiratorio e Δγ<sub>C</sub>, peso 0,22) e <b>Biomassa vs escrezione</b> (peso 0,14). Le pseudo-reazioni di scambio e il trasporto puro sono fissati a <code>0</code>. Due ingredienti vengono dalla letteratura: il grado di riduzione <code>γ<sub>C</sub></code> (Minkevich &amp; Eroshin 1973; Roels 1980) e l'organizzazione a farfalla delle reti metaboliche (Ma &amp; Zeng 2003; Csete &amp; Doyle 2004). L'indice in sé è definito qui; i suoi pesi sono costanti fisse, identiche per tutti i modelli e organismi.</p>
 
 <h2 id="it-medium">9. Il terreno</h2>
+<p class="note"><b>Calcolatrice di flusso e assunzione forzata (PK-dFBA):</b> l'icona calcolatrice converte concentrazioni (mM, µM, mg/L, % O<sub>2</sub>) in limiti Michaelis–Menten; l'opzione <b>Assunzione forzata / diffusione passiva</b> fissa <code>v = V<sub>max</sub>·C/(K<sub>m</sub>+C)</code> per gli xenobiotici (Esempio 20).</p>
+
 <p>Un modello stechiometrico non ha concentrazioni, solo limiti all'assorbimento. L'applicazione converte ogni concentrazione in una velocità massima di assorbimento con una regola di saturazione:</p>
 <div class="formula">assorbimento massimo = V<sub>max</sub> · C / (K<sub>m</sub> + C)</div>
 <p>Così, raddoppiare una concentrazione bassa raddoppia all'incirca ciò che la cellula può assorbire, mentre raddoppiarne una già saturante cambia poco. Passa il cursore su una casella di concentrazione per vedere il limite risultante. La cellula non deve usare tutto il consentito: l'FBA prende ciò che serve all'obiettivo.</p>

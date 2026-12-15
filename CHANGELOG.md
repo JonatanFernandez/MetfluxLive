@@ -38,6 +38,10 @@ Data provenance and checksums: `tools/DATA_SOURCES.md` §6c and §7.
   everything live; `?cache=record|extend` are for the builder. *Why:* several examples took 30–250 s to open on
   Human-GEM (measured in Firefox: xenoApapDyn 253 s, dynPulse 118 s, xenoApap 105 s), and a step of `ko` froze the
   screen for 22 s.
+  - **Pure-Node `.mfcache` builder** (`tools/build_demo_cache_node.mjs`): verified 100 % hash parity (0 misses) against
+    Playwright-recorded caches (`ecoliAce`, `yeastBasal`, `cptacCcrcc`, `pools`) and regenerated all 8 missing/stale caches
+    (`dynPulse`, `dynYeast`, `editButyrate`, `xenoApap`, `xenoApapDyn`, `ccleKeap1`, `ko`, `cordero`), so all 20 examples
+    ship fresh, verified `.mfcache` files.
 - **Tutorial structure** (`js/ui/tour.js`): chapters (`tour.chap.{q,setup,data,run,read,mech,beyond,design,limits,verdict}`:
   question → setup → data → run → read → mechanism → beyond → limits → verdict), typed cards
   (`<div class="tc" data-k="ctx|dec|eq|trap|pred|lab|read">`: scientific context, decision, worked equation, model
@@ -506,6 +510,45 @@ induced; O₂ ceiling doubled), iML1515, W3110 label, PFOR (*pfo*) off.
 - Each scenario ends at its last feasible frame (3.2, 3.5, 2.05 h) because `compare.save()` does not keep a run whose
   last frame is infeasible; on import such scenarios were silently dropped (see Known).
 
+**13 · `ccleKeap1`** (Nusinow *et al.*, *Cell* 2020; Li *et al.*, *Nat. Med.* 2019; DepMap RNA-seq;
+`tools/validation/ccle_keap1_demo.mjs` → `.json`): replaced the two identical scenarios with 3 distinct scenarios
+(`NSCLC KEAP1-WT`, `KEAP1-mut · Proteome-capped` with `capsRef = KEAP1-WT` dropping μ `0.00831 → 0.00347 h⁻¹` across
+140 active caps, and `KEAP1-mut · xCT + ROS stress` tripling `G6PD`/`PGD` `0.0017 → 0.0053` and flipping glutamate to net export);
+highlights post-translational `NFE2L2` (`+1.58` prot vs `+0.22` mRNA) & `KEAP1` (`−1.05` prot vs `−0.07` mRNA), #1 ULM TF `NFE2L2`
+(`z = +5.75`), #1 Co-Expression Module #97 (`NQO1/TXNRD1/SRXN1/GCLM`, `z = +15.33`), and honest cohort/FDR caveats. 12 steps in 7 languages.
+
+**15 · `dynPulse`** (synthetic *in silico* KFP `[U-¹³C₆]glucose` pulse–chase benchmark in human A-549 cells;
+methodology: Yuan, Bennett & Rabinowitz *Nat. Protoc.* 2008 & Buescher *et al.* *Curr. Opin. Biotechnol.* 2015;
+NCI-60 exchange benchmark: Jain *et al.* *Science* 2012; `tools/validation/dyn_pulse_demo.mjs` → `.json`): removed the
+old Munger *et al.* misattribution and built 3 optimal, unrelaxed 3 h scenarios (chase at `t = 1 h`) isolating both
+terms of `t₁/₂ = ln(2)·[M]/v` (`NCI-60 pool 5` vs `Same flux pool 20` vs `Unconstrained pFBA pool 5`), showing
+fast glycolytic saturation (`t₁/₂(G6P) = 0.3 min`), post-chase gradient inversion (`t = 1.04 h`), and TCA `malate[m]`
+overshoot (`3.8 %` at `t = 1.60 h`). 11 chaptered steps with stacked Time-Course Plot in all 7 languages.
+
+**17 · `dynYeast`** (van Hoek *et al.* *AEM* 1998; Zampar *et al.* *Mol. Syst. Biol.* 2013; De Deken 1966;
+`tools/validation/dyn_yeast_demo.mjs` → `.json`): fixed the old `t = 9.35 h` infeasibility crash before the fed-batch
+pulse by moving the `+10 mM` glucose pulse to `t = 7.5 h` over `9.5 h` (`allOptimal = true`), and added two comparison
+scenarios: `Sub-critical glucose (pure respiration)` (`0.00 mM` ethanol, yield `0.463 g/g` vs `0.172 g/g` Crabtree) and
+`ICL1 KO · no glyoxylate shunt` (`μ = 0.000 h⁻¹` on `20.38 mM` ethanol after glucose depletion). 12 chaptered steps with
+stacked Time-Course Plot in all 7 languages.
+
+**18 · `editButyrate`** (Katz, Grajeda-Iglesias, Agranovich *et al.*, *PLOS Genetics* 19:e1010812, 2023; PMID 37347785;
+`tools/validation/katz_butyrate_demo.mjs` → `.json`): replaced foreign *Clostridium* genes with 3 native *E. coli* K-12
+Model Editor edits (`FACOAE40` `tesB`, `FA40ACPHi` `acpH`, reversible `BUTCT` `atoA and atoD`), silenced `pfo = 0` in all
+5 scenarios (removing the pending `PFOR_reverse` exception), verified double-mutation epistasis (`fadR⁻ + atoCᶜ` μ = 0.2574 h⁻¹
+vs WT / single mutants infeasible), added 2.3 h diauxic glucose→butyrate dFBA (Adapted 0.844 gDW/L vs WT 0.647 and Δ`aceA` 0.663),
+and highlighted 3 model-derived mechanistic clues beyond the paper (WT LB butyrate via `FA40ACPHi`, RegulonDB `FadR → iclR(+)`
+relieving `IclR ⊣ aceABK`, and post-butyrate fitness cost via `FadR → acc/fab(+)` + `ACKr/PTAr` acetate recycling). 15 steps in all 7 languages.
+
+**19 · `xenoApap`** & **20 · `xenoApapDyn`** (Ghrayeb *et al.*, *Cell Metabolism* 36:116–129, Jan 2024; PMID 38171331;
+`tools/validation/ghrayeb_apap_demo.mjs` → `.json`): audited and fixed Human-GEM's unphysiological glycine-factory bypasses
+(`MAR04788/04791` `AGXT`, `MAR03849/08432` `SARDH`) and futile `SHMT2 ↔ SHMT1` loop so `APAP_GST` is genuinely glycine-limited
+(`1.000` Healthy → `0.205` MASLD −79.5 % → `0.355` `SHMT2` KO +73 % / `0.401` Glycine rescue +95 %; NAC-only `0.205` +0 %),
+reproduced dual `[U-¹³C₂]glycine` tracing (`serine[m] M+2` `0 % → 94.6 % → 0 %`; `APAP-GSH[c] M+2` `33.9 % → 94.8 %`) and
+MOMA-slack vs. ΔMDF `mixed` pools; in Example 20 added stacked Time-Course Plot comparing Overdose (5 mM) vs. Therapeutic (0.5 mM,
+dashed, `CYP2E1 = 0`), verified ATP drop (`13.72 → 8.95`, −34.8 %), glycine exhaustion (`2.00 → 0.001 mM`), and dynamic
+`[U-¹³C₆]glucose` → `Acetaminophen glucuronide[c]` (`42.5 %` mean, `99.1 % M+6`). 16 + 13 chaptered steps in all 7 languages.
+
 ### Changed — other
 - **Documentation: the old step-by-step recipes replaced by the worked examples** (`docs.html` en/es,
   `docs/{fr,de,pt,it,el}.html`; at the author's request). Section 15, "In-silico experiments", held 14 recipes (A–N)
@@ -780,49 +823,10 @@ panel); the worker's second fetch of the network is served from the HTTP cache.
   lethal or auxotrophy to check it against.
 - The i18n of example 3 to be reviewed by the author.
 - "labelling not converged" status on loading example 2 (not investigated).
-- Paused examples, nothing changed in their files unless stated:
-  - **13 · `ccleKeap1`** (Nusinow *et al.*, *Cell* 2020; Li *et al.*, *Nat. Med.* 2019; DepMap RNA-seq;
-    `tools/validation/ccle_keap1_demo.mjs` → `.json`): replaced the two identical scenarios with 3 distinct scenarios
-    (`NSCLC KEAP1-WT`, `KEAP1-mut · Proteome-capped` with `capsRef = KEAP1-WT` dropping μ `0.00831 → 0.00347 h⁻¹` across
-    140 active caps, and `KEAP1-mut · xCT + ROS stress` tripling `G6PD`/`PGD` `0.0017 → 0.0053` and flipping glutamate to net export);
-    highlights post-translational `NFE2L2` (`+1.58` prot vs `+0.22` mRNA) & `KEAP1` (`−1.05` prot vs `−0.07` mRNA), #1 ULM TF `NFE2L2`
-    (`z = +5.75`), #1 Co-Expression Module #97 (`NQO1/TXNRD1/SRXN1/GCLM`, `z = +15.33`), and honest cohort/FDR caveats. 12 steps in 7 languages.
-  - **15 · `dynPulse`** (synthetic *in silico* KFP `[U-¹³C₆]glucose` pulse–chase benchmark in human A-549 cells;
-    methodology: Yuan, Bennett & Rabinowitz *Nat. Protoc.* 2008 & Buescher *et al.* *Curr. Opin. Biotechnol.* 2015;
-    NCI-60 exchange benchmark: Jain *et al.* *Science* 2012; `tools/validation/dyn_pulse_demo.mjs` → `.json`): removed the
-    old Munger *et al.* misattribution and built 3 optimal, unrelaxed 3 h scenarios (chase at `t = 1 h`) isolating both
-    terms of `t₁/₂ = ln(2)·[M]/v` (`NCI-60 pool 5` vs `Same flux pool 20` vs `Unconstrained pFBA pool 5`), showing
-    fast glycolytic saturation (`t₁/₂(G6P) = 0.3 min`), post-chase gradient inversion (`t = 1.04 h`), and TCA `malate[m]`
-    overshoot (`3.8 %` at `t = 1.60 h`). 11 chaptered steps with stacked Time-Course Plot in all 7 languages.
-  - **18 · `editButyrate`** (Katz, Grajeda-Iglesias, Agranovich *et al.*, *PLOS Genetics* 19:e1010812, 2023; PMID 37347785;
-    `tools/validation/katz_butyrate_demo.mjs` → `.json`): replaced foreign *Clostridium* genes with 3 native *E. coli* K-12
-    Model Editor edits (`FACOAE40` `tesB`, `FA40ACPHi` `acpH`, reversible `BUTCT` `atoA and atoD`), silenced `pfo = 0` in all
-    5 scenarios (removing the pending `PFOR_reverse` exception), verified double-mutation epistasis (`fadR⁻ + atoCᶜ` μ = 0.2574 h⁻¹
-    vs WT / single mutants infeasible), added 2.3 h diauxic glucose→butyrate dFBA (Adapted 0.844 gDW/L vs WT 0.647 and Δ`aceA` 0.663),
-    and highlighted 3 model-derived mechanistic clues beyond the paper (WT LB butyrate via `FA40ACPHi`, RegulonDB `FadR → iclR(+)`
-    relieving `IclR ⊣ aceABK`, and post-butyrate fitness cost via `FadR → acc/fab(+)` + `ACKr/PTAr` acetate recycling). 15 steps in all 7 languages.
-  - **19 · `xenoApap`** & **20 · `xenoApapDyn`** (Ghrayeb *et al.*, *Cell Metabolism* 36:116–129, Jan 2024; PMID 38171331;
-    `tools/validation/ghrayeb_apap_demo.mjs` → `.json`): audited and fixed Human-GEM's unphysiological glycine-factory bypasses
-    (`MAR04788/04791` `AGXT`, `MAR03849/08432` `SARDH`) and futile `SHMT2 ↔ SHMT1` loop so `APAP_GST` is genuinely glycine-limited
-    (`1.000` Healthy → `0.205` MASLD −79.5 % → `0.355` `SHMT2` KO +73 % / `0.401` Glycine rescue +95 %; NAC-only `0.205` +0 %),
-    reproduced dual `[U-¹³C₂]glycine` tracing (`serine[m] M+2` `0 % → 94.6 % → 0 %`; `APAP-GSH[c] M+2` `33.9 % → 94.8 %`) and
-    MOMA-slack vs. ΔMDF `mixed` pools; in Example 20 added stacked Time-Course Plot comparing Overdose (5 mM) vs. Therapeutic (0.5 mM,
-    dashed, `CYP2E1 = 0`), verified ATP drop (`13.72 → 8.95`, −34.8 %), glycine exhaustion (`2.00 → 0.001 mM`), and dynamic
-    `[U-¹³C₆]glucose` → `Acetaminophen glucuronide[c]` (`42.5 %` mean, `99.1 % M+6`). 16 + 13 chaptered steps in all 7 languages.
-  - **17 · `dynYeast`** (van Hoek *et al.* *AEM* 1998; Zampar *et al.* *Mol. Syst. Biol.* 2013; De Deken 1966;
-    `tools/validation/dyn_yeast_demo.mjs` → `.json`): fixed the old `t = 9.35 h` infeasibility crash before the fed-batch
-    pulse by moving the `+10 mM` glucose pulse to `t = 7.5 h` over `9.5 h` (`allOptimal = true`), and added two comparison
-    scenarios: `Sub-critical glucose (pure respiration)` (`0.00 mM` ethanol, yield `0.463 g/g` vs `0.172 g/g` Crabtree) and
-    `ICL1 KO · no glyoxylate shunt` (`μ = 0.000 h⁻¹` on `20.38 mM` ethanol after glucose depletion). 12 chaptered steps with
-    stacked Time-Course Plot in all 7 languages.
 - iML1515 artefacts are now audited and documented (see *Changed — other*), not fixed: reversed β-oxidation and
   carbamate kinase forward run in most E. coli scenarios; `PFOR_reverse` now occurs only in the two example 10 scenarios
   that leave PFOR on intentionally.
 - iML1515's base table names `arg__L` "D-arginine".
-- Pure-Node `.mfcache` builder (`tools/build_demo_cache_node.mjs`): verified 100 % hash parity (0 misses) against
-  Playwright-recorded caches (`ecoliAce`, `yeastBasal`, `cptacCcrcc`, `pools`) and regenerated all 8 missing/stale caches
-  (`dynPulse`, `dynYeast`, `editButyrate`, `xenoApap`, `xenoApapDyn`, `ccleKeap1`, `ko`, `cordero`), so all 20 examples
-  ship fresh, verified `.mfcache` files.
 - `CHANGELOG.md` has no entries for 1.4.1 and 1.4.2 (commits 8bdad60 and 5616b5e).
 
 
