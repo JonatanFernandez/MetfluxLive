@@ -274,6 +274,22 @@ console.log("\n== 6. ad-hoc metabolic pathfinder (A -> B) & DAG scene (Human-GEM
   check(rPro.paths.length >= 1 && rPro.paths.every((p) => p.nodes.every((b) => !/^\[protein|^apo[A-Z0-9]|tRNA\(/i.test(model.bases[b].n))),
     `glutamine -> proline excludes macromolecular/tRNA shortcuts by default (${rPro.paths.length} clean routes)`);
 
+  // Regression: betaine -> fumarate (C) must enforce atom conservation and never reuse a reversible reaction twice
+  const betB = findBase(/^betaine$/i), fumB = findBase(/^fumarate$/i);
+  const rBetFum = findMetabolicPaths({ model, index, structures, atommaps, frame: null, ctxBlock: null },
+    { fromBase: betB, toBase: fumB, mode: "all", element: "C", noTransport: false, maxPaths: 6 });
+  check(rBetFum.paths.length >= 1, `betaine -> fumarate (C): found ${rBetFum.paths.length} atom-conserving route(s) in ${Math.round(rBetFum.stats.searchedMs)} ms`);
+  check(rBetFum.paths.every((p) => new Set(p.rxns).size === p.rxns.length),
+    "betaine -> fumarate (C): zero duplicate reactions in any path");
+  const bounceRxns = new Set(["MAR05418", "MAR03919", "MAR04583", "MAR03813"]);
+  check(rBetFum.paths.every((p) => !p.rxns.some((j) => bounceRxns.has(model.rxns[j].id))),
+    "betaine -> fumarate (C): no disjoint-atom reversible bounce shortcuts (MAR05418/MAR03919/MAR04583/MAR03813)");
+  const appSrc = fs.readFileSync(path.join(ROOT, "js/app.js"), "utf8");
+  check(!appSrc.includes("if (node?.ghost) { goToPathwayOf(node.ref); return; } // a reaction of another pathway"),
+    "app.js: single-click on ghost reaction no longer jumps away from current view");
+  check(appSrc.includes("if (node?.ghost) { goToPathwayOf(node.ref); return; } // double-click a ghost reaction"),
+    "app.js: double-click on ghost reaction jumps to its pathway");
+
   // Reaction tagger coverage & canonical checks
   const tagIdx = buildReactionTagIndex(model);
   let tagged = 0;

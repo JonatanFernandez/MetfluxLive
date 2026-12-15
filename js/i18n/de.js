@@ -847,7 +847,7 @@ export default {
   "cm.objective": "Als Ziel verwenden",
   "cm.open": "Öffnen",
   "cm.flex": "Öffnen und Flussflexibilität berechnen",
-  "legend.ghost": "Gestrichelte Ringe: Reaktionen anderer Stoffwechselwege, die den gewählten Metaboliten bilden oder verbrauchen; Klick führt dorthin.",
+  "legend.ghost": "Gestrichelte Ringe: Reaktionen anderer Stoffwechselwege, die den gewählten Metaboliten bilden oder verbrauchen; Klick zeigt Details, Doppelklick öffnet den Weg.",
   "legend.focus": "Zentrierte Ansicht: links die bildenden Reaktionen, rechts die verbrauchenden, unten die inaktiven. Rechtsklick auf einen Knoten zentriert auf ihn.",
   "h.adaptive": "adaptiv",
   "h.adaptiveTitle": "Adaptive Ansicht: ein Klick auf einen Metaboliten oder eine Reaktion ordnet die Karte darum herum an (Rechtsklick tut es einmal)",

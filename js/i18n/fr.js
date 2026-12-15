@@ -847,7 +847,7 @@ export default {
   "cm.objective": "Utiliser comme objectif",
   "cm.open": "Ouvrir",
   "cm.flex": "Ouvrir et calculer la flexibilité des flux",
-  "legend.ghost": "Anneaux pointillés : réactions d'autres voies qui produisent ou consomment le métabolite sélectionné ; cliquez sur l'une pour y aller.",
+  "legend.ghost": "Anneaux pointillés : réactions d'autres voies qui produisent ou consomment le métabolite sélectionné ; un clic affiche sa fiche, double-clic ouvre sa voie.",
   "legend.focus": "Vue centrée : à gauche les réactions qui le produisent, à droite celles qui le consomment, en bas les inactives. Clic droit sur un nœud pour centrer dessus.",
   "h.adaptive": "adaptative",
   "h.adaptiveTitle": "Vue adaptative : un clic sur un métabolite ou une réaction réorganise la carte autour de lui (le clic droit le fait une fois)",

@@ -22,6 +22,12 @@ const R = new URL("../", import.meta.url).pathname;
 let bad = 0;
 const ok = (c, msg) => { console.log((c ? "ok  " : "FAIL") + " " + msg); if (!c) bad++; };
 const near = (a, b, tol, msg) => ok(Math.abs(a - b) <= tol, `${msg} (${a.toPrecision(4)} vs ${b.toPrecision(4)}, tol ${tol})`);
+// tools/ belongs to the separate MetfluxTools repo (.gitignore): absent in CI, present locally.
+const readVal = (rel) => {
+  if (process.env.CI_NO_TOOLS) return null;
+  const p = R + rel;
+  return fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, "utf8")) : null;
+};
 
 const html = fs.readFileSync(R + "index.html", "utf8");
 const mobileJs = fs.readFileSync(R + "js/ui/mobile.js", "utf8");
@@ -275,9 +281,11 @@ console.log("\n== the HCT116 RNA-seq table is DepMap's full profile, and its cut
   ok(below(0.5) === 769 && below(1) === 856 && below(2) === 940 && below(5) === 1105, `below 0.5/1/2/5 TPM: ${below(0.5)}/${below(1)}/${below(2)}/${below(5)} (769/856/940/1105)`);
   ok(tpm.get("FXYD2") === 0 && tpm.get("ATP1A1") > 100 && Math.abs(tpm.get("MTHFR") - 3.09) < 0.01 && tpm.get("PCK1") === 0 && tpm.get("PKM") > 2000,
     `values the tour quotes: FXYD2 ${tpm.get("FXYD2")}, ATP1A1 ${tpm.get("ATP1A1")}, MTHFR ${tpm.get("MTHFR")}, PCK1 ${tpm.get("PCK1")}, PKM ${tpm.get("PKM")}`);
-  const v = JSON.parse(fs.readFileSync(R + "tools/validation/rnaseq_hct116_demo.json", "utf8")).screens;
-  ok(v.generic.all.mcc === 0.391 && v.rna1.all.mcc === 0.386 && v.hpa.all.mcc === 0.39 && v.rna1.nonCommon.tp === 1,
-    `essentiality vs CRISPR (MCC): generic ${v.generic.all.mcc}, HPA ${v.hpa.all.mcc}, DepMap 1 TPM ${v.rna1.all.mcc}; HCT116-specific hits ${v.rna1.nonCommon.tp}`);
+  const v = readVal("tools/validation/rnaseq_hct116_demo.json")?.screens;
+  if (v) {
+    ok(v.generic.all.mcc === 0.391 && v.rna1.all.mcc === 0.386 && v.hpa.all.mcc === 0.39 && v.rna1.nonCommon.tp === 1,
+      `essentiality vs CRISPR (MCC): generic ${v.generic.all.mcc}, HPA ${v.hpa.all.mcc}, DepMap 1 TPM ${v.rna1.all.mcc}; HCT116-specific hits ${v.rna1.nonCommon.tp}`);
+  } else console.log("skip tools/validation/rnaseq_hct116_demo.json (no local tools/ checkout)");
 }
 
 console.log("\n== the ΔarcA transcriptome (GSE153906, all expressed genes) ranks ArcA #1 on E. coli RegulonDB");
@@ -297,10 +305,12 @@ console.log("\n== the ΔarcA transcriptome (GSE153906, all expressed genes) rank
   ok(names === "ArcA,GlcC,RyhB,PuuR,AppY", `top five as the tutorial says (${names})`);
   const sess = JSON.parse(fs.readFileSync(R + "data/demos/session_reg.json", "utf8"));
   ok(sess.settings?.omics?.rna?.table === tsv, "the session carries the same table");
-  const v = JSON.parse(fs.readFileSync(R + "tools/validation/reg_arca_demo.json", "utf8"));
-  const ry = v.top.find((x) => x.tf === "RyhB");
-  ok(ry?.tWithoutArcATargets === -1.5 && v.topWithoutArcA[0].tf === "NtrC" && v.strides.filter((x) => x.rank === 1).length === 6,
-    `validation numbers as the tutorial quotes them (RyhB without ArcA ${ry?.tWithoutArcATargets}; first without ArcA ${v.topWithoutArcA[0].tf}; ArcA first in ${v.strides.filter((x) => x.rank === 1).length}/10 subsets)`);
+  const v = readVal("tools/validation/reg_arca_demo.json");
+  if (v) {
+    const ry = v.top.find((x) => x.tf === "RyhB");
+    ok(ry?.tWithoutArcATargets === -1.5 && v.topWithoutArcA[0].tf === "NtrC" && v.strides.filter((x) => x.rank === 1).length === 6,
+      `validation numbers as the tutorial quotes them (RyhB without ArcA ${ry?.tWithoutArcATargets}; first without ArcA ${v.topWithoutArcA[0].tf}; ArcA first in ${v.strides.filter((x) => x.rank === 1).length}/10 subsets)`);
+  } else console.log("skip tools/validation/reg_arca_demo.json (no local tools/ checkout)");
 }
 
 console.log("\n== ΔarcA Δihf (GSE195954 + ST002076): both deletions found, the other double mutants as controls");
@@ -318,38 +328,42 @@ console.log("\n== ΔarcA Δihf (GSE195954 + ST002076): both deletions found, the
   const sess = JSON.parse(fs.readFileSync(R + "data/demos/session_multi.json", "utf8"));
   ok(sess.settings?.omics?.rna?.table === tsv && sess.scenarios?.length === 2 && sess.scenarios[1].settings.perturbations?.[0]?.activity === 0.87,
     "the session carries the same table and the wild-type / glucose −13 % scenarios");
-  const v = JSON.parse(fs.readFileSync(R + "tools/validation/multi_ai_demo.json", "utf8"));
-  const r = (c, tf) => v[c].deleted[tf]?.rank ?? v[c].controls[tf]?.rank;
-  ok(r("FA", "FNR") === 4 && r("FA", "ArcA") === 3 && r("FA", "IHF") === 114 && r("FI", "FNR") === 28 && r("FI", "IHF") === 2 && r("FI", "ArcA") === 43,
-    `controls as the tutorial's table (FA: FNR #${r("FA", "FNR")}, ArcA #${r("FA", "ArcA")}, IHF #${r("FA", "IHF")}; FI: FNR #${r("FI", "FNR")}, IHF #${r("FI", "IHF")}, ArcA #${r("FI", "ArcA")})`);
-  const w = v.AI.topWithout.slice(0, 4).map((x) => x.tf).join(",");
-  const ry = v.AI.top.find((x) => x.tf === "RyhB");
-  ok(w === "FliZ,TorR,GadE,RcsB" && ry?.without.startsWith("-0.99") && v.FA.ihfSignature.FliZ.rank > 55 && v.FI.ihfSignature.TorR.rank <= 8,
-    `IHF signature: first without ArcA/IHF targets ${w}; RyhB ${ry?.without}; FliZ in FA #${v.FA.ihfSignature.FliZ.rank}, TorR in FI #${v.FI.ihfSignature.TorR.rank}`);
-  const m = Object.fromEntries(v.metabolites.map((x) => [x.met, x.log2fc]));
-  ok(m.GABA === 2.59 && m.Glutamate === 2.04 && v.AI.genes.puuD === 4.53 && v.AI.genes.gadA === -5.9 && v.counted.AI.up + v.counted.AI.down === 924,
-    `GABA ${m.GABA}, glutamate ${m.Glutamate}, puuD ${v.AI.genes.puuD}, gadA ${v.AI.genes.gadA}; changed genes ${v.counted.AI.up + v.counted.AI.down}`);
+  const v = readVal("tools/validation/multi_ai_demo.json");
+  if (v) {
+    const r = (c, tf) => v[c].deleted[tf]?.rank ?? v[c].controls[tf]?.rank;
+    ok(r("FA", "FNR") === 4 && r("FA", "ArcA") === 3 && r("FA", "IHF") === 114 && r("FI", "FNR") === 28 && r("FI", "IHF") === 2 && r("FI", "ArcA") === 43,
+      `controls as the tutorial's table (FA: FNR #${r("FA", "FNR")}, ArcA #${r("FA", "ArcA")}, IHF #${r("FA", "IHF")}; FI: FNR #${r("FI", "FNR")}, IHF #${r("FI", "IHF")}, ArcA #${r("FI", "ArcA")})`);
+    const w = v.AI.topWithout.slice(0, 4).map((x) => x.tf).join(",");
+    const ry = v.AI.top.find((x) => x.tf === "RyhB");
+    ok(w === "FliZ,TorR,GadE,RcsB" && ry?.without.startsWith("-0.99") && v.FA.ihfSignature.FliZ.rank > 55 && v.FI.ihfSignature.TorR.rank <= 8,
+      `IHF signature: first without ArcA/IHF targets ${w}; RyhB ${ry?.without}; FliZ in FA #${v.FA.ihfSignature.FliZ.rank}, TorR in FI #${v.FI.ihfSignature.TorR.rank}`);
+    const m = Object.fromEntries(v.metabolites.map((x) => [x.met, x.log2fc]));
+    ok(m.GABA === 2.59 && m.Glutamate === 2.04 && v.AI.genes.puuD === 4.53 && v.AI.genes.gadA === -5.9 && v.counted.AI.up + v.counted.AI.down === 924,
+      `GABA ${m.GABA}, glutamate ${m.Glutamate}, puuD ${v.AI.genes.puuD}, gadA ${v.AI.genes.gadA}; changed genes ${v.counted.AI.up + v.counted.AI.down}`);
+  } else console.log("skip tools/validation/multi_ai_demo.json (no local tools/ checkout)");
 }
 
 console.log("\n== MDF on aerobic E. coli (Noor 2014, Bennett 2009): the FadR fix, glycolysis, MDH and the measured pools");
 {
-  const v = JSON.parse(fs.readFileSync(R + "tools/validation/pools_mdf_demo.json", "utf8"));
-  const lim = (x) => x.limiting.map((o) => o.rxn).sort().join(",");
-  ok(v.whole.Bstar === 3.3 && v.whole.nRxns === 286 && v.whole.nOutliers === 2 && v.whole.atBstar === 60 && v.whole.limiting.slice(0, 4).every((o) => /^(HACD7|ACACT7r|ECOAH7|CTECOAI7)$/.test(o.rxn)),
-    `pFBA as it comes: B* ${v.whole.Bstar} over ${v.whole.nRxns} (${v.whole.nOutliers} set aside), ${v.whole.atBstar} at B*, reversed beta-oxidation limits first`);
-  ok(v.fadROff.Bstar === 5.34 && v.fadROff.nRxns === 252 && lim(v.fadROff) === "CBMKr,FBA,GAPD,PGCD,PGK,TPI" && Math.abs(v.fadROff.conc["acetyl-CoA"].centred - 0.1) < 1e-9,
-    `FadR regulon off: B* ${v.fadROff.Bstar} over ${v.fadROff.nRxns}, limited by ${lim(v.fadROff)}`);
-  const pw = Object.fromEntries(v.pathways.map((x) => [x.label.split(",")[0] + (x.label.includes("Noor's ratio, OAA") ? " oaa" : x.label.includes("Noor") ? " noor" : x.label.includes("Bennett") ? " bennett" : x.label.includes("OAA 10") ? " oaa" : x.label.includes("uncertainty") ? " nosd" : ""), x]));
-  const top = (x) => x.limiting.map((s) => s.split(" ")[0]).sort().join(",");
-  ok(pw["Glycolysis/Gluconeogenesis"].Bstar === 8.69 && top(pw["Glycolysis/Gluconeogenesis"]) === "ENO,FBA,GAPD,PGK,PGM,TPI",
-    `glycolysis alone: ${pw["Glycolysis/Gluconeogenesis"].Bstar}, limited by ${top(pw["Glycolysis/Gluconeogenesis"])}`);
-  ok(pw["Citric Acid Cycle"].Bstar === 9.73 && pw["Citric Acid Cycle noor"].Bstar === 6.68 && top(pw["Citric Acid Cycle noor"]) === "FUM,MDH" && pw["Citric Acid Cycle bennett"].Bstar === 8.15 && pw["Citric Acid Cycle oaa"].Bstar === 9.73,
-    `TCA alone: app windows ${pw["Citric Acid Cycle"].Bstar}, Noor's NAD ratio ${pw["Citric Acid Cycle noor"].Bstar} (${top(pw["Citric Acid Cycle noor"])}), Bennett's ${pw["Citric Acid Cycle bennett"].Bstar}, OAA 10 nM ${pw["Citric Acid Cycle oaa"].Bstar}`);
-  ok(pw["whole network (FadR off) oaa"].Bstar === 4.23 && pw["whole network (FadR off) nosd"].Bstar === 3.88,
-    `whole network: OAA 10 nM ${pw["whole network (FadR off) oaa"].Bstar}, no uncertainty allowance ${pw["whole network (FadR off) nosd"].Bstar}`);
-  const b = v.bennett, bf = v.bennettFadROff;
-  ok(b.nResolved === 86 && b.nFree === 55 && b.rhoCentred === 0.5 && b.rhoMdf === -0.08 && b.highAboveMedian === "11/12" && bf.rhoCentred === 0.4 && bf.highAboveMedian === "10/14",
-    `Bennett: ${b.nResolved} resolved, ${b.nFree} compared; rho ${b.rhoCentred} centred / ${b.rhoMdf} raw; FadR off ${bf.rhoCentred}`);
+  const v = readVal("tools/validation/pools_mdf_demo.json");
+  if (v) {
+    const lim = (x) => x.limiting.map((o) => o.rxn).sort().join(",");
+    ok(v.whole.Bstar === 3.3 && v.whole.nRxns === 286 && v.whole.nOutliers === 2 && v.whole.atBstar === 60 && v.whole.limiting.slice(0, 4).every((o) => /^(HACD7|ACACT7r|ECOAH7|CTECOAI7)$/.test(o.rxn)),
+      `pFBA as it comes: B* ${v.whole.Bstar} over ${v.whole.nRxns} (${v.whole.nOutliers} set aside), ${v.whole.atBstar} at B*, reversed beta-oxidation limits first`);
+    ok(v.fadROff.Bstar === 5.34 && v.fadROff.nRxns === 252 && lim(v.fadROff) === "CBMKr,FBA,GAPD,PGCD,PGK,TPI" && Math.abs(v.fadROff.conc["acetyl-CoA"].centred - 0.1) < 1e-9,
+      `FadR regulon off: B* ${v.fadROff.Bstar} over ${v.fadROff.nRxns}, limited by ${lim(v.fadROff)}`);
+    const pw = Object.fromEntries(v.pathways.map((x) => [x.label.split(",")[0] + (x.label.includes("Noor's ratio, OAA") ? " oaa" : x.label.includes("Noor") ? " noor" : x.label.includes("Bennett") ? " bennett" : x.label.includes("OAA 10") ? " oaa" : x.label.includes("uncertainty") ? " nosd" : ""), x]));
+    const top = (x) => x.limiting.map((s) => s.split(" ")[0]).sort().join(",");
+    ok(pw["Glycolysis/Gluconeogenesis"].Bstar === 8.69 && top(pw["Glycolysis/Gluconeogenesis"]) === "ENO,FBA,GAPD,PGK,PGM,TPI",
+      `glycolysis alone: ${pw["Glycolysis/Gluconeogenesis"].Bstar}, limited by ${top(pw["Glycolysis/Gluconeogenesis"])}`);
+    ok(pw["Citric Acid Cycle"].Bstar === 9.73 && pw["Citric Acid Cycle noor"].Bstar === 6.68 && top(pw["Citric Acid Cycle noor"]) === "FUM,MDH" && pw["Citric Acid Cycle bennett"].Bstar === 8.15 && pw["Citric Acid Cycle oaa"].Bstar === 9.73,
+      `TCA alone: app windows ${pw["Citric Acid Cycle"].Bstar}, Noor's NAD ratio ${pw["Citric Acid Cycle noor"].Bstar} (${top(pw["Citric Acid Cycle noor"])}), Bennett's ${pw["Citric Acid Cycle bennett"].Bstar}, OAA 10 nM ${pw["Citric Acid Cycle oaa"].Bstar}`);
+    ok(pw["whole network (FadR off) oaa"].Bstar === 4.23 && pw["whole network (FadR off) nosd"].Bstar === 3.88,
+      `whole network: OAA 10 nM ${pw["whole network (FadR off) oaa"].Bstar}, no uncertainty allowance ${pw["whole network (FadR off) nosd"].Bstar}`);
+    const b = v.bennett, bf = v.bennettFadROff;
+    ok(b.nResolved === 86 && b.nFree === 55 && b.rhoCentred === 0.5 && b.rhoMdf === -0.08 && b.highAboveMedian === "11/12" && bf.rhoCentred === 0.4 && bf.highAboveMedian === "10/14",
+      `Bennett: ${b.nResolved} resolved, ${b.nFree} compared; rho ${b.rhoCentred} centred / ${b.rhoMdf} raw; FadR off ${bf.rhoCentred}`);
+  } else console.log("skip tools/validation/pools_mdf_demo.json (no local tools/ checkout)");
   const sess = JSON.parse(fs.readFileSync(R + "data/demos/session_pools.json", "utf8"));
   const fad = sess.scenarios?.[1]?.settings?.perturbations || [];
   ok(sess.settings.pools?.mode === "mdf" && sess.settings.view?.layer === "pools" && sess.scenarios?.length === 2 && fad.map((x) => x.target).join(",") === "fadA,fadB,fadE,fadI,fadJ" && fad.every((x) => x.activity === 0),
@@ -361,22 +375,24 @@ console.log("\n== MDF on aerobic E. coli (Noor 2014, Bennett 2009): the FadR fix
 
 console.log("\n== E. coli on glucose vs acetate (Schmidt 2016): what sets growth, the shunt, PFOR, Acs, flux caps");
 {
-  const v = JSON.parse(fs.readFileSync(R + "tools/validation/schmidt_acetate_demo.json", "utf8"));
-  const o2 = Object.fromEntries(v.o2Sweep.map((x) => [x.o2Vmax, x]));
-  ok(v.growth.glc === 0.708 && v.growth.ace === 0.2997 && v.exchanges.ace.o2 === -14.93 && v.exchanges.ace.ac === -13.93 && o2[20].ace.mu === 0.4168 && o2[10].glc.mu === 0.5421,
-    `growth ${v.growth.glc} / ${v.growth.ace}; on acetate O2 at its ceiling (${v.exchanges.ace.o2}), acetate ${v.exchanges.ace.ac} of 24.7; O2 20 -> ${o2[20].ace.mu}`);
-  ok(v.asIs.POR5ace === -0.9 && v.knockouts.aceA.ace === 0.2994 && v.knockouts.aceA.acePforOff === 0 && v.knockouts["aceB glcB"].acePforOff === 0.2767,
-    `PFOR runs backwards (${v.asIs.POR5ace}); aceA KO ${v.knockouts.aceA.ace} with PFOR, ${v.knockouts.aceA.acePforOff} without; malate synthase KO ${v.knockouts["aceB glcB"].acePforOff}`);
-  const c = Object.fromEntries(v.central.map((x) => [x.rxn, x]));
-  ok(c.ICL.vAce === 3.22 && c.ICDHyr.vAce === 6.51 && c.ICDHyr.protLog2fc === -0.22 && c.PPCK.vAce === 1.48 && c.PPCK.protLog2fc === 2.57 && c.ACS.vAce === 0 && c.ACKr.vAce === 14.11,
-    `ICL ${c.ICL.vAce}, ICDH ${c.ICDHyr.vAce} (protein ${c.ICDHyr.protLog2fc}), PPCK ${c.PPCK.vAce} (pckA resolved, ${c.PPCK.protLog2fc}), ACS ${c.ACS.vAce}, ACKr ${c.ACKr.vAce}`);
-  ok(v.acsRoute.mu === 0.2086 && v.acsRoute.drop === 0.3 && v.globalShift.medianAll === -0.6 && v.agreement.spearman === 0.13 && v.agreement.signExpectedByChance === 0.81,
-    `Acs only ${v.acsRoute.mu} (-${v.acsRoute.drop * 100} %); median protein ${v.globalShift.medianAll}; rho ${v.agreement.spearman}; sign by chance ${v.agreement.signExpectedByChance}`);
-  ok(v.fluxCaps.nCappedAce === 241 && v.fluxCaps.asApp.mu === 0.0262 && v.fluxCaps.onGlucoseFlux.mu === 0.0618,
-    `flux caps: ${v.fluxCaps.nCappedAce} capped, growth ${v.fluxCaps.asApp.mu} (as the app applies them), ${v.fluxCaps.onGlucoseFlux.mu} (against glucose fluxes)`);
-  const iso = v.isozymes.knockouts;
-  ok(v.isozymes.gpr.ACKr === "ackA or purT or tdcD" && v.isozymes.gpr.PTAr === "pta or eutD" && iso["acs ackA pta"].mu === 0.2997 && iso["acs ackA pta"].flux.ACKr === 14.11 && iso["ackA pta eutD"].mu === 0.2086 && iso["acs ackA pta eutD"].mu === 0 && iso["acs ackA pta purT tdcD"].mu === 0,
-    `isozymes: acs ackA pta KO still ${iso["acs ackA pta"].mu} (ACKr ${iso["acs ackA pta"].flux.ACKr} via PurT/TdcD + EutD); + eutD ${iso["ackA pta eutD"].mu} = Acs only; all routes gone 0`);
+  const v = readVal("tools/validation/schmidt_acetate_demo.json");
+  if (v) {
+    const o2 = Object.fromEntries(v.o2Sweep.map((x) => [x.o2Vmax, x]));
+    ok(v.growth.glc === 0.708 && v.growth.ace === 0.2997 && v.exchanges.ace.o2 === -14.93 && v.exchanges.ace.ac === -13.93 && o2[20].ace.mu === 0.4168 && o2[10].glc.mu === 0.5421,
+      `growth ${v.growth.glc} / ${v.growth.ace}; on acetate O2 at its ceiling (${v.exchanges.ace.o2}), acetate ${v.exchanges.ace.ac} of 24.7; O2 20 -> ${o2[20].ace.mu}`);
+    ok(v.asIs.POR5ace === -0.9 && v.knockouts.aceA.ace === 0.2994 && v.knockouts.aceA.acePforOff === 0 && v.knockouts["aceB glcB"].acePforOff === 0.2767,
+      `PFOR runs backwards (${v.asIs.POR5ace}); aceA KO ${v.knockouts.aceA.ace} with PFOR, ${v.knockouts.aceA.acePforOff} without; malate synthase KO ${v.knockouts["aceB glcB"].acePforOff}`);
+    const c = Object.fromEntries(v.central.map((x) => [x.rxn, x]));
+    ok(c.ICL.vAce === 3.22 && c.ICDHyr.vAce === 6.51 && c.ICDHyr.protLog2fc === -0.22 && c.PPCK.vAce === 1.48 && c.PPCK.protLog2fc === 2.57 && c.ACS.vAce === 0 && c.ACKr.vAce === 14.11,
+      `ICL ${c.ICL.vAce}, ICDH ${c.ICDHyr.vAce} (protein ${c.ICDHyr.protLog2fc}), PPCK ${c.PPCK.vAce} (pckA resolved, ${c.PPCK.protLog2fc}), ACS ${c.ACS.vAce}, ACKr ${c.ACKr.vAce}`);
+    ok(v.acsRoute.mu === 0.2086 && v.acsRoute.drop === 0.3 && v.globalShift.medianAll === -0.6 && v.agreement.spearman === 0.13 && v.agreement.signExpectedByChance === 0.81,
+      `Acs only ${v.acsRoute.mu} (-${v.acsRoute.drop * 100} %); median protein ${v.globalShift.medianAll}; rho ${v.agreement.spearman}; sign by chance ${v.agreement.signExpectedByChance}`);
+    ok(v.fluxCaps.nCappedAce === 241 && v.fluxCaps.asApp.mu === 0.0262 && v.fluxCaps.onGlucoseFlux.mu === 0.0618,
+      `flux caps: ${v.fluxCaps.nCappedAce} capped, growth ${v.fluxCaps.asApp.mu} (as the app applies them), ${v.fluxCaps.onGlucoseFlux.mu} (against glucose fluxes)`);
+    const iso = v.isozymes.knockouts;
+    ok(v.isozymes.gpr.ACKr === "ackA or purT or tdcD" && v.isozymes.gpr.PTAr === "pta or eutD" && iso["acs ackA pta"].mu === 0.2997 && iso["acs ackA pta"].flux.ACKr === 14.11 && iso["ackA pta eutD"].mu === 0.2086 && iso["acs ackA pta eutD"].mu === 0 && iso["acs ackA pta purT tdcD"].mu === 0,
+      `isozymes: acs ackA pta KO still ${iso["acs ackA pta"].mu} (ACKr ${iso["acs ackA pta"].flux.ACKr} via PurT/TdcD + EutD); + eutD ${iso["ackA pta eutD"].mu} = Acs only; all routes gone 0`);
+  } else console.log("skip tools/validation/schmidt_acetate_demo.json (no local tools/ checkout)");
   const sess = JSON.parse(fs.readFileSync(R + "data/demos/session_schmidt2016_acetate.json", "utf8"));
   const names = sess.scenarios.map((x) => x.name);
   const hasPfor = (x) => (x.settings.perturbations || []).some((p) => p.target === "pfo" && p.activity === 0);
@@ -389,17 +405,19 @@ console.log("\n== E. coli on glucose vs acetate (Schmidt 2016): what sets growth
 
 console.log("\n== Yeast in a glucose-limited chemostat (Lahtvee 2017 via GECKO; van Hoek 1998): yield, k_app, the Crabtree effect");
 {
-  const v = JSON.parse(fs.readFileSync(R + "tools/validation/lahtvee_yeast_demo.json", "utf8"));
-  const ref = v.reference, P = v.proteome, vh = Object.fromEntries(v.vanHoek.map((x) => [x.D, x]));
-  ok(ref.glucoseOnly.mu === 0.0898 && ref.glucoseOnly.o2 === -2.576 && ref.glucoseOnly.eth === 0 && ref.glucoseOnly.yield_gPerG === 0.453 && ref.yieldMeasured_gPerG === 0.505 && ref.allPinned.mu === 0.1061 && ref.allPinned.glc === -1.32 && ref.allPinnedTol5.mu === 0.0919,
-    `D = 0.1: growth ${ref.glucoseOnly.mu} (yield ${ref.glucoseOnly.yield_gPerG} vs ${ref.yieldMeasured_gPerG}); all rates pinned ±20 % ${ref.allPinned.mu} (glucose ${ref.allPinned.glc}), ±5 % ${ref.allPinnedTol5.mu}`);
-  ok(P.rows === 1772 && P.totalMeasured_mg === 203.4 && P.measuredShareOfPtot === 0.481 && P.modelGenesMatched === 577 && P.genes.PDC1 === 1.88 && P.genes.ALD4 === 5.197 && P.genes.ADH1 === 0 && P.genes.ENO2 === 0,
-    `proteome: ${P.rows} proteins, ${P.totalMeasured_mg} mg/gDW (${P.measuredShareOfPtot} of Ptot), ${P.modelGenesMatched} model genes; PDC1 ${P.genes.PDC1}, ALD4 ${P.genes.ALD4}; ADH1 and ENO2 absent`);
-  const k = P.kapp, kr = k.keyRxns;
-  ok(k.n === 270 && k.median === 1.55 && kr.GAPDH.kapp_s === 13.564 && kr.FBA.kapp_s === 4.531 && kr.PDC.v === 0 && Math.round(k.keyRxns.ATPsynth.kapp_s) === 1172 && Math.round(P.atpSynthaseByF1_s.ATP2) === 223 && Math.round(kr.GAPDH.kapp035_s) === 134,
-    `k_app: ${k.n} reactions, median ${k.median} s-1; GAPDH ${kr.GAPDH.kapp_s} (${kr.GAPDH.kapp035_s} at D 0.35); ATP synthase ${kr.ATPsynth.kapp_s} by its scarcest subunit, ${P.atpSynthaseByF1_s.ATP2} by F1`);
-  ok(vh[0.28].o2Free.mu === 0.2835 && vh[0.35].o2Free.mu === 0.7216 && vh[0.35].o2Free.eth === 0 && vh[0.35].o2Free.o2 === 19.17 && vh[0.35].o2Measured.eth === 10.79 && vh[0.35].o2Measured.mu === 0.3143 && vh[0.4].o2Measured.eth === 16.11,
-    `van Hoek D 0.35: O2 free ${vh[0.35].o2Free.mu} h-1 with no ethanol (O2 ${vh[0.35].o2Free.o2}); O2 at the measured 5.1: ethanol ${vh[0.35].o2Measured.eth} (measured 9.5)`);
+  const v = readVal("tools/validation/lahtvee_yeast_demo.json");
+  if (v) {
+    const ref = v.reference, P = v.proteome, vh = Object.fromEntries(v.vanHoek.map((x) => [x.D, x]));
+    ok(ref.glucoseOnly.mu === 0.0898 && ref.glucoseOnly.o2 === -2.576 && ref.glucoseOnly.eth === 0 && ref.glucoseOnly.yield_gPerG === 0.453 && ref.yieldMeasured_gPerG === 0.505 && ref.allPinned.mu === 0.1061 && ref.allPinned.glc === -1.32 && ref.allPinnedTol5.mu === 0.0919,
+      `D = 0.1: growth ${ref.glucoseOnly.mu} (yield ${ref.glucoseOnly.yield_gPerG} vs ${ref.yieldMeasured_gPerG}); all rates pinned ±20 % ${ref.allPinned.mu} (glucose ${ref.allPinned.glc}), ±5 % ${ref.allPinnedTol5.mu}`);
+    ok(P.rows === 1772 && P.totalMeasured_mg === 203.4 && P.measuredShareOfPtot === 0.481 && P.modelGenesMatched === 577 && P.genes.PDC1 === 1.88 && P.genes.ALD4 === 5.197 && P.genes.ADH1 === 0 && P.genes.ENO2 === 0,
+      `proteome: ${P.rows} proteins, ${P.totalMeasured_mg} mg/gDW (${P.measuredShareOfPtot} of Ptot), ${P.modelGenesMatched} model genes; PDC1 ${P.genes.PDC1}, ALD4 ${P.genes.ALD4}; ADH1 and ENO2 absent`);
+    const k = P.kapp, kr = k.keyRxns;
+    ok(k.n === 270 && k.median === 1.55 && kr.GAPDH.kapp_s === 13.564 && kr.FBA.kapp_s === 4.531 && kr.PDC.v === 0 && Math.round(k.keyRxns.ATPsynth.kapp_s) === 1172 && Math.round(P.atpSynthaseByF1_s.ATP2) === 223 && Math.round(kr.GAPDH.kapp035_s) === 134,
+      `k_app: ${k.n} reactions, median ${k.median} s-1; GAPDH ${kr.GAPDH.kapp_s} (${kr.GAPDH.kapp035_s} at D 0.35); ATP synthase ${kr.ATPsynth.kapp_s} by its scarcest subunit, ${P.atpSynthaseByF1_s.ATP2} by F1`);
+    ok(vh[0.28].o2Free.mu === 0.2835 && vh[0.35].o2Free.mu === 0.7216 && vh[0.35].o2Free.eth === 0 && vh[0.35].o2Free.o2 === 19.17 && vh[0.35].o2Measured.eth === 10.79 && vh[0.35].o2Measured.mu === 0.3143 && vh[0.4].o2Measured.eth === 16.11,
+      `van Hoek D 0.35: O2 free ${vh[0.35].o2Free.mu} h-1 with no ethanol (O2 ${vh[0.35].o2Free.o2}); O2 at the measured 5.1: ethanol ${vh[0.35].o2Measured.eth} (measured 9.5)`);
+  } else console.log("skip tools/validation/lahtvee_yeast_demo.json (no local tools/ checkout)");
   const sess = JSON.parse(fs.readFileSync(R + "data/demos/session_gecko_yeast.json", "utf8"));
   const glcCap = (st) => { const c = st.medium.components.find((x) => x.met === "s_0565"); return c.vmax * c.conc / (c.km + c.conc); };
   ok(sess.scenarios.length === 4 && Math.abs(glcCap(sess.settings) - 1.1) < 1e-4 && Math.abs(glcCap(sess.scenarios[2].settings) - 8.6) < 1e-4 && sess.scenarios[1].settings.measured.items.length === 8 && sess.settings.omics.prot.mode === "basal" && sess.settings.context.id === "strain:CEN.PK113-7D",
@@ -412,15 +430,17 @@ console.log("\n== Yeast in a glucose-limited chemostat (Lahtvee 2017 via GECKO; 
 
 console.log("\n== E. coli in LB vs M9 glucose (Schmidt 2016): growth set by the ceilings, what the model and the cell stop making");
 {
-  const v = JSON.parse(fs.readFileSync(R + "tools/validation/schmidt_lb_demo.json", "utf8"));
-  const g = v.growth, sw = Object.fromEntries(v.sweep.map((x) => [`${x.aaScale}/${x.o2}`, Math.round(x.mu * 100) / 100]));
-  ok(g.glc === 0.708 && g.lb === 0.6615 && g.lbPforOn === 0.6615 && v.aaAtCap.length === 12 && v.o2Lb === 14.93 && sw["2/1000"] === 1.74 && sw["1/30"] === 0.95,
-    `growth: M9 glucose ${g.glc}, LB ${g.lb} (measured 0.58 / 1.90); 12 amino acids and O2 at their ceilings; amino acids ×2 with O2 free ${sw["2/1000"]}`);
-  const P = v.proteome, O = P.operons, so = v.switchedOff, x = v.rxns;
-  ok(P.matched === 911 && P.medianAll === 1.66 && P.ribosomal.relative === 0.73 && O.his.relative === -2.76 && O.arg.relative === -3.54 && so.nOff === 125 && so.nKept === 208 && so.medianOffRel === -1.63 && so.pPerm <= 0.001 && v.rhoPath === 0.69,
-    `proteome: baseline +${P.medianAll}, ribosomes +${P.ribosomal.relative} above it, his ${O.his.relative}; switched-off reactions ${so.medianOffRel} vs ${so.medianKeptRel} (p ${so.pPerm}); pathways rho ${v.rhoPath}`);
-  ok(x.ATPPRT.vLb === 0 && x.ATPPRT.vGlc === 0.07 && x.DAPDC.vLb === 0 && x.DHDPS.vLb === 0.02 && x.SERD_L.vLb === 1.37 && x.ASPT.vLb === 1.56 && x.TRPAS2.genes.tnaA === 7.22,
-    "the quoted reactions: histidine and lysine synthesis off in LB, DAP kept, serine/aspartate burnt, tnaA +7.2");
+  const v = readVal("tools/validation/schmidt_lb_demo.json");
+  if (v) {
+    const g = v.growth, sw = Object.fromEntries(v.sweep.map((x) => [`${x.aaScale}/${x.o2}`, Math.round(x.mu * 100) / 100]));
+    ok(g.glc === 0.708 && g.lb === 0.6615 && g.lbPforOn === 0.6615 && v.aaAtCap.length === 12 && v.o2Lb === 14.93 && sw["2/1000"] === 1.74 && sw["1/30"] === 0.95,
+      `growth: M9 glucose ${g.glc}, LB ${g.lb} (measured 0.58 / 1.90); 12 amino acids and O2 at their ceilings; amino acids ×2 with O2 free ${sw["2/1000"]}`);
+    const P = v.proteome, O = P.operons, so = v.switchedOff, x = v.rxns;
+    ok(P.matched === 911 && P.medianAll === 1.66 && P.ribosomal.relative === 0.73 && O.his.relative === -2.76 && O.arg.relative === -3.54 && so.nOff === 125 && so.nKept === 208 && so.medianOffRel === -1.63 && so.pPerm <= 0.001 && v.rhoPath === 0.69,
+      `proteome: baseline +${P.medianAll}, ribosomes +${P.ribosomal.relative} above it, his ${O.his.relative}; switched-off reactions ${so.medianOffRel} vs ${so.medianKeptRel} (p ${so.pPerm}); pathways rho ${v.rhoPath}`);
+    ok(x.ATPPRT.vLb === 0 && x.ATPPRT.vGlc === 0.07 && x.DAPDC.vLb === 0 && x.DHDPS.vLb === 0.02 && x.SERD_L.vLb === 1.37 && x.ASPT.vLb === 1.56 && x.TRPAS2.genes.tnaA === 7.22,
+      "the quoted reactions: histidine and lysine synthesis off in LB, DAP kept, serine/aspartate burnt, tnaA +7.2");
+  } else console.log("skip tools/validation/schmidt_lb_demo.json (no local tools/ checkout)");
   const sess = JSON.parse(fs.readFileSync(R + "data/demos/session_schmidt2016_lb.json", "utf8"));
   const cap = (st, met) => { const c = st.medium.components.find((y) => y.met === met); return c ? c.vmax : null; };
   ok(sess.scenarios.length === 3 && sess.settings.context.id === "strain:BW25113" && sess.scenarios.every((sc) => sc.settings.perturbations.some((q) => q.target === "pfo")) && cap(sess.scenarios[2].settings, "his__L_e") === 2 && cap(sess.scenarios[2].settings, "o2_e") === 1000 && sess.settings.omics.prot.mode === "diff",
@@ -433,14 +453,16 @@ console.log("\n== E. coli in LB vs M9 glucose (Schmidt 2016): growth set by the 
 
 console.log("\n== ccRCC vs normal kidney (Clark 2019 CPTAC, Hakimi 2016): respiratory proteins fall, a proteome-capped model ferments");
 {
-  const v = JSON.parse(fs.readFileSync(R + "tools/validation/clark_ccrcc_demo.json", "utf8"));
-  const G = v.groups, M = v.model;
-  ok(G.complexI.prot === -1.59 && G.complexI.rna === -0.28 && G.glycolysis.prot === 0.81 && G.gluconeogenesis.prot === -2.08 && v.proteome.sig === 1058 && v.genes.NDUFS4.prot === -2.18,
-    `proteome: complex I ${G.complexI.prot} protein vs ${G.complexI.rna} mRNA; glycolysis ${G.glycolysis.prot}; ${v.proteome.sig} proteins changed (paper ${v.proteome.paper.sig})`);
-  ok(M.A.mu === 0.0238 && M.B.mu === 0.0238 && M.A.lactate === 0 && M.B.lactate > 0.8 && M.B.exchanges.glucose < -0.44 && M.A.exchanges.glucose > -0.03 && M.pdhOnly.lactate === 0 && M.B.idh.every((x) => x.v > 0),
-    `model: same growth ${M.B.mu}; glucose ${M.A.exchanges.glucose} -> ${M.B.exchanges.glucose}, lactate 0 -> ${M.B.lactate}; PDH alone no lactate; IDH1 stays oxidative`);
-  ok(v.metabolites["fructose-6-phosphate"].fc === 2.75 && v.metabolites.fumarate.fc === -1.74 && v.metabolites["glutathione, reduced (GSH)"].fc === 3.86,
-    "metabolites: F6P +2.75, fumarate -1.74, GSH +3.86 as Hakimi reports");
+  const v = readVal("tools/validation/clark_ccrcc_demo.json");
+  if (v) {
+    const G = v.groups, M = v.model;
+    ok(G.complexI.prot === -1.59 && G.complexI.rna === -0.28 && G.glycolysis.prot === 0.81 && G.gluconeogenesis.prot === -2.08 && v.proteome.sig === 1058 && v.genes.NDUFS4.prot === -2.18,
+      `proteome: complex I ${G.complexI.prot} protein vs ${G.complexI.rna} mRNA; glycolysis ${G.glycolysis.prot}; ${v.proteome.sig} proteins changed (paper ${v.proteome.paper.sig})`);
+    ok(M.A.mu === 0.0238 && M.B.mu === 0.0238 && M.A.lactate === 0 && M.B.lactate > 0.8 && M.B.exchanges.glucose < -0.44 && M.A.exchanges.glucose > -0.03 && M.pdhOnly.lactate === 0 && M.B.idh.every((x) => x.v > 0),
+      `model: same growth ${M.B.mu}; glucose ${M.A.exchanges.glucose} -> ${M.B.exchanges.glucose}, lactate 0 -> ${M.B.lactate}; PDH alone no lactate; IDH1 stays oxidative`);
+    ok(v.metabolites["fructose-6-phosphate"].fc === 2.75 && v.metabolites.fumarate.fc === -1.74 && v.metabolites["glutathione, reduced (GSH)"].fc === 3.86,
+      "metabolites: F6P +2.75, fumarate -1.74, GSH +3.86 as Hakimi reports");
+  } else console.log("skip tools/validation/clark_ccrcc_demo.json (no local tools/ checkout)");
   const sess = JSON.parse(fs.readFileSync(R + "data/demos/session_cptac_ccrcc.json", "utf8"));
   const kd = (sc) => Object.fromEntries(sc.settings.perturbations.map((p) => [p.target, p.activity]));
   ok(sess.scenarios.length === 3 && sess.scenarios[0].settings.perturbations.length === 0 && kd(sess.scenarios[1]).NDUFS4 === 0.33 && kd(sess.scenarios[1]).PDHB === 0.44 && Object.keys(kd(sess.scenarios[2])).join() === "PDHB" && sess.settings.context.id === "hpa_tissue:kidney" && sess.settings.omics.prot.phosphoTable.length > 0,
@@ -452,15 +474,17 @@ console.log("\n== ccRCC vs normal kidney (Clark 2019 CPTAC, Hakimi 2016): respir
 
 console.log("\n== E. coli glucose batch by dFBA (Varma & Palsson 1994, Enjalbert 2015, Crown 2015): overflow, switch to acetate, no growth without the shunt");
 {
-  const v = JSON.parse(fs.readFileSync(R + "tools/validation/varma_dfba_demo.json", "utf8"));
-  const W = v.dyn.wt, N = v.dyn.noShunt, O = v.dyn.o2x2, at = (s, t) => s.frames.reduce((a, f) => (Math.abs(f.t - t) < Math.abs(a.t - t) ? f : a));
-  ok(Math.abs(v.per100.batch.ac - 79.88) < 0.1 && v.per100.batch.o2 >= v.per100.crown.o2[1] && v.per100.batch.o2 <= v.per100.crown.o2[2] && v.onset.glc === 6.99,
-    `overflow: ${v.per100.batch.ac} acetate and ${v.per100.batch.o2} O2 per 100 glucose (Crown ${v.per100.crown.ac[0]}, ${v.per100.crown.o2[0]}); starts at glucose ${v.onset.glc}`);
-  const a = at(W, 2.57), n = at(N, 2.57), o = at(O, 1.02);
-  ok(at(W, 1.02).vAc > 8 && o.vAc === 0 && o.mu > 0.89 && a.mu > 0.18 && a.PTAr < -9 && a.ICL > 2 && W.acMax.ac > 5.8 && W.glcOut > 2.2 && W.glcOut < 2.4,
-    `batch: acetate ${at(W, 1.02).vAc} at the O2 cap, none with O2 doubled; on acetate mu ${a.mu}, PTAr ${a.PTAr}, ICL ${a.ICL}; peak ${W.acMax.ac} mM`);
-  ok(n.mu === 0 && n.vAc === -1.1 && n.ICL === 0 && N.last.ac > 4 && N.optimal === N.frames.length && W.optimal === W.frames.length && v.dyn.o2x2.optimal === v.dyn.o2x2.frames.length && v.dyn.probe.last.status === "infeasible",
-    `without the shunt: growth ${n.mu}, acetate uptake ${-n.vAc}, ${N.last.ac} mM left at ${N.last.t} h; every run of the session feasible to its end; run on to 3.5 h the batch stops (infeasible)`);
+  const v = readVal("tools/validation/varma_dfba_demo.json");
+  if (v) {
+    const W = v.dyn.wt, N = v.dyn.noShunt, O = v.dyn.o2x2, at = (s, t) => s.frames.reduce((a, f) => (Math.abs(f.t - t) < Math.abs(a.t - t) ? f : a));
+    ok(Math.abs(v.per100.batch.ac - 79.88) < 0.1 && v.per100.batch.o2 >= v.per100.crown.o2[1] && v.per100.batch.o2 <= v.per100.crown.o2[2] && v.onset.glc === 6.99,
+      `overflow: ${v.per100.batch.ac} acetate and ${v.per100.batch.o2} O2 per 100 glucose (Crown ${v.per100.crown.ac[0]}, ${v.per100.crown.o2[0]}); starts at glucose ${v.onset.glc}`);
+    const a = at(W, 2.57), n = at(N, 2.57), o = at(O, 1.02);
+    ok(at(W, 1.02).vAc > 8 && o.vAc === 0 && o.mu > 0.89 && a.mu > 0.18 && a.PTAr < -9 && a.ICL > 2 && W.acMax.ac > 5.8 && W.glcOut > 2.2 && W.glcOut < 2.4,
+      `batch: acetate ${at(W, 1.02).vAc} at the O2 cap, none with O2 doubled; on acetate mu ${a.mu}, PTAr ${a.PTAr}, ICL ${a.ICL}; peak ${W.acMax.ac} mM`);
+    ok(n.mu === 0 && n.vAc === -1.1 && n.ICL === 0 && N.last.ac > 4 && N.optimal === N.frames.length && W.optimal === W.frames.length && v.dyn.o2x2.optimal === v.dyn.o2x2.frames.length && v.dyn.probe.last.status === "infeasible",
+      `without the shunt: growth ${n.mu}, acetate uptake ${-n.vAc}, ${N.last.ac} mM left at ${N.last.t} h; every run of the session feasible to its end; run on to 3.5 h the batch stops (infeasible)`);
+  } else console.log("skip tools/validation/varma_dfba_demo.json (no local tools/ checkout)");
   const sess = JSON.parse(fs.readFileSync(R + "data/demos/session_dyn_ecoli.json", "utf8"));
   const genes = (sc) => sc.settings.perturbations.map((p) => p.target + ":" + p.activity).join();
   ok(sess.scenarios.length === 3 && sess.scenarios.every((sc) => sc.settings.mode === "dynamic") && sess.scenarios.map((sc) => sc.settings.dynamic.hours).join() === "3.2,3.5,2.05" && genes(sess.scenarios[0]) === "pfo:0" && genes(sess.scenarios[1]) === "pfo:0,aceA:0" && sess.scenarios[2].settings.medium.components.find((c) => c.met === "o2_e").vmax === 30,
@@ -472,13 +496,15 @@ console.log("\n== E. coli glucose batch by dFBA (Varma & Palsson 1994, Enjalbert
 
 console.log("\n== Drosophila gut regeneration (Bellec 2026, GSE253624): 2×2 RNA-seq, slgA switch, and why threshold FBA is brittle");
 {
-  const v = JSON.parse(fs.readFileSync(R + "tools/validation/cordero_fly_demo.json", "utf8"));
-  ok(v.objectives.biomass.cells.every((x) => x === 0.0355),
-    "biomass growth is 0.0355 1/h across all four cells");
-  ok(v.objectives.deoxycytidine.cells.join(",") === "0.2007,0.2632,0.2729,0.2104",
-    `deoxycytidine capacity: ${v.objectives.deoxycytidine.cells.join(" / ")}`);
-  ok(v.separators[0].helpers[0].rxn === "MAR08611" && v.slgA.off.join(",") === "0.2007,0.2007,0.2104,0.2104" && v.slgA.on.join(",") === "0.2632,0.2632,0.2729,0.2729",
-    `single reaction ${v.separators[0].helpers[0].rxn} (slgA) accounts for 100 % of the flip`);
+  const v = readVal("tools/validation/cordero_fly_demo.json");
+  if (v) {
+    ok(v.objectives.biomass.cells.every((x) => x === 0.0355),
+      "biomass growth is 0.0355 1/h across all four cells");
+    ok(v.objectives.deoxycytidine.cells.join(",") === "0.2007,0.2632,0.2729,0.2104",
+      `deoxycytidine capacity: ${v.objectives.deoxycytidine.cells.join(" / ")}`);
+    ok(v.separators[0].helpers[0].rxn === "MAR08611" && v.slgA.off.join(",") === "0.2007,0.2007,0.2104,0.2104" && v.slgA.on.join(",") === "0.2632,0.2632,0.2729,0.2729",
+      `single reaction ${v.separators[0].helpers[0].rxn} (slgA) accounts for 100 % of the flip`);
+  } else console.log("skip tools/validation/cordero_fly_demo.json (no local tools/ checkout)");
   const sess = JSON.parse(fs.readFileSync(R + "data/demos/session_cordero_fly.json", "utf8"));
   ok(sess.scenarios.length === 8 && sess.settings.omics?.rna?.table?.length > 100000,
     `the session carries 8 scenarios and the full 2×2 RNA-seq table (${sess.scenarios.length} scenarios)`);
@@ -489,17 +515,19 @@ console.log("\n== Drosophila gut regeneration (Bellec 2026, GSE253624): 2×2 RNA
 
 console.log("\n== Sdhb knockout in mouse kidney epithelium (Cardaci 2015): TCA truncation, Clybl shortcut, Pcx activation");
 {
-  const v = JSON.parse(fs.readFileSync(R + "tools/validation/cardaci_sdhb_demo.json", "utf8"));
-  ok(v.context.offGenes === 400 && v.context.blockedRxns === 356,
-    `proximal tubule context: ${v.context.offGenes} silenced genes, ${v.context.blockedRxns} blocked reactions`);
-  ok(v.growth.wt === 0.03704 && v.growth.ko === 0.03704 && v.growth.koNoClybl === 0.03704 && v.growth.stdBioWT === 0.00016,
-    `growth: MFL_biomass_nocof ${v.growth.wt} (WT/KO/KO+Cly0), standard biomass ${v.growth.stdBioWT}`);
-  ok(v.fluxes.MAR04652.wt === -0.1701 && v.fluxes.MAR04652.ko === 0 && v.fluxes.MAR20111.ko === 0.0647 && v.fluxes.MAR04143.ko === 0 && v.fluxes.MAR04143.koNoClybl === 0.0134,
-    `SDH ${v.fluxes.MAR04652.wt}->0, Clybl 0->${v.fluxes.MAR20111.ko}, Pcx 0->${v.fluxes.MAR04143.koNoClybl} once MAR20111=0`);
-  ok(v.pools.ko[0].met === "succinate" && v.pools.ko[0].delta === 0.169 && v.pools.ko[1].met === "fumarate" && v.pools.ko[1].delta === -0.122 && v.pools.ko[2].met === "malate" && v.pools.ko[2].delta === -0.047,
-    `pools WT->KO: succinate ${v.pools.ko[0].delta}, fumarate ${v.pools.ko[1].delta}, malate ${v.pools.ko[2].delta}`);
-  ok(v.nutrientScreen.essentialWT === 14 && v.nutrientScreen.diffKO.length === 0,
-    `conditional nutrient screen: ${v.nutrientScreen.essentialWT} essential in WT, ${v.nutrientScreen.diffKO.length} unique to Sdhb KO`);
+  const v = readVal("tools/validation/cardaci_sdhb_demo.json");
+  if (v) {
+    ok(v.context.offGenes === 400 && v.context.blockedRxns === 356,
+      `proximal tubule context: ${v.context.offGenes} silenced genes, ${v.context.blockedRxns} blocked reactions`);
+    ok(v.growth.wt === 0.03704 && v.growth.ko === 0.03704 && v.growth.koNoClybl === 0.03704 && v.growth.stdBioWT === 0.00016,
+      `growth: MFL_biomass_nocof ${v.growth.wt} (WT/KO/KO+Cly0), standard biomass ${v.growth.stdBioWT}`);
+    ok(v.fluxes.MAR04652.wt === -0.1701 && v.fluxes.MAR04652.ko === 0 && v.fluxes.MAR20111.ko === 0.0647 && v.fluxes.MAR04143.ko === 0 && v.fluxes.MAR04143.koNoClybl === 0.0134,
+      `SDH ${v.fluxes.MAR04652.wt}->0, Clybl 0->${v.fluxes.MAR20111.ko}, Pcx 0->${v.fluxes.MAR04143.koNoClybl} once MAR20111=0`);
+    ok(v.pools.ko[0].met === "succinate" && v.pools.ko[0].delta === 0.169 && v.pools.ko[1].met === "fumarate" && v.pools.ko[1].delta === -0.122 && v.pools.ko[2].met === "malate" && v.pools.ko[2].delta === -0.047,
+      `pools WT->KO: succinate ${v.pools.ko[0].delta}, fumarate ${v.pools.ko[1].delta}, malate ${v.pools.ko[2].delta}`);
+    ok(v.nutrientScreen.essentialWT === 14 && v.nutrientScreen.diffKO.length === 0,
+      `conditional nutrient screen: ${v.nutrientScreen.essentialWT} essential in WT, ${v.nutrientScreen.diffKO.length} unique to Sdhb KO`);
+  } else console.log("skip tools/validation/cardaci_sdhb_demo.json (no local tools/ checkout)");
   const sess = JSON.parse(fs.readFileSync(R + "data/demos/session_ko.json", "utf8"));
   ok(sess.model?.slug === "mouse-gem" && sess.compare_with === "WT" && sess.scenarios?.length === 1,
     "the session uses mouse-gem with saved WT scenario compared against Sdhb KO");
@@ -519,36 +547,40 @@ console.log("\n== Known iML1515 artefacts across every E. coli scenario (Metflux
     "session_schmidt2016_acetate.json|Acetate · PFOR left on (as it comes)": ["PFOR_reverse"], // example 10 shows it on purpose
     "session_schmidt2016_acetate.json|Acetate · aceA knocked out, PFOR left on": ["PFOR_reverse"], // idem: ΔaceA grows only through it
   };
-  const au = JSON.parse(fs.readFileSync(R + "tools/validation/ecoli_artifact_audit.json", "utf8"));
-  // the audit must be current: same E. coli sessions and scenario names as data/demos
-  const want = [];
-  for (const f of fs.readdirSync(R + "data/demos").filter((x) => x.startsWith("session_") && x.endsWith(".json")).sort()) {
-    const se = JSON.parse(fs.readFileSync(R + "data/demos/" + f, "utf8"));
-    if ((se.model?.slug || se.model) !== "ecoli-gem") continue;
-    want.push(f + "|(current state)", ...(se.scenarios || []).map((x) => f + "|" + x.name));
-  }
-  const have = au.scenarios.map((x) => x.session + "|" + x.scenario);
-  ok(want.join("\n") === have.join("\n"), `the audit covers the ${want.length} E. coli scenarios of the examples (rerun the script after changing a session)`);
-  const undeclared = au.scenarios.flatMap((x) => x.flags.filter((fl) => !MODEL_WIDE.has(fl) && !(DECLARED[x.session + "|" + x.scenario] || []).includes(fl)).map((fl) => `${x.demo}: ${x.scenario}: ${fl}`));
-  ok(!undeclared.length, undeclared.length ? `undeclared artefacts: ${undeclared.join("; ")}` : "no artefact outside the model-wide ones and the declared exceptions");
-  const stale = Object.entries(DECLARED).filter(([k, fls]) => { const x = au.scenarios.find((y) => y.session + "|" + y.scenario === k); return !x || fls.some((fl) => !x.flags.includes(fl)); }).map(([k]) => k);
-  ok(!stale.length, stale.length ? `declared but not found: ${stale.join("; ")}` : "every declared exception still occurs");
-  const fadOff = au.scenarios.find((x) => x.session === "session_pools.json" && x.scenario === "FadR regulon off (glucose)");
-  const pforOff = au.scenarios.filter((x) => /schmidt2016|dyn_ecoli|edit_butyrate/.test(x.session) && !/PFOR left on/.test(x.scenario));
-  ok(fadOff && !fadOff.flags.includes("revBetaOx") && pforOff.every((x) => !x.flags.includes("PFOR_reverse")),
-    `example 8's FadR-off scenario has no reversed β-oxidation; PFOR stays forward wherever examples 10, 12, 16 and 18 switch it off (${pforOff.length} scenarios)`);
+  const au = readVal("tools/validation/ecoli_artifact_audit.json");
+  if (au) {
+    // the audit must be current: same E. coli sessions and scenario names as data/demos
+    const want = [];
+    for (const f of fs.readdirSync(R + "data/demos").filter((x) => x.startsWith("session_") && x.endsWith(".json")).sort()) {
+      const se = JSON.parse(fs.readFileSync(R + "data/demos/" + f, "utf8"));
+      if ((se.model?.slug || se.model) !== "ecoli-gem") continue;
+      want.push(f + "|(current state)", ...(se.scenarios || []).map((x) => f + "|" + x.name));
+    }
+    const have = au.scenarios.map((x) => x.session + "|" + x.scenario);
+    ok(want.join("\n") === have.join("\n"), `the audit covers the ${want.length} E. coli scenarios of the examples (rerun the script after changing a session)`);
+    const undeclared = au.scenarios.flatMap((x) => x.flags.filter((fl) => !MODEL_WIDE.has(fl) && !(DECLARED[x.session + "|" + x.scenario] || []).includes(fl)).map((fl) => `${x.demo}: ${x.scenario}: ${fl}`));
+    ok(!undeclared.length, undeclared.length ? `undeclared artefacts: ${undeclared.join("; ")}` : "no artefact outside the model-wide ones and the declared exceptions");
+    const stale = Object.entries(DECLARED).filter(([k, fls]) => { const x = au.scenarios.find((y) => y.session + "|" + y.scenario === k); return !x || fls.some((fl) => !x.flags.includes(fl)); }).map(([k]) => k);
+    ok(!stale.length, stale.length ? `declared but not found: ${stale.join("; ")}` : "every declared exception still occurs");
+    const fadOff = au.scenarios.find((x) => x.session === "session_pools.json" && x.scenario === "FadR regulon off (glucose)");
+    const pforOff = au.scenarios.filter((x) => /schmidt2016|dyn_ecoli|edit_butyrate/.test(x.session) && !/PFOR left on/.test(x.scenario));
+    ok(fadOff && !fadOff.flags.includes("revBetaOx") && pforOff.every((x) => !x.flags.includes("PFOR_reverse")),
+      `example 8's FadR-off scenario has no reversed β-oxidation; PFOR stays forward wherever examples 10, 12, 16 and 18 switch it off (${pforOff.length} scenarios)`);
+  } else console.log("skip tools/validation/ecoli_artifact_audit.json (no local tools/ checkout)");
 }
 
 console.log("\n== E. coli butyrate adaptation & Model Editor gap-filling (Katz, Grajeda-Iglesias 2023)");
 {
-  const v = JSON.parse(fs.readFileSync(R + "tools/validation/katz_butyrate_demo.json", "utf8"));
-  ok(v.production.uneditedLB === 0 && v.production.editedWtLB === 8.709 && v.production.editedWtLB_noGlc === 7.495,
-    `WT butyrate synthesis: stock ${v.production.uneditedLB} -> edited LB ${v.production.editedWtLB} (amino acids only ${v.production.editedWtLB_noGlc})`);
-  ok(v.epistasis.wt.status !== "optimal" && v.epistasis.fadR_only.status !== "optimal" && v.epistasis.atoCc_only.status !== "optimal"
-    && v.epistasis.doubleMutant.mu === 0.2574 && v.epistasis.doubleNoShunt.mu === 0,
-    `epistasis: WT/fadR_only/atoCc_only infeasible, doubleMutant mu=${v.epistasis.doubleMutant.mu}, ΔaceA mu=${v.epistasis.doubleNoShunt.mu}`);
-  ok(v.dyn.adapted.allOptimal && v.dyn.adapted.last.B > v.dyn.wt.last.B * 1.25 && v.dyn.noShunt.last.mu === 0,
-    `dFBA: adapted allOptimal (${v.dyn.adapted.last.B} gDW/L) > WT (${v.dyn.wt.last.B}), ΔaceA flat (${v.dyn.noShunt.last.B})`);
+  const v = readVal("tools/validation/katz_butyrate_demo.json");
+  if (v) {
+    ok(v.production.uneditedLB === 0 && v.production.editedWtLB === 8.709 && v.production.editedWtLB_noGlc === 7.495,
+      `WT butyrate synthesis: stock ${v.production.uneditedLB} -> edited LB ${v.production.editedWtLB} (amino acids only ${v.production.editedWtLB_noGlc})`);
+    ok(v.epistasis.wt.status !== "optimal" && v.epistasis.fadR_only.status !== "optimal" && v.epistasis.atoCc_only.status !== "optimal"
+      && v.epistasis.doubleMutant.mu === 0.2574 && v.epistasis.doubleNoShunt.mu === 0,
+      `epistasis: WT/fadR_only/atoCc_only infeasible, doubleMutant mu=${v.epistasis.doubleMutant.mu}, ΔaceA mu=${v.epistasis.doubleNoShunt.mu}`);
+    ok(v.dyn.adapted.allOptimal && v.dyn.adapted.last.B > v.dyn.wt.last.B * 1.25 && v.dyn.noShunt.last.mu === 0,
+      `dFBA: adapted allOptimal (${v.dyn.adapted.last.B} gDW/L) > WT (${v.dyn.wt.last.B}), ΔaceA flat (${v.dyn.noShunt.last.B})`);
+  } else console.log("skip tools/validation/katz_butyrate_demo.json (no local tools/ checkout)");
   const sess = JSON.parse(fs.readFileSync(R + "data/demos/session_edit_butyrate.json", "utf8"));
   const ops = sess.model_edits?.operations || [];
   const addIds = ops.filter((o) => o.op === "addRxn").map((o) => o.id).sort().join(",");
@@ -563,19 +595,21 @@ console.log("\n== E. coli butyrate adaptation & Model Editor gap-filling (Katz, 
 
 console.log("\n== Acetaminophen detoxification, reversed SHMT2 in MASLD & dynamic PK-dFBA (Ghrayeb 2024)");
 {
-  const v = JSON.parse(fs.readFileSync(R + "tools/validation/ghrayeb_apap_demo.json", "utf8"));
-  const A = v.approachA, B = v.approachB;
-  ok(A.healthy.APAP_GST === 1 && A.masld.APAP_GST === 0.2053 && A.shmt2Ko.APAP_GST === 0.3553 && A.glyRescue.APAP_GST === 0.4011 && A.masldNacOnly.APAP_GST === 0.2053,
-    `Approach A APAP_GST: healthy ${A.healthy.APAP_GST}, MASLD ${A.masld.APAP_GST}, SHMT2 KO ${A.shmt2Ko.APAP_GST}, Gly rescue ${A.glyRescue.APAP_GST}, NAC-only ${A.masldNacOnly.APAP_GST}`);
-  ok(A.healthy.mids.serC.m2 === 0 && A.masld.mids.serM.m2 > 85 && A.shmt2Ko.mids.serC.m2 === 0 && A.masld.mids.apapGshC.m2 > 85,
-    `Approach A [U-13C2]glycine: ser[m] M+2 ${A.healthy.mids.serC.m2}% -> ${A.masld.mids.serM.m2}% -> ${A.shmt2Ko.mids.serC.m2}% (SHMT2 KO); APAP-GSH[c] M+2 ${A.masld.mids.apapGshC.m2}%`);
-  const pMe = A.pools.find((p) => p.met === "5,10-methylene-THF"), pGly = A.pools.find((p) => p.met === "glycine"), pSer = A.pools.find((p) => p.met === "serine");
-  ok(pMe?.source === "consensus" && pGly?.source === "mixed" && pSer?.source === "mixed",
-    `Approach A pools: 5,10-meTHF ${pMe?.source}, glycine ${pGly?.source}, serine ${pSer?.source}`);
-  ok(B.overdose.allOptimal && B.therapeutic.allOptimal && B.therapeutic.maxCyp === 0
-    && B.overdose.snaps.t2_5.CYP2E1 === 0.23 && B.overdose.snaps.t2_5.ATP === 8.95
-    && B.overdose.snaps.t12.CYP2E1 === 0 && B.overdose.tracing5h.apapGlucC.m6 > 95 && B.approachASteady === 0.75,
-    `Approach B PK-dFBA: overdose peak CYP=${B.overdose.snaps.t2_5.CYP2E1} ATP=${B.overdose.snaps.t2_5.ATP}, therapeutic maxCYP=${B.therapeutic.maxCyp}, APAP-gluc M+6=${B.overdose.tracing5h.apapGlucC.m6}%`);
+  const v = readVal("tools/validation/ghrayeb_apap_demo.json");
+  if (v) {
+    const A = v.approachA, B = v.approachB;
+    ok(A.healthy.APAP_GST === 1 && A.masld.APAP_GST === 0.2053 && A.shmt2Ko.APAP_GST === 0.3553 && A.glyRescue.APAP_GST === 0.4011 && A.masldNacOnly.APAP_GST === 0.2053,
+      `Approach A APAP_GST: healthy ${A.healthy.APAP_GST}, MASLD ${A.masld.APAP_GST}, SHMT2 KO ${A.shmt2Ko.APAP_GST}, Gly rescue ${A.glyRescue.APAP_GST}, NAC-only ${A.masldNacOnly.APAP_GST}`);
+    ok(A.healthy.mids.serC.m2 === 0 && A.masld.mids.serM.m2 > 85 && A.shmt2Ko.mids.serC.m2 === 0 && A.masld.mids.apapGshC.m2 > 85,
+      `Approach A [U-13C2]glycine: ser[m] M+2 ${A.healthy.mids.serC.m2}% -> ${A.masld.mids.serM.m2}% -> ${A.shmt2Ko.mids.serC.m2}% (SHMT2 KO); APAP-GSH[c] M+2 ${A.masld.mids.apapGshC.m2}%`);
+    const pMe = A.pools.find((p) => p.met === "5,10-methylene-THF"), pGly = A.pools.find((p) => p.met === "glycine"), pSer = A.pools.find((p) => p.met === "serine");
+    ok(pMe?.source === "consensus" && pGly?.source === "mixed" && pSer?.source === "mixed",
+      `Approach A pools: 5,10-meTHF ${pMe?.source}, glycine ${pGly?.source}, serine ${pSer?.source}`);
+    ok(B.overdose.allOptimal && B.therapeutic.allOptimal && B.therapeutic.maxCyp === 0
+      && B.overdose.snaps.t2_5.CYP2E1 === 0.23 && B.overdose.snaps.t2_5.ATP === 8.95
+      && B.overdose.snaps.t12.CYP2E1 === 0 && B.overdose.tracing5h.apapGlucC.m6 > 95 && B.approachASteady === 0.75,
+      `Approach B PK-dFBA: overdose peak CYP=${B.overdose.snaps.t2_5.CYP2E1} ATP=${B.overdose.snaps.t2_5.ATP}, therapeutic maxCYP=${B.therapeutic.maxCyp}, APAP-gluc M+6=${B.overdose.tracing5h.apapGlucC.m6}%`);
+  } else console.log("skip tools/validation/ghrayeb_apap_demo.json (no local tools/ checkout)");
   const s19 = JSON.parse(fs.readFileSync(R + "data/demos/session_xeno_apap.json", "utf8"));
   const s20 = JSON.parse(fs.readFileSync(R + "data/demos/session_xeno_apap_dyn.json", "utf8"));
   ok(s19.model_edits?.operations?.length === 10 && s19.scenarios?.length === 3 && s19.compare_with === "Healthy liver"
@@ -590,14 +624,16 @@ console.log("\n== Acetaminophen detoxification, reversed SHMT2 in MASLD & dynami
 
 console.log("\n== CCLE NSCLC KEAP1-mut vs WT 3-layer multi-omics (Nusinow 2020, Li 2019, DepMap)");
 {
-  const v = JSON.parse(fs.readFileSync(R + "tools/validation/ccle_keap1_demo.json", "utf8"));
-  ok(v.targets.NFE2L2.rna === 0.22 && v.targets.NFE2L2.prot === 1.58 && v.targets.KEAP1.rna === -0.07 && v.targets.KEAP1.prot === -1.05,
-    `post-translational NRF2 switch: NFE2L2 mRNA ${v.targets.NFE2L2.rna} vs prot ${v.targets.NFE2L2.prot}; KEAP1 mRNA ${v.targets.KEAP1.rna} vs prot ${v.targets.KEAP1.prot}`);
-  ok(v.regulators[0].tf === "NFE2L2" && v.regulators[0].z === 5.75 && v.coexModules[0].id === 97 && v.coexModules[0].z === 15.33,
-    `#1 ULM regulator ${v.regulators[0].tf} (z=${v.regulators[0].z}) & #1 co-expression module #${v.coexModules[0].id} (z=${v.coexModules[0].z})`);
-  ok(v.fba.wt.mu === 0.00831 && v.fba.proteomeCapped.mu === 0.00347 && v.fba.proteomeCapped.nActiveCapped === 140
-    && v.fba.xctRos.G6PD === 0.0053 && v.fba.xctRos.EX_glu === 0.0011,
-    `FBA: WT ${v.fba.wt.mu}, proteome-capped ${v.fba.proteomeCapped.mu} (${v.fba.proteomeCapped.nActiveCapped} caps), xCT+ROS G6PD=${v.fba.xctRos.G6PD} EX_glu=${v.fba.xctRos.EX_glu}`);
+  const v = readVal("tools/validation/ccle_keap1_demo.json");
+  if (v) {
+    ok(v.targets.NFE2L2.rna === 0.22 && v.targets.NFE2L2.prot === 1.58 && v.targets.KEAP1.rna === -0.07 && v.targets.KEAP1.prot === -1.05,
+      `post-translational NRF2 switch: NFE2L2 mRNA ${v.targets.NFE2L2.rna} vs prot ${v.targets.NFE2L2.prot}; KEAP1 mRNA ${v.targets.KEAP1.rna} vs prot ${v.targets.KEAP1.prot}`);
+    ok(v.regulators[0].tf === "NFE2L2" && v.regulators[0].z === 5.75 && v.coexModules[0].id === 97 && v.coexModules[0].z === 15.33,
+      `#1 ULM regulator ${v.regulators[0].tf} (z=${v.regulators[0].z}) & #1 co-expression module #${v.coexModules[0].id} (z=${v.coexModules[0].z})`);
+    ok(v.fba.wt.mu === 0.00831 && v.fba.proteomeCapped.mu === 0.00347 && v.fba.proteomeCapped.nActiveCapped === 140
+      && v.fba.xctRos.G6PD === 0.0053 && v.fba.xctRos.EX_glu === 0.0011,
+      `FBA: WT ${v.fba.wt.mu}, proteome-capped ${v.fba.proteomeCapped.mu} (${v.fba.proteomeCapped.nActiveCapped} caps), xCT+ROS G6PD=${v.fba.xctRos.G6PD} EX_glu=${v.fba.xctRos.EX_glu}`);
+  } else console.log("skip tools/validation/ccle_keap1_demo.json (no local tools/ checkout)");
   const sess = JSON.parse(fs.readFileSync(R + "data/demos/session_ccle_keap1.json", "utf8"));
   ok(sess.settings.omics?.prot?.capsApplied === true && sess.settings.omics?.prot?.capsRef === "NSCLC KEAP1-WT (RPMI-1640)"
     && sess.compare_with === "NSCLC KEAP1-WT (RPMI-1640)" && sess.scenarios?.length === 2,
@@ -609,16 +645,18 @@ console.log("\n== CCLE NSCLC KEAP1-mut vs WT 3-layer multi-omics (Nusinow 2020, 
 
 console.log("\n== Kinetic 13C pulse-chase KFP in A-549 (Example 15): pool size & flux rate isolate t1/2 = ln(2)*[M]/v");
 {
-  const v = JSON.parse(fs.readFileSync(R + "tools/validation/dyn_pulse_demo.json", "utf8"));
-  const s5 = v.scenarios["A-549 · NCI-60, pool 5 µmol/gDW"];
-  const s20 = v.scenarios["Same flux · pool 20 µmol/gDW"];
-  const sLow = v.scenarios["Unconstrained pFBA · pool 5 µmol/gDW"];
-  ok(s5?.allOptimal && !s5.anyRelaxed && s20?.allOptimal && !s20.anyRelaxed && sLow?.allOptimal,
-    "all 3 dynPulse scenarios are 100 % optimal with zero relaxation on NCI-60");
-  ok(s5.steady.fluxes.HEX === 0.74 && s5.steady.fluxes.LDH === 1.364 && s5.tHalfG6pMin === 0.3 && s20.tHalfG6pMin === 1.1 && sLow.tHalfG6pMin === 3.2,
-    `KFP half-lives: NCI-60 pool 5 (${s5.tHalfG6pMin} min), pool 20 (${s20.tHalfG6pMin} min), unconstrained pFBA (${sLow.tHalfG6pMin} min)`);
-  ok(s5.frames["1.04"].enrichPct.G6P === 4.8 && s5.frames["1.04"].enrichPct.Ala === 90.4 && s5.frames["1.60"].enrichPct.MalM === 3.8 && s20.frames["1.60"].enrichPct.CitM === 6.8,
-    "post-chase gradient inversion (G6P 4.8 % < Ala 90.4 %) and TCA overshoot (Mal[m] 3.8 %, Cit[m] 6.8 %)");
+  const v = readVal("tools/validation/dyn_pulse_demo.json");
+  if (v) {
+    const s5 = v.scenarios["A-549 · NCI-60, pool 5 µmol/gDW"];
+    const s20 = v.scenarios["Same flux · pool 20 µmol/gDW"];
+    const sLow = v.scenarios["Unconstrained pFBA · pool 5 µmol/gDW"];
+    ok(s5?.allOptimal && !s5.anyRelaxed && s20?.allOptimal && !s20.anyRelaxed && sLow?.allOptimal,
+      "all 3 dynPulse scenarios are 100 % optimal with zero relaxation on NCI-60");
+    ok(s5.steady.fluxes.HEX === 0.74 && s5.steady.fluxes.LDH === 1.364 && s5.tHalfG6pMin === 0.3 && s20.tHalfG6pMin === 1.1 && sLow.tHalfG6pMin === 3.2,
+      `KFP half-lives: NCI-60 pool 5 (${s5.tHalfG6pMin} min), pool 20 (${s20.tHalfG6pMin} min), unconstrained pFBA (${sLow.tHalfG6pMin} min)`);
+    ok(s5.frames["1.04"].enrichPct.G6P === 4.8 && s5.frames["1.04"].enrichPct.Ala === 90.4 && s5.frames["1.60"].enrichPct.MalM === 3.8 && s20.frames["1.60"].enrichPct.CitM === 6.8,
+      "post-chase gradient inversion (G6P 4.8 % < Ala 90.4 %) and TCA overshoot (Mal[m] 3.8 %, Cit[m] 6.8 %)");
+  } else console.log("skip tools/validation/dyn_pulse_demo.json (no local tools/ checkout)");
   const sess = JSON.parse(fs.readFileSync(R + "data/demos/session_dyn_pulse.json", "utf8"));
   ok(sess.scenarios?.length === 3 && sess.compare_with === "Same flux · pool 20 µmol/gDW" && sess.settings.measured?.set === "nci60",
     "session_dyn_pulse.json carries the 3 scenarios and NCI-60 constraints");
@@ -629,16 +667,18 @@ console.log("\n== Kinetic 13C pulse-chase KFP in A-549 (Example 15): pool size &
 
 console.log("\n== Yeast Crabtree overflow, diauxic ethanol respiration & fed-batch pulse (Example 17)");
 {
-  const v = JSON.parse(fs.readFileSync(R + "tools/validation/dyn_yeast_demo.json", "utf8"));
-  const crab = v.scenarios["Crabtree batch + pulse (7.5 h)"];
-  const resp = v.scenarios["Sub-critical glucose (pure respiration)"];
-  const ko = v.scenarios["ICL1 KO · no glyoxylate shunt"];
-  ok(crab?.allOptimal && resp?.allOptimal && ko?.allOptimal,
-    "all 3 dynYeast scenarios are 100 % optimal (old t = 9.35 h crash fixed)");
-  ok(crab.yield_gPerG === 0.172 && resp.yield_gPerG === 0.463 && resp.maxEth_mM === 0 && crab.maxEth_mM === 20.65,
-    `rate vs yield: Crabtree ${crab.yield_gPerG} g/g (peak Eth ${crab.maxEth_mM} mM) vs respiration ${resp.yield_gPerG} g/g (${resp.maxEth_mM} mM Eth)`);
-  ok(crab.frames["1.88"].fluxes.PDC === 29.01 && crab.frames["4.95"].fluxes.ICL1 === 1.53 && crab.frames["7.70"].mu === 0.627 && ko.frames["4.95"].mu === 0,
-    `PDC ${crab.frames["1.88"].fluxes.PDC}, diauxic ICL1 ${crab.frames["4.95"].fluxes.ICL1}, pulse mu ${crab.frames["7.70"].mu}, ICL1 KO mu ${ko.frames["4.95"].mu}`);
+  const v = readVal("tools/validation/dyn_yeast_demo.json");
+  if (v) {
+    const crab = v.scenarios["Crabtree batch + pulse (7.5 h)"];
+    const resp = v.scenarios["Sub-critical glucose (pure respiration)"];
+    const ko = v.scenarios["ICL1 KO · no glyoxylate shunt"];
+    ok(crab?.allOptimal && resp?.allOptimal && ko?.allOptimal,
+      "all 3 dynYeast scenarios are 100 % optimal (old t = 9.35 h crash fixed)");
+    ok(crab.yield_gPerG === 0.172 && resp.yield_gPerG === 0.463 && resp.maxEth_mM === 0 && crab.maxEth_mM === 20.65,
+      `rate vs yield: Crabtree ${crab.yield_gPerG} g/g (peak Eth ${crab.maxEth_mM} mM) vs respiration ${resp.yield_gPerG} g/g (${resp.maxEth_mM} mM Eth)`);
+    ok(crab.frames["1.88"].fluxes.PDC === 29.01 && crab.frames["4.95"].fluxes.ICL1 === 1.53 && crab.frames["7.70"].mu === 0.627 && ko.frames["4.95"].mu === 0,
+      `PDC ${crab.frames["1.88"].fluxes.PDC}, diauxic ICL1 ${crab.frames["4.95"].fluxes.ICL1}, pulse mu ${crab.frames["7.70"].mu}, ICL1 KO mu ${ko.frames["4.95"].mu}`);
+  } else console.log("skip tools/validation/dyn_yeast_demo.json (no local tools/ checkout)");
   const sess = JSON.parse(fs.readFileSync(R + "data/demos/session_dyn_yeast.json", "utf8"));
   ok(sess.scenarios?.length === 3 && sess.settings.events?.[0]?.t === 7.5 && sess.settings.dynamic?.hours === 9.5,
     "session_dyn_yeast.json has 3 scenarios and fed-batch pulse at t = 7.5 h over 9.5 h");

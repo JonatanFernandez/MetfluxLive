@@ -1093,6 +1093,7 @@ function applyGhosts(force = false) {
   const hosts = S.view.kind === "sub"
     || (S.view.kind === "focus" && (S.view.center?.type === "regulon" || S.view.center?.type === "coexpr" || S.view.center?.type === "membrane" || S.view.center?.type === "pathquery" || S.view.center?.type === "reroute"));
   if (hosts && S.sel?.type === "met" && f && base.nodes.some((n) => n.type === 0 && n.ref === S.sel.met)) m = S.sel.met;
+  if (m === null && !force && cur.ghostBase && S.sel?.type === "rxn" && cur.nodes.some((n) => n.ghost && n.ref === S.sel.rxn)) return;
   if (m === null) { if (cur.ghostBase) { map.setScene(base, true); map.selected = -1; applyFrame(); } return; }
   if (!force && cur.ghostBase && cur.ghostOf === m && cur.ghostResult === S.result && cur.ghostFrame === S.frameIdx) return;
   const { index, model } = S, inScene = new Set(base.nodes.filter((n) => n.type === 1).map((n) => n.ref));
@@ -4898,7 +4899,17 @@ function onSearchPick(it) {
 }
 
 function onMapSelect(node) {
-  if (node?.ghost) { goToPathwayOf(node.ref); return; } // a reaction of another pathway: go there
+  if (node?.ghost) {
+    // Single-click a ghost reaction: show its details without leaving the current view; double-click jumps to its pathway.
+    navPush();
+    const parent = viewCardSel();
+    SEL_TRAIL = parent ? [trailEntry(parent)] : [];
+    S.sel = { type: "rxn", rxn: node.ref };
+    map.selected = map.scene.nodes.indexOf(node);
+    renderDetails();
+    if (isMobile()) showSheet("right");
+    return;
+  }
   // adaptive view: a click on a metabolite or reaction re-arranges the map around it
   // Adaptive re-layout rebuilds the map around the clicked node, which would throw away the biological
   // compartments of a membrane view; in membrane views a click selects without re-arranging.
@@ -4936,6 +4947,7 @@ function onMapSelect(node) {
 }
 
 function onMapOpen(node) {
+  if (node?.ghost) { goToPathwayOf(node.ref); return; } // double-click a ghost reaction: jump to its pathway
   if (node.type !== 2) return;
   if (map.scene.cell) openGroup(node.ref); else openSubsystem(node.ref);
 }

@@ -804,6 +804,13 @@ was fixed, and each fix has a test (`tests/test_rescache.mjs` is new; sections a
   - `diffScenarios()` now includes `capsRef` in its proteomics comparison signature and summary labels.
   - `rebuildModel()` now re-projects loaded proteomics tables and rebuilds `PROT.caps` after model edits so reaction
     indices never go stale.
+- **Ad-hoc `A → B` pathfinder atom conservation & ghost-node UX** (`js/core/pathfind.js`, `js/app.js`, 7-language i18n,
+  `tests/test_layouts.mjs`):
+  - `findMetabolicPaths()` now tracks `BigInt` element-specific atom bitmasks end-to-end across `atommaps.json` and forbids
+    reusing the same reaction twice in a path, eliminating false reversible-reaction bounces (e.g. `MAR05418`/`MAR03919`
+    jumping between methionine and acetyl moieties in `betaine → fumarate`).
+  - Clicking a dashed ghost reaction around a selected metabolite now opens its details card in place without leaving
+    the current view (e.g. `A → B` path query); double-clicking (or right-click → *Go to its pathway*) jumps to its pathway.
 - **Co-expression, modules & *E. coli* iModulons documentation** (`docs.html` en/es, `docs/{de,el,fr,it,pt}.html`,
   `tests/test_demos.mjs`): added `<h3 id="<lang>-coexpression">` in all 7 languages covering the five UI views, exact
   per-organism counts and licences (COXPRESdb v8.1 & PRECISE-1K), held-out AUROC validation and limits, plus the 6

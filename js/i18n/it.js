@@ -783,7 +783,7 @@ export default {
   "cm.objective": "Usa come obiettivo",
   "cm.open": "Apri",
   "cm.flex": "Apri e calcola la flessibilità di flusso",
-  "legend.ghost": "Anelli tratteggiati: reazioni di altre vie che producono o consumano il metabolita selezionato; cliccane una per andarci.",
+  "legend.ghost": "Anelli tratteggiati: reazioni di altre vie che producono o consumano il metabolita selezionato; un clic mostra i dettagli, doppio clic apre la via.",
   "legend.focus": "Vista centrata: a sinistra le reazioni che lo producono, a destra quelle che lo consumano, in basso quelle inattive. Clic destro su un nodo per centrarlo.",
   "h.adaptive": "adattiva",
   "h.adaptiveTitle": "Vista adattiva: un clic su un metabolita o una reazione riorganizza la mappa attorno ad esso (il clic destro lo fa una volta)",

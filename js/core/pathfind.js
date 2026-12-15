@@ -69,25 +69,25 @@ function baseHasElement(model, structures, baseIdx, el) {
   return (f[el] || 0) > 0;
 }
 
-function segmentMatchesElement(smBase, pairs, fwd, element, model, structures) {
-  if (element === "stoich") return true;
+function extractElementPairs(smBase, pairs, fwd, element, model, structures) {
+  if (element === "stoich") return null;
+  if (pairs === -1) return baseHasElement(model, structures, smBase, element) ? -1 : false;
+  if (!Array.isArray(pairs) || pairs.length < 2) return false;
   const b = model.bases[smBase];
   const st = structures?.[b?.id];
-  if (pairs === -1) return baseHasElement(model, structures, smBase, element);
-  if (!Array.isArray(pairs) || pairs.length < 2) return false;
-  if (!st?.e) return baseHasElement(model, structures, smBase, element);
+  if (!st?.e) return baseHasElement(model, structures, smBase, element) ? null : false;
   const els = st.e;
+  const out = [];
   for (let k = 0; k < pairs.length; k += 2) {
     const sa = fwd ? pairs[k] : pairs[k + 1];
+    const pa = fwd ? pairs[k + 1] : pairs[k];
     const sym = els[sa];
     if (!sym) continue;
-    if (element === "any") {
-      if (sym !== "H" && sym !== "O") return true;
-    } else if (sym === element) {
-      return true;
+    if (element === "any" ? (sym !== "H" && sym !== "O") : sym === element) {
+      out.push(sa, pa);
     }
   }
-  return false;
+  return out.length ? out : false;
 }
 
 /**
@@ -174,12 +174,46 @@ export function findMetabolicPaths(ctx, query) {
   const blocked = ctxBlock?.length ? new Set(ctxBlock) : null;
   const fluxArr = frame?.v || null;
 
+  // Cached BigInt bitmask of atoms matching `element` for each metabolite base.
+  const fullMaskCache = new Map();
+  const fullElementMask = (baseIdx) => {
+    if (element === "stoich") return 1n;
+    let mask = fullMaskCache.get(baseIdx);
+    if (mask !== undefined) return mask;
+    const b = model.bases[baseIdx];
+    const st = structures?.[b?.id];
+    mask = 0n;
+    if (st?.e) {
+      const els = st.e;
+      for (let a = 0; a < els.length; a++) {
+        const sym = els[a];
+        if (element === "any" ? (sym !== "H" && sym !== "O") : sym === element) {
+          mask |= 1n << BigInt(a);
+        }
+      }
+    } else if (baseHasElement(model, structures, baseIdx, element)) {
+      mask = 1n;
+    }
+    fullMaskCache.set(baseIdx, mask);
+    return mask;
+  };
+
+  const propagateMask = (inMask, pairs, pb) => {
+    if (element === "stoich" || pairs === null) return fullElementMask(pb);
+    if (pairs === -1) return inMask & fullElementMask(pb);
+    let out = 0n;
+    for (let k = 0; k < pairs.length; k += 2) {
+      if ((inMask >> BigInt(pairs[k])) & 1n) out |= 1n << BigInt(pairs[k + 1]);
+    }
+    return out;
+  };
+
   // Step 1: Collect candidate directed edges (u -> v) with best representative reaction + equivalents.
   // Key: u * nNodes + v (safe in JS IEEE-754 integers up to ~9e15; nNodes <= 20k => max 4e8).
-  const edgeMap = new Map(); // key -> { u, v, rxn, flux, transport, nMets, alts: [{ j, flux, nMets }], metPairs: [[sm, pm]] }
+  const edgeMap = new Map(); // key -> { u, v, rxn, flux, transport, nMets, alts: [{ j, flux, nMets, sm, pm, transport, pairs }], sm, pm }
   const deg = new Int32Array(nNodes);
 
-  const addCandidate = (sm, pm, j, flux, isTransport) => {
+  const addCandidate = (sm, pm, j, flux, isTransport, pairs) => {
     const sb = model.mets[sm].b, pb = model.mets[pm].b;
     if (skipBase[sb] || skipBase[pb]) return;
     const u = nodeOf(sm), v = nodeOf(pm);
@@ -188,11 +222,19 @@ export function findMetabolicPaths(ctx, query) {
     const nMets = model.rxns[j].m.length;
     let rec = edgeMap.get(key);
     if (!rec) {
-      rec = { u, v, rxn: j, flux, transport: isTransport, nMets, alts: [{ j, flux, nMets }], sm, pm };
+      rec = { u, v, rxn: j, flux, transport: isTransport, nMets, alts: [{ j, flux, nMets, sm, pm, transport: isTransport, pairs }], sm, pm };
       edgeMap.set(key, rec);
       deg[u]++; deg[v]++;
     } else {
-      if (!rec.alts.some((x) => x.j === j)) rec.alts.push({ j, flux, nMets });
+      const existing = rec.alts.find((x) => x.j === j);
+      if (!existing) {
+        rec.alts.push({ j, flux, nMets, sm, pm, transport: isTransport, pairs });
+      } else if (Array.isArray(existing.pairs) && Array.isArray(pairs)) {
+        // Merge multiple atom-map segments for the same reaction between (u, v) (e.g. symmetric copies).
+        for (let k = 0; k < pairs.length; k += 2) existing.pairs.push(pairs[k], pairs[k + 1]);
+      } else if (pairs === null || pairs === -1) {
+        existing.pairs = pairs;
+      }
       const better = mode === "active"
         ? (flux > rec.flux + 1e-12 || (Math.abs(flux - rec.flux) <= 1e-12 && nMets < rec.nMets))
         : (flux > rec.flux + 1e-9 || (Math.abs(flux - rec.flux) <= 1e-9 && nMets < rec.nMets));
@@ -237,8 +279,9 @@ export function findMetabolicPaths(ctx, query) {
           const sb = model.mets[sm].b, pb = model.mets[pm].b;
           if (skipBase[sb] || skipBase[pb]) continue;
           if (noTransport && sb === pb) continue;
-          if (!segmentMatchesElement(sb, seg[2], fwd, element, model, structures)) continue;
-          addCandidate(sm, pm, j, flux, sb === pb);
+          const pairs = extractElementPairs(sb, seg[2], fwd, element, model, structures);
+          if (pairs === false) continue;
+          addCandidate(sm, pm, j, flux, sb === pb, pairs);
         }
       } else {
         // Fallback: stoichiometric pairing (checked for element presence when tracing C/N/any).
@@ -258,7 +301,7 @@ export function findMetabolicPaths(ctx, query) {
           for (const pm of prods) {
             const pb = model.mets[pm].b;
             if (noTransport && sb === pb) continue;
-            addCandidate(sm, pm, j, flux, sb === pb);
+            addCandidate(sm, pm, j, flux, sb === pb, null);
           }
         }
       }
@@ -278,25 +321,35 @@ export function findMetabolicPaths(ctx, query) {
     list.push(e);
   }
 
-  // Step 2: Shortest loopless path (Dijkstra) supporting banned nodes/edges & step budget.
-  function shortestPath(starts, bannedNodes, bannedEdgeKeys, stepLimit) {
-    const dist = new Map();
-    const steps = new Map();
-    const prevNode = new Map();
-    const prevEdge = new Map();
+  // Step 2: Shortest loopless, atom-conserving, reaction-simple path (Dijkstra) with dominance pruning.
+  const isRxnUsed = (state, rootRxns, rxn) => {
+    if (rootRxns && rootRxns.has(rxn)) return true;
+    for (let s = state; s && s.prev; s = s.prev) if (s.rxn === rxn) return true;
+    return false;
+  };
+  const isNodeUsed = (state, node) => {
+    for (let s = state; s; s = s.prev) if (s.u === node) return true;
+    return false;
+  };
+
+  function shortestPath(starts, bannedNodes, bannedEdgeKeys, stepLimit, rootRxns = null, startMask = null) {
+    const bestByNode = new Map(); // u -> Array<{ mask, d }>
     const heap = new MinHeap();
     for (const s of starts) {
       if (bannedNodes && bannedNodes.has(s)) continue;
-      dist.set(s, 0);
-      steps.set(s, 0);
-      heap.push({ u: s, d: 0, st: 0 });
+      const m0 = startMask !== null ? startMask : fullElementMask(baseOfNode(s));
+      if (m0 === 0n) continue;
+      bestByNode.set(s, [{ mask: m0, d: 0 }]);
+      heap.push({ u: s, mask: m0, d: 0, st: 0, prev: null, edge: null, alt: null, rxn: -1 });
     }
-    let goal = -1;
+    let goalState = null;
     while (heap.size) {
-      const curItem = heap.pop();
-      const { u, d, st } = curItem;
-      if (d > (dist.get(u) ?? Infinity) + 1e-12) continue;
-      if (dstSet.has(u)) { goal = u; break; }
+      const cur = heap.pop();
+      const { u, mask, d, st } = cur;
+      // Dominance check: skip if a strictly better superset mask already settled u.
+      const entries = bestByNode.get(u);
+      if (entries && entries.some((x) => x.d + 1e-12 < d && (mask & x.mask) === mask)) continue;
+      if (dstSet.has(u)) { goalState = cur; break; }
       if (st >= stepLimit) continue;
       const list = adj.get(u);
       if (!list) continue;
@@ -304,27 +357,47 @@ export function findMetabolicPaths(ctx, query) {
         const v = e.v;
         if (bannedNodes && bannedNodes.has(v)) continue;
         if (bannedEdgeKeys && bannedEdgeKeys.has(u * nNodes + v)) continue;
+        if (isNodeUsed(cur, v)) continue;
+        const pb = baseOfNode(v);
         const nd = d + e.cost;
-        if (nd + 1e-12 < (dist.get(v) ?? Infinity)) {
-          dist.set(v, nd);
-          steps.set(v, st + 1);
-          prevNode.set(v, u);
-          prevEdge.set(v, e);
-          heap.push({ u: v, d: nd, st: st + 1 });
+        const triedMasks = [];
+        for (const alt of e.alts) {
+          if (isRxnUsed(cur, rootRxns, alt.j)) continue;
+          const nextMask = propagateMask(mask, alt.pairs, pb);
+          if (nextMask === 0n) continue;
+          if (triedMasks.some((tm) => (nextMask & tm) === nextMask)) continue;
+          triedMasks.push(nextMask);
+          let vList = bestByNode.get(v);
+          if (vList) {
+            if (vList.some((x) => x.d <= nd + 1e-12 && (nextMask & x.mask) === nextMask)) continue;
+            if (vList.length >= 16) continue;
+            vList.push({ mask: nextMask, d: nd });
+          } else {
+            bestByNode.set(v, [{ mask: nextMask, d: nd }]);
+          }
+          heap.push({ u: v, mask: nextMask, d: nd, st: st + 1, prev: cur, edge: e, alt, rxn: alt.j });
         }
       }
     }
-    if (goal < 0) return null;
-    const nodes = [goal], edges = [];
-    let w = goal;
-    while (prevNode.has(w)) {
-      edges.push(prevEdge.get(w));
-      w = prevNode.get(w);
-      nodes.push(w);
+    if (!goalState) return null;
+    const nodes = [], edges = [];
+    for (let s = goalState; s; s = s.prev) {
+      nodes.push(s.u);
+      if (s.edge) {
+        edges.push({
+          ...s.edge,
+          rxn: s.rxn,
+          flux: s.alt.flux,
+          transport: s.alt.transport,
+          sm: s.alt.sm,
+          pm: s.alt.pm,
+          outMask: s.mask,
+        });
+      }
     }
     nodes.reverse();
     edges.reverse();
-    return { nodes, edges, cost: dist.get(goal) };
+    return { nodes, edges, cost: goalState.d };
   }
 
   // Step 3: Yen's K-shortest loopless paths with diversity filtering.
@@ -333,7 +406,8 @@ export function findMetabolicPaths(ctx, query) {
 
   const accepted = [first];
   const allFound = [first];
-  const seenSig = new Set([first.nodes.join(",")]);
+  const pathSig = (p) => `${p.nodes.join(",")}|${p.edges.map((e) => e.rxn).join(",")}`;
+  const seenSig = new Set([pathSig(first)]);
   const candidates = []; // { nodes, edges, cost }
 
   const jaccardBases = (a, b) => {
@@ -354,6 +428,8 @@ export function findMetabolicPaths(ctx, query) {
       const rootNodes = prev.nodes.slice(0, i + 1);
       const rootEdges = prev.edges.slice(0, i);
       const rootCost = rootEdges.reduce((s, e) => s + e.cost, 0);
+      const rootRxns = new Set(rootEdges.map((e) => e.rxn));
+      const spurMask = i === 0 ? fullElementMask(baseOfNode(spurNode)) : rootEdges[i - 1].outMask;
 
       const bannedEdges = new Set();
       for (const p of allFound) {
@@ -367,15 +443,16 @@ export function findMetabolicPaths(ctx, query) {
       const remSteps = maxSteps - rootEdges.length;
       if (remSteps < 1) continue;
 
-      const spur = shortestPath([spurNode], bannedNodes, bannedEdges, remSteps);
+      const spur = shortestPath([spurNode], bannedNodes, bannedEdges, remSteps, rootRxns, spurMask);
       if (!spur) continue;
 
       const totalNodes = rootNodes.slice(0, -1).concat(spur.nodes);
-      const sig = totalNodes.join(",");
+      const totalEdges = rootEdges.concat(spur.edges);
+      const cand = { nodes: totalNodes, edges: totalEdges, cost: rootCost + spur.cost };
+      const sig = pathSig(cand);
       if (seenSig.has(sig)) continue;
       seenSig.add(sig);
-      const totalEdges = rootEdges.concat(spur.edges);
-      candidates.push({ nodes: totalNodes, edges: totalEdges, cost: rootCost + spur.cost });
+      candidates.push(cand);
     }
     if (!candidates.length) break;
     candidates.sort((a, b) => a.cost - b.cost || a.edges.length - b.edges.length);

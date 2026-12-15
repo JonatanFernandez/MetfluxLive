@@ -784,7 +784,7 @@ export default {
   "cm.objective": "Usar como objetivo",
   "cm.open": "Abrir",
   "cm.flex": "Abrir e calcular a flexibilidade de fluxo",
-  "legend.ghost": "Anéis tracejados: reações de outras vias que produzem ou consomem o metabólito selecionado; clique numa para ir lá.",
+  "legend.ghost": "Anéis tracejados: reações de outras vias que produzem ou consomem o metabólito selecionado; clique para ver detalhes, duplo clique abre a via.",
   "legend.focus": "Vista centrada: à esquerda as reações que o produzem, à direita as que o consomem, em baixo as inativas. Clique direito em qualquer nó para centrar nele.",
   "h.adaptive": "adaptável",
   "h.adaptiveTitle": "Vista adaptável: um clique num metabólito ou reação reorganiza o mapa em torno dele (o clique direito fá-lo uma vez)",
