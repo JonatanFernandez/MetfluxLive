@@ -99,8 +99,11 @@ console.log("ok   3. inferRegulatorsMultiOmic gates unsigned network & flags bro
   const yeastReg = JSON.parse(fs.readFileSync(path.join(ROOT, "data/yeast-gem/regulons.json"), "utf8"));
 
   assert.equal(yeastReg.meta.signed, true, "yeast regulons must declare meta.signed = true");
-  assert.equal(yeastReg.tfs.length, 145, "expected 145 yeast TFs");
-  assert.equal(yeastReg.nMet, 929, "expected 929 yeast metabolic genes");
+  // majority sign (>= 80 % of signed experiments agree), split edges kept as dual (0): since 2026-12-12
+  assert.equal(yeastReg.tfs.length, 146, "expected 146 yeast TFs");
+  assert.equal(yeastReg.nMet, 984, "expected 984 yeast metabolic genes");
+  assert.ok(yeastReg.meta.dual && yeastReg.meta.nDualEdges > 4000, "dual (split-evidence) edges kept and counted");
+  assert.ok(yeastReg.tfs.some(([, f]) => f.some((x, k) => k % 2 === 1 && x === 0)), "some edges carry sign 0");
 
   // Verify canonical signed edges: GAL4 -> GAL7 (+1), MIG1 -> GAL1 (-1), GCN4 -> TRP2 (+1), HAP4 -> COX4 (+1)
   const geneToIdx = new Map(yeastReg.genes.map((g, i) => [g, i]));
@@ -119,6 +122,8 @@ console.log("ok   3. inferRegulatorsMultiOmic gates unsigned network & flags bro
   assert.equal(edgeSign("MIG1", "GAL1"), -1, "MIG1 must repress GAL1");
   assert.equal(edgeSign("GCN4", "TRP2"), 1, "GCN4 must activate TRP2");
   assert.equal(edgeSign("HAP4", "COX4"), 1, "HAP4 must activate COX4");
+  // the best-studied Gcn4 targets, lost under the old "every experiment agrees" rule (ARG1: 37 Positive, 1 Negative)
+  for (const g of ["ARG1", "ARG3", "HIS4", "LYS1"]) assert.equal(edgeSign("GCN4", g), 1, `GCN4 must activate ${g}`);
 
   // Static index must preserve signs for signed network
   const yIdx = buildRegulonIndex(yeastModel, yeastReg);
@@ -144,7 +149,7 @@ console.log("ok   3. inferRegulatorsMultiOmic gates unsigned network & flags bro
   assert.ok(yRes.tfs[0].zRna > 5, `expected strong positive ULM zRna for GAL4, got ${yRes.tfs[0].zRna}`);
   const cf = buildTfCounterfactualPerturbation(yeastModel, yRes.tfs[0]);
   assert.notEqual(cf.mode, "none", "FBA counterfactual must be enabled for signed yeast regulons");
-  console.log("ok   5. yeast-gem signed regulons (YEASTRACT+): metadata, canonical signs & GAL4 ULM recovery");
+  console.log("ok   5. yeast-gem signed regulons (YEASTRACT+, majority sign): metadata, canonical signs incl. GCN4 -> ARG1/ARG3/HIS4/LYS1, GAL4 ULM recovery");
 }
 
 
@@ -233,4 +238,37 @@ console.log("ok   3. inferRegulatorsMultiOmic gates unsigned network & flags bro
   assert.equal(wRes.tfs[0]?.tf, "daf-16", `expected daf-16 at rank #1, got ${wRes.tfs[0]?.tf}`);
   assert.equal(buildTfCounterfactualPerturbation(wormModel, wRes.tfs[0]).mode, "none");
   console.log("ok   8. worm-gem unsigned weighted regulons (CelEsT v1.1): metadata, neutral sign=0 & daf-16 ULM recovery");
+}
+
+// 9. E. coli dual edges (RegulonDB "-+"): kept with sign 0, listed apart, never scored
+{
+  const ecoModel = JSON.parse(fs.readFileSync(path.join(ROOT, "data/ecoli-gem/model.json"), "utf8"));
+  const ecoReg = JSON.parse(fs.readFileSync(path.join(ROOT, "data/ecoli-gem/regulons.json"), "utf8"));
+  assert.equal(ecoReg.meta.signed, true);
+  assert.ok(ecoReg.meta.nDualEdges >= 300 && ecoReg.meta.nDualMetEdges >= 180, `dual edges kept (${ecoReg.meta.nDualEdges}/${ecoReg.meta.nDualMetEdges})`);
+  const arca = new Map(ecoReg.tfs).get("ArcA"), dual = [];
+  for (let k = 0; k < arca.length; k += 2) if (arca[k + 1] === 0) dual.push(ecoReg.genes[arca[k]]);
+  for (const g of ["sdhC", "sdhA", "sucA", "sucD", "focA"]) assert.ok(dual.includes(g), `ArcA -> ${g} is dual in RegulonDB`);
+  // the same network without its dual edges and without the genes only they reach
+  const signedOnly = (() => {
+    const keep = new Set();
+    for (const [, f] of ecoReg.tfs) for (let k = 0; k < f.length; k += 2) if (f[k + 1] !== 0) keep.add(f[k]);
+    const idx = [...keep].sort((a, b) => a - b), map = new Map(idx.map((g, i) => [g, i]));
+    return { meta: ecoReg.meta, nMet: idx.filter((g) => g < ecoReg.nMet).length, genes: idx.map((g) => ecoReg.genes[g]),
+      tfs: ecoReg.tfs.map(([tf, f]) => { const o = []; for (let k = 0; k < f.length; k += 2) if (f[k + 1] !== 0) o.push(map.get(f[k]), f[k + 1]); return [tf, o]; }) };
+  })();
+  // a planted signal: ArcA's repressed targets up, activated ones down, every dual target strongly up
+  const rna = new Map();
+  for (const g of ecoReg.genes) rna.set(g, { log2fc: 0, stat: (g.charCodeAt(0) % 7) / 10 - 0.3, q: 0.9 });
+  for (let k = 0; k < arca.length; k += 2) { const g = ecoReg.genes[arca[k]], s = arca[k + 1]; rna.set(g, { log2fc: s === 0 ? 3 : -s, stat: s === 0 ? 6 : -2 * s, q: 1e-3 }); }
+  const a = inferRegulatorsMultiOmic(ecoModel, null, ecoReg, null, null, rna), b = inferRegulatorsMultiOmic(ecoModel, null, signedOnly, null, null, rna);
+  const ea = a.tfs.find((x) => x.tf === "ArcA"), eb = b.tfs.find((x) => x.tf === "ArcA");
+  assert.ok(ea && eb && Math.abs(ea.zRna - eb.zRna) < 1e-9 && ea.nObsRna === eb.nObsRna, `dual edges do not move ArcA's score (${ea?.zRna} vs ${eb?.zRna})`);
+  assert.deepEqual(a.tfs.slice(0, 10).map((x) => x.tf), b.tfs.slice(0, 10).map((x) => x.tf), "the ranking is the signed network's");
+  assert.ok(ea.dualGenes.includes("sdhC") && ea.dualRxns.size > 0 && ![...ea.dualGenes].some((g) => ea.metGenes.some((m) => m.gene === g)), "dual targets listed apart, never among the scored genes");
+  assert.equal(ea.nMetTargets, eb.nMetTargets, "the signed target count is unchanged");
+  // the static index (plain knowledge) reads them as 'both ways'
+  const idx = buildRegulonIndex(ecoModel, ecoReg);
+  assert.ok(idx.signed && regulatorsOfGene(idx, "sdhC").some((x) => x.tf === "ArcA" && x.sign === 0), "sdhC: ArcA listed with sign 0 (dual)");
+  console.log("ok   9. ecoli-gem dual edges (RegulonDB \"-+\"): kept with sign 0, listed apart, the signed score and ranking unchanged");
 }

@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { diffMediumComponents, summarizeSessionState, diffScenarios } from "../js/core/session.js";
+import { diffMediumComponents, summarizeSessionState, diffScenarios, PROT_SELF_REF } from "../js/core/session.js";
 import { presetMedium } from "../js/core/medium.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -224,4 +224,17 @@ function toCapturedComponents(model, items) {
   assert.equal(omD.entries[0].key, "prot");
   assert.equal(omD.entries[0].status, "added");
   console.log("ok   4. diffScenarios detects identical (0) and medium/perturbations/omics differences");
+
+  // 5. Proteomics capsRef differences & "self" scenario name vs PROT_SELF_REF sentinel
+  const protBase = { mode: "diff", diffTable: "gene\tlog2fc\naceA\t-2.0", basalTable: "", phosphoTable: "", capsApplied: true };
+  const sSelf = { ...scenA, omics: { ...scenA.omics, prot: { ...protBase, capsRef: PROT_SELF_REF } } };
+  const sGlc = { ...scenA, omics: { ...scenA.omics, prot: { ...protBase, capsRef: "M9 Glucose" } } };
+  const sLitSelf = { ...scenA, omics: { ...scenA.omics, prot: { ...protBase, capsRef: "self" } } };
+  const dRef = diffScenarios({ model: ec, baseModel: ec, labelA: "A", capturedA: sSelf, editsA: [], labelB: "B", capturedB: sGlc, editsB: [] });
+  const refOm = dRef.items.find((x) => x.id === "omics");
+  assert.equal(refOm.changed, true, "diffScenarios must detect capsRef change between self and a scenario");
+  assert.ok(refOm.diff.entries[0].detailA.includes("caps (self)") && refOm.diff.entries[0].detailB.includes("caps (× M9 Glucose)"));
+  const dLit = diffScenarios({ model: ec, baseModel: ec, labelA: "A", capturedA: sSelf, editsA: [], labelB: "B", capturedB: sLitSelf, editsB: [] });
+  assert.equal(dLit.items.find((x) => x.id === "omics").changed, true, "scenario literally named 'self' must stay distinct from PROT_SELF_REF");
+  console.log("ok   5. diffScenarios detects proteomics capsRef differences and keeps literal 'self' distinct from PROT_SELF_REF");
 }

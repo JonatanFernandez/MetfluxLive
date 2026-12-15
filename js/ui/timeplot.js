@@ -37,9 +37,13 @@ export function createTimePlot(app) {
   const keyOf = (s) => `${s.k}:${s.id ?? ""}:${s.q ?? ""}`;
   const compName = (c) => app.compName(c);
 
-  /** Turn a stored series spec into something that can be drawn, or null if this model lacks it. */
-  function resolve(s) {
-    const M = S.model;
+  /**
+   * Turn a stored series spec into something that can be drawn, or null if this model lacks it.
+   * @param X the run's own model and lookups when it is not the one on screen (a compared scenario with other edits)
+   */
+  function resolve(s, X = null) {
+    const M = X ? X.model : S.model;
+    const rxnIdx = X ? X.rxnIdx : app.rxnIdx, metIdx = X ? X.metIdx : app.metIdx, turnover = X ? X.turnover : app.turnover;
     if (!M) return null;
     if (s.k === "biomass") return { panel: "biomass", name: t("tp.biomass"), sub: "", get: (f) => (f.biomass ?? null) };
     if (s.k === "mu") {
@@ -48,18 +52,18 @@ export function createTimePlot(app) {
         get: (f) => (f.status === "optimal" ? f.objective : null) };
     }
     if (s.k === "rxn") {
-      const j = app.rxnIdx(s.id);
+      const j = rxnIdx(s.id);
       if (j === undefined || M.rxns[j].removed) return null;
       const r = M.rxns[j];
       return { panel: "flux", name: r.n || r.id, sub: r.n && r.n !== r.id ? r.id : "", get: (f) => (f.v ? f.v[j] : null), go: () => app.gotoRxn(j) };
     }
     if (s.k === "met") {
-      const m = app.metIdx(s.id);
+      const m = metIdx(s.id);
       if (m === undefined || M.mets[m].removed) return null;
       const met = M.mets[m], name = M.bases[met.b].n, go = () => app.gotoMet(m);
       if (s.q === "conc") return { panel: "conc", name, sub: t("tp.q.conc"), get: (f) => (f.conc ? (f.conc.get(m) ?? 0) : null), go };
       if (s.q === "label") return { panel: "label", name, sub: `${compName(met.c)} · ${t("tp.q.label")}`, get: (f) => (f.metE ? 100 * f.metE[m] : 0), go };
-      return { panel: "turn", name, sub: `${compName(met.c)} · ${t("tp.q.turn")}`, get: (f) => (f.v ? app.turnover(f)[m] : null), go };
+      return { panel: "turn", name, sub: `${compName(met.c)} · ${t("tp.q.turn")}`, get: (f) => (f.v ? turnover(f)[m] : null), go };
     }
     return null;
   }
@@ -292,8 +296,16 @@ export function createTimePlot(app) {
 
     const cmp = app.compareRun();
     const cmpF = cmp?.frames && cmp.frames.length > 1 ? cmp.frames : null;
+    // the compared run's own reading of each series: by ID in its model when its edits differ
+    for (const x of live) x.entB = cmpF ? (cmp.differs ? resolve(x.s, cmp) : x.ent) : null;
+    // runs that stopped before their horizon (no feasible solution from some time on): marked where they stop
+    const ends = [];
+    const endA = app.shownEnd?.();
+    if (endA) ends.push({ t: endA.stopT, name: app.shownName(), cmp: false });
+    if (cmpF && cmp.end?.stopT != null) ends.push({ t: cmp.end.stopT, name: cmp.name, cmp: true });
     const note = $("tpNote");
-    note.textContent = cmpF ? t("tp.cmpLegend", { a: app.shownName(), b: cmp.name }) : cmp?.differs ? t("tp.cmpDiffers", { b: cmp.name }) : t("tp.seekHint");
+    note.textContent = (cmpF ? t("tp.cmpLegend", { a: app.shownName(), b: cmp.name }) + (cmp.differs ? " " + t("tp.cmpDiffers", { b: cmp.name }) : "") : t("tp.seekHint"))
+      + ends.map((e) => " " + t("tp.stops", { name: e.name, t: app.fmtTime(e.t) })).join("");
 
     const W = Math.max(240, body.clientWidth - 2);
     const T = Math.max(F[F.length - 1].t, cmpF ? cmpF[cmpF.length - 1].t : 0) || 1;
@@ -303,7 +315,7 @@ export function createTimePlot(app) {
     const xOf = P.log
       ? (tt) => L + (Math.log(tt + eps) - Math.log(eps)) / (Math.log(T + eps) - Math.log(eps)) * (W - L - R)
       : (tt) => L + (tt / T) * (W - L - R);
-    geo = { L, R, W, xOf, log: P.log, xs: F.map((f) => xOf(f.t)), live, cmpF, byPanel };
+    geo = { L, R, W, T, xOf, log: P.log, xs: F.map((f) => xOf(f.t)), live, cmpF, byPanel, ends };
 
     // panels share the height there is, between a floor that still reads and a ceiling that wastes nothing
     const ph = Math.max(56, Math.min(110, Math.floor((body.clientHeight - byPanel.length * 24 - 16) / byPanel.length)));
@@ -358,7 +370,7 @@ export function createTimePlot(app) {
     // y domain from every value drawn, compared scenario included, so both sets fit
     let lo = Infinity, hi = -Infinity;
     const data = list.map((x) => {
-      const a = values(F, x.s, x.ent), b = cmpF ? values(cmpF, x.s, x.ent) : null;
+      const a = values(F, x.s, x.ent), b = cmpF && x.entB ? values(cmpF, x.s, x.entB) : null;
       for (const arr of b ? [a, b] : [a]) for (const v of arr) if (Number.isFinite(v)) { if (v < lo) lo = v; if (v > hi) hi = v; }
       return { ...x, a, b };
     });
@@ -383,6 +395,10 @@ export function createTimePlot(app) {
     for (const ev of S.result.evList || []) {
       const x = xOf(ev.t).toFixed(1);
       h += `<line class="tp-ev" x1="${x}" x2="${x}" y1="${top}" y2="${top + ph}"/>`;
+    }
+    for (const e of geo.ends) {
+      const x = xOf(e.t).toFixed(1);
+      h += `<line class="tp-end${e.cmp ? " cmp" : ""}" x1="${x}" x2="${x}" y1="${top}" y2="${top + ph}"><title>${esc(t("tp.stops", { name: e.name, t: app.fmtTime(e.t) }))}</title></line>`;
     }
     if (xAxis) {
       for (const v of timeTicks(geo, F)) h += `<line class="tp-xtick" x1="${xOf(v).toFixed(1)}" x2="${xOf(v).toFixed(1)}" y1="${top + ph}" y2="${top + ph + 4}"/><text class="tp-xlab" x="${xOf(v).toFixed(1)}" y="${top + ph + 15}">${esc(app.fmtTime(v))}</text>`;
@@ -458,7 +474,7 @@ export function createTimePlot(app) {
       row.append(keySvg(x2.s.c));
       const v = values(F, x2.s, x2.ent)[k];
       row.append(el("b", "", fmtVal(panel, v)));
-      if (geo.cmpF) row.append(el("span", "tp-tip-cmp", `(${fmtVal(panel, interpAt(geo.cmpF, values(geo.cmpF, x2.s, x2.ent), tt))})`));
+      if (geo.cmpF) row.append(el("span", "tp-tip-cmp", `(${x2.entB ? fmtVal(panel, interpAt(geo.cmpF, values(geo.cmpF, x2.s, x2.entB), tt)) : "–"})`));
       row.append(el("span", "tp-tip-nm", x2.ent.name + (x2.ent.sub ? ` · ${x2.ent.sub}` : "")));
       tip.append(row);
     }
@@ -485,7 +501,9 @@ export function createTimePlot(app) {
     const runs = [[app.shownName(), frames()]];
     if (geo.cmpF) runs.push([app.compareRun().name, geo.cmpF]);
     for (const [name, FF] of runs) for (const x of geo.live) {
-      const a = values(FF, x.s, x.ent);
+      const ent = FF === geo.cmpF ? x.entB : x.ent;
+      if (!ent) continue;
+      const a = values(FF, x.s, ent);
       FF.forEach((f, i) => { if (Number.isFinite(a[i])) lines.push([q(name), +f.t.toFixed(5), q(x.ent.name), q(x.ent.sub || ""), UNIT[x.ent.panel], +a[i].toPrecision(6)].join(",")); });
     }
     const blob = new Blob([lines.join("\n") + "\n"], { type: "text/csv;charset=utf-8" });
@@ -575,7 +593,7 @@ function fmtTick(v, step) {
 }
 /** Time ticks: round hours on a linear axis; 1 min, 10 min, 1 h, 10 h... on a log one. */
 function timeTicks(geo, F) {
-  const T = F[F.length - 1].t;
+  const T = geo.T || F[F.length - 1].t;
   let cand;
   if (geo.log) cand = [0, 1 / 60, 10 / 60, 0.5, 1, 2, 5, 10, 20, 50, 100, 200];
   else {

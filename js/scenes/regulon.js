@@ -25,7 +25,11 @@ export function buildRegulonScene({ model, index, frame: f, rnaFc, regulonRoutes
   const sortedScattered = scattered.slice().sort((a, b) => (fluxOf(b) - fluxOf(a)) || (mrnaOf(b) - mrnaOf(a)));
 
   let picked = [], isContiguous = false, chosenIdx = routeIdx;
-  if (routeIdx === "scattered") {
+  if (routeIdx === "given") {
+    // the caller already ranked the reactions (co-expression view): keep its order, flux or not, laid out by BFS
+    picked = [...rxns].slice(0, limit);
+    isContiguous = true;
+  } else if (routeIdx === "scattered") {
     picked = sortedScattered.slice(0, limit);
   } else if (typeof routeIdx === "number" && rankedRoutes[routeIdx]) {
     picked = rankedRoutes[routeIdx];

@@ -24,7 +24,7 @@ import { Canvas2Svg } from "../js/export/mapsvg.js";
 import loadHighs from "../vendor/highs/highs.mjs";
 import { FbaProblem, packNetwork } from "../js/core/fba.js";
 import { presetMedium, applyMedium, findExchanges } from "../js/core/medium.js";
-import { packPoolMeta, runPoolPrediction } from "../js/core/poolpredict.js";
+import { packPoolMeta, runPoolPrediction, solveMdf } from "../js/core/poolpredict.js";
 import { pathwayExternalLinks } from "../js/core/pathwaylinks.js";
 import { geneExternalLinks, formatGprHtml } from "../js/core/genelinks.js";
 import { MAP_LAYERS, buildPoolLayerData, buildRnaPoolsLayerData, buildMultiomicsLayerData, buildThermoCohLayerData } from "../js/core/maplayers.js";
@@ -403,6 +403,13 @@ console.log("\n== 8. pool accumulation & depletion predictor (MOMA-slack, MDF, C
   const singleMdf = runPoolPrediction(highs, net, { mode: "mdf", meta, v: resA.v, thermo });
   check(singleMdf.mdf?.ok && singleMdf.mdf.Bstar > 0.5 && singleMdf.mdf.rows.length >= 5 && (singleMdf.mdf.byBase?.length || 0) >= 20,
     `single-state MDF ok (B*=${singleMdf.mdf?.Bstar?.toFixed(2)} kJ/mol, ${singleMdf.mdf?.rows?.length || 0} rows, ${singleMdf.mdf?.byBase?.length || 0} byBase)`);
+
+  // 8a'. MDF shadow prices of metabolites (stage 1 minimises -B, so the price is minus its column dual): raising the
+  // upper bound of a metabolite held at it can only raise B*, raising a lower bound can only lower it
+  const det = solveMdf(highs, net, meta, resA.v, thermo, { detail: true });
+  const wrongSign = (det.boundMets || []).filter((o) => (o.atLow ? o.price > 1e-9 : o.price < -1e-9));
+  check(det.ok && det.boundMets.length > 0 && wrongSign.length === 0,
+    `MDF metabolite prices have the sign of dB*/dbound (${det.boundMets?.length || 0} bound metabolites, ${wrongSign.length} with the wrong sign)`);
 
   // 8b. Differential Combined (MOMA-slack + ΔMDF) for ΔsdhA
   const diffBoth = runPoolPrediction(highs, net, { mode: "both", meta, v: resB.v, vRef: resA.v, lbB, ubB, thermo });

@@ -282,3 +282,45 @@ const loadInfo = (slug) => JSON.parse(fs.readFileSync(path.join(ROOT, `data/${sl
   assert.equal(cmp.discordant.length, 2);
   console.log("ok   9. compareRnaAndProteomics() computes Pearson r and post-transcriptional discordances");
 }
+
+// 10. Absolute ceilings from a reference condition (cfg.fluxCaps, js/sim.js _capsOf): what the app applies when the
+//     fold changes multiply a saved scenario's fluxes. They must bind in every solver path, combine with knockdowns
+//     (the tighter wins) and never reach the unperturbed reference run.
+{
+  const { default: loadHighs } = await import("../vendor/highs/highs.mjs");
+  const { FbaProblem } = await import("../js/core/fba.js");
+  const { presetMedium } = await import("../js/core/medium.js");
+  const { Simulator } = await import("../js/sim.js");
+  const rd = (f) => JSON.parse(fs.readFileSync(path.join(ROOT, `data/ecoli-gem/${f}`), "utf8"));
+  const model = rd("model.json"), st = rd("structures.json"), am = rd("atommaps.json");
+  const highs = await loadHighs({ print: () => {}, printErr: () => {} });
+  let problem = null;
+  const backend = async (msg) => {
+    if (msg.type === "init") { problem = new FbaProblem(highs, msg.net); return true; }
+    const res = problem.solve(msg.params); res.ms = 0; return res;
+  };
+  const sim = new Simulator(model, st, am, backend);
+  const supplies = presetMedium(model, "m9glc").map((it) => ({ ...it, label: null, fraction: 1 }));
+  const cfg = { objective: model.rxns.findIndex((r) => r.obj), maximize: true, parsimonious: true };
+  const J = (id) => model.rxns.findIndex((r) => r.id === id);
+  const A = (await sim.runSteady(cfg, supplies, st)).frames[0];
+  assert.equal(A.status, "optimal");
+  const j = J("GAPD"), vA = Math.abs(A.v[j]);
+  assert.ok(vA > 1, "glycolysis carries flux in the reference");
+  // E_B/E_A = 0.5 on GAPD, applied to the reference flux
+  const B = (await sim.runSteady({ ...cfg, fluxCaps: [[j, 0.5 * vA]] }, supplies, st)).frames[0];
+  assert.equal(B.status, "optimal");
+  assert.ok(Math.abs(B.v[j]) <= 0.5 * vA + 1e-6, `GAPD ${B.v[j]} within 0.5 x ${vA}`);
+  assert.ok(B.objective < A.objective - 1e-6, "halving GAPD capacity lowers growth");
+  assert.equal(B.ref ?? null, null, "absolute ceilings alone need no unperturbed reference run");
+  // with a knockdown as well: both apply, the tighter one wins
+  const C = (await sim.runSteady({ ...cfg, perturb: [[j, 0.8]], fluxCaps: [[j, 0.5 * vA]] }, supplies, st)).frames[0];
+  assert.ok(Math.abs(C.v[j]) <= 0.5 * vA + 1e-6 && C.ref && Math.abs(Math.abs(C.ref.v[j]) - vA) < 1e-6, "knockdown + ceiling: tighter bound, reference unconstrained");
+  // FVA under the same ceilings
+  const fr = await sim.fluxRange({ ...cfg, fluxCaps: [[j, 0.5 * vA]] }, supplies, j, null);
+  assert.ok(fr.range && Math.max(Math.abs(fr.range[0]), Math.abs(fr.range[1])) <= 0.5 * vA + 1e-6, "FVA respects the ceilings");
+  // a dynamic run without perturbations also gets them
+  const D = await sim.runDynamic({ ...cfg, fluxCaps: [[j, 0.5 * vA]] }, supplies, st, { hours: 1, biomass: 0.1, pool: 0.0005, frames: 8, res: "log" });
+  assert.ok(D.frames.filter((f) => f.status === "optimal").every((f) => Math.abs(f.v[j]) <= 0.5 * vA + 1e-6), "dynamic frames respect the ceilings");
+  console.log(`ok  10. absolute ceilings from a reference condition (GAPD ${vA.toFixed(2)} → ≤ ${(0.5 * vA).toFixed(2)}; growth ${A.objective.toFixed(3)} → ${B.objective.toFixed(3)})`);
+}

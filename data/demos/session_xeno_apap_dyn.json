@@ -2,7 +2,7 @@
   "format": "metfluxlive-session",
   "version": 1,
   "app": "MetfluxLive",
-  "created": "2026-12-10T02:10:20.479Z",
+  "created": "2026-12-14T11:00:53.955Z",
   "model": {
     "slug": "human-gem",
     "id": "HumanGEM",
@@ -16,7 +16,7 @@
       "version": "2.1.1",
       "slug": "human-gem"
     },
-    "created": "2026-12-10T02:10:20.479Z",
+    "created": "2026-12-14T11:00:53.955Z",
     "operations": [
       {
         "op": "addRxn",
@@ -2655,5 +2655,5 @@
       }
     }
   ],
-  "compare_with": null
+  "compare_with": "Therapeutic dose (0.5 mM bolus)"
 }

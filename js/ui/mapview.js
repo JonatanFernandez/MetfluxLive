@@ -272,7 +272,7 @@ export class MapView {
     this.options = { particles: true, inactive: true, blocked: true };
     this.tracerOn = false;
     this.mode = "flux"; // flux | tracer | delta
-    this.layer = "flux"; // flux | pools | dg | flex | mtb | rna | rnaPools | multiomics | thermoCoh
+    this.layer = "flux"; // flux | pools | dg | flex | mtb | rna | rnaPools | multiomics | thermoCoh | coexpr
     this.isLens = false;
     this.masked = false;
     this.time = 0;
@@ -359,6 +359,28 @@ export class MapView {
     this.pulse = { node: i, t0: performance.now() };
   }
 
+  /** Where node i is drawn, in client (viewport) pixels; null when off the canvas. */
+  screenOf(i) {
+    const n = this.scene.nodes[i];
+    if (!n) return null;
+    const r = this.canvas.getBoundingClientRect(), x = r.left + this._sx(n.x), y = r.top + this._sy(n.y);
+    return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom ? { x, y } : null;
+  }
+
+  /** Camera aimed at node i, closer (used to show a pathway being opened). */
+  zoomTowards(i, factor = 2.4) {
+    const n = this.scene.nodes[i];
+    if (n) this.camTarget = { x: n.x, y: n.y, z: this.cam.z * factor };
+  }
+
+  /** Start from further out and glide to the framed scene (fit) — how a newly opened map arrives. */
+  arrive(activeOnly = false, from = 0.45) {
+    this.fit(false, activeOnly);
+    const g = { ...this.cam };
+    this.cam = { x: g.x, y: g.y, z: g.z * from };
+    this.camTarget = g;
+  }
+
   findNode(type, ref) { return this.scene.nodes.findIndex((n) => n.type === type && n.ref === ref); }
 
   /**
@@ -384,6 +406,7 @@ export class MapView {
     this.multiOn = this.layer === "multiomics" && !!(d.multiSub || d.multiGlobal);
     this.thermoOn = this.layer === "thermoCoh" && !!(d.thermoSub || d.thermoGlobal);
     this.flexOn = this.layer === "flex" && !!(d.flex || d.flexGlobal);
+    this.coexOn = this.layer === "coexpr" && !!(d.coexSub || d.coexGlobal);
     this.mode = this.isLens ? "flux" : (this.dlabel || this.energy || this.change ? "delta" : d.mode || "flux");
     this.tracerOn = !this.isLens && this.mode === "tracer";
     this.masked = !!(d.mask || d.gHas);
@@ -413,6 +436,7 @@ export class MapView {
       const rps = this.rnaPoolsOn ? (d.rnaPoolsSub || null) : null;
       const ms = this.multiOn ? (d.multiSub || null) : null;
       const ths = this.thermoOn ? (d.thermoSub || null) : null;
+      const cxs = this.coexOn ? (d.coexSub || null) : null;
       for (const n of sc.nodes) {
         if (n.type === 0) {
           n.flux = d.turnover ? d.turnover[n.ref] : 0; n.s = logScale(n.flux, tmax);
@@ -460,6 +484,10 @@ export class MapView {
           n.rnaSig = !!(rna && rna.sigRxns.has(n.ref));
           n.rnaIso = !!(rna && rna.isoRxns.has(n.ref));
           n.thStatus = ths ? ths.statusByRxn.get(n.ref) || null : null;
+          const cz = cxs ? cxs.zByRxn.get(n.ref) : undefined;
+          n.cxZ = cz !== undefined ? cz : NaN;
+          n.cxSig = !!(cxs && cxs.sigRxns.has(n.ref));
+          n.cxDisc = !!(cxs && cxs.discRxns.has(n.ref));
         }
       }
       if (this.energy && d.dG) { // reactions coloured by dG'm in the direction they run: -40 kJ/mol and below is full red
@@ -503,6 +531,7 @@ export class MapView {
       const mog = this.multiOn ? (d.multiGlobal || null) : null;
       const thg = this.thermoOn ? (d.thermoGlobal || null) : null;
       const fxg = this.flexOn ? (d.flexGlobal || null) : null;
+      const cxg = this.coexOn ? (d.coexGlobal || null) : null;
       for (const n of sc.nodes) {
         n.s = logScale(n.flux, max); n.e = d.gE ? d.gE[n.ref] : 0; n.d = this.energy && d.energy ? d.energy[n.ref] : d.gD ? d.gD[n.ref] : 0;
         n.hidden = !!d.gHas && !d.gHas[n.ref];
@@ -519,6 +548,10 @@ export class MapView {
         n.moConfirm = !!(mog && mog.hasConfirm[n.ref]);
         n.thStatus = thg ? thg.statusByG[n.ref] : null;
         n.flexHit = !!(fxg && fxg.ss === n.ss);
+        n.cxZ = cxg && cxg.count[n.ref] ? cxg.medZ[n.ref] : NaN;
+        n.cxN = cxg ? cxg.count[n.ref] : 0;
+        n.cxSig = !!(cxg && cxg.nSig[n.ref]);
+        n.cxDisc = !!(cxg && cxg.nDisc[n.ref]);
       }
       const byRef = new Map(sc.nodes.map((n, i) => [n.ref, i]));
       const fmax = d.flows && d.flows.length ? d.flows[0].flow : 0;
@@ -538,6 +571,7 @@ export class MapView {
     if (this.rnaOn && Number.isFinite(n.rnaFc) && Math.abs(n.rnaFc) >= 0.35) return true;
     if (this.thermoOn && n.thStatus) return true;
     if (this.flexOn && n.fx && n.fx !== "zero") return true;
+    if (this.coexOn && Number.isFinite(n.cxZ) && (n.cxSig || n.cxDisc || Math.abs(n.cxZ) >= 1.5)) return true;
     return n.impossible ? this.options.blocked : this.options.inactive;
   }
 
@@ -551,7 +585,8 @@ export class MapView {
         || (this.poolsOn && Number.isFinite(n.poolScore))
         || (this.rnaPoolsOn && Number.isFinite(n.rpScore))
         || (this.thermoOn && !!n.thStatus)
-        || (this.flexOn && n.flexHit);
+        || (this.flexOn && n.flexHit)
+        || (this.coexOn && Number.isFinite(n.cxZ));
     }
     if (this.scene.kind !== "sub" || this.masked || n.s > 0) return true;
     if (n.type === 1) return this._rxnVis(n);
@@ -1058,6 +1093,13 @@ export class MapView {
           ctx.globalAlpha = a * (hit ? 1 : 0.32);
           ctx.fillStyle = hit ? flexColor(n.fx) : TH.rxnOff;
           nodeShapePath(ctx, RXN_SHAPE, sx[i], sy[i], rr); ctx.fill();
+        } else if (this.coexOn) {
+          // co-expression neighbourhood: colour = zEmp of the reaction's genes (+-4 saturates); faint = no network gene
+          const hit = Number.isFinite(n.cxZ);
+          ctx.globalAlpha = a * (hit ? (n.cxSig || Math.abs(n.cxZ) >= 1.5 ? 1 : 0.6) : 0.28);
+          ctx.fillStyle = hit ? deltaColor(Math.max(-1, Math.min(1, n.cxZ / 4))) : TH.rxnOff;
+          nodeShapePath(ctx, RXN_SHAPE, sx[i], sy[i], rr); ctx.fill();
+          if (n.cxSig) { ctx.strokeStyle = TH.selected; ctx.lineWidth = 1.3; ctx.stroke(); }
         } else if (this.poolsOn || this.rnaPoolsOn) {
           // Metabolite-focused lenses: reactions stay quiet neutral markers (KOs still highlighted via ring below)
           ctx.globalAlpha = a * (n.s ? 0.55 : 0.3);
@@ -1093,6 +1135,11 @@ export class MapView {
             ctx.lineWidth = 3; ctx.strokeStyle = TH.halo; ctx.strokeText("⇄", sx[i] + r * 1.5 + 5, sy[i] - r * 1.1);
             ctx.fillStyle = TH.ko; ctx.fillText("⇄", sx[i] + r * 1.5 + 5, sy[i] - r * 1.1);
           }
+        }
+        if (this.coexOn && n.cxDisc) { // the reaction's own genes moved against their co-expression neighbourhood
+          ctx.globalAlpha = a;
+          ctx.beginPath(); ctx.arc(sx[i], sy[i], r * 1.5 + 3.5, 0, 6.283);
+          ctx.strokeStyle = TH.rev; ctx.lineWidth = 1.9; ctx.setLineDash([3, 2]); ctx.stroke(); ctx.setLineDash([]);
         }
         if (this.rnaOn && n.rnaIso) { // divergent OR-branch isoenzyme switch
           ctx.beginPath(); ctx.arc(sx[i], sy[i], r * 1.5 + 3.5, 0, 6.283);
@@ -1173,7 +1220,8 @@ export class MapView {
       || (this.mtbOn && (Number.isFinite(n.mtbFc) || n.mtbTop))
       || (this.multiOn && !!n.moStatus)
       || (this.thermoOn && (n.thStatus === "reversalRisk" || n.thStatus === "opposes"))
-      || (this.rnaOn && Number.isFinite(n.rnaFc) && n.rnaSig);
+      || (this.rnaOn && Number.isFinite(n.rnaFc) && n.rnaSig)
+      || (this.coexOn && (n.cxSig || n.cxDisc));
     const want = (i) => {
       const n = ns[i];
       if (!onScreen(i) || !this._vis(n)) return false;
@@ -1203,6 +1251,7 @@ export class MapView {
         || (this.rnaPoolsOn && (n.rpPinch || n.rpTop))
         || (this.multiOn && n.moTop)
         || (this.thermoOn && (n.thStatus === "reversalRisk" || n.thStatus === "opposes"))
+        || (this.coexOn && n.type === 1 && n.cxDisc)
         || (partialMarks && n.type === 1 && this.marks.has(n.ref));
       if (prio && !near.has(i) && this._vis(n) && onScreen(i)) drawLabel(i);
     });
@@ -1562,6 +1611,27 @@ export class MapView {
           ctx.globalAlpha = a;
           ctx.beginPath(); ctx.arc(sx[i], sy[i], r + (this.rnaOn && Number.isFinite(n.rnaFc) ? 6.5 : 4), 0, 6.283);
           ctx.strokeStyle = TH.flexOpt; ctx.lineWidth = 2.6; ctx.stroke();
+        }
+      } else if (this.coexOn) {
+        const meas = Number.isFinite(n.cxZ);
+        const cdc = meas ? Math.max(-1, Math.min(1, n.cxZ / 4)) : 0;
+        if (meas && Math.abs(cdc) > 0.1) {
+          const g = ctx.createRadialGradient(sx[i], sy[i], r * 0.4, sx[i], sy[i], r * (1.45 + Math.abs(cdc)));
+          g.addColorStop(0, deltaColor(cdc, 0.42)); g.addColorStop(1, glowStop1);
+          ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx[i], sy[i], r * (1.45 + Math.abs(cdc)), 0, 6.283); ctx.fill();
+        }
+        ctx.beginPath(); ctx.arc(sx[i], sy[i], r, 0, 6.283);
+        ctx.globalAlpha = a * (meas ? 1 : 0.45);
+        ctx.fillStyle = meas ? deltaColor(cdc) : TH.groupOff;
+        ctx.fill();
+        ctx.lineWidth = n.cxSig ? 2 : 1.2;
+        ctx.strokeStyle = n.cxSig ? TH.groupRing : TH.groupRingOff;
+        if (!meas) ctx.setLineDash([4, 3]);
+        ctx.stroke(); ctx.setLineDash([]);
+        if (n.cxDisc) {
+          ctx.globalAlpha = a;
+          ctx.beginPath(); ctx.arc(sx[i], sy[i], r + 4, 0, 6.283);
+          ctx.strokeStyle = TH.rev; ctx.lineWidth = 2; ctx.setLineDash([4, 3]); ctx.stroke(); ctx.setLineDash([]);
         }
       } else if (this.rnaOn && !delta) {
         const meas = Number.isFinite(n.rnaFc);

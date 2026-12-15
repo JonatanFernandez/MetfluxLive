@@ -23,8 +23,26 @@ export function createCompare(app) {
   let seq = 0;
 
   // --------------------------------------------------------------- scenarios ----
-  function save(name) {
-    if (!S.result || S.result.frames[S.result.frames.length - 1].status !== "optimal") { alert(t("cmp.noResult")); return null; }
+  /**
+   * Index of the last frame with a solution. A dynamic run can stop before its horizon: when a nutrient runs out the
+   * model may have no feasible solution from then on. Its frames up to that point are still valid, so the run is kept
+   * and compared only up to there (-1: not even the first frame has a solution).
+   */
+  function lastOk(frames) {
+    for (let i = frames.length - 1; i >= 0; i--) if (frames[i].status === "optimal") return i;
+    return -1;
+  }
+  /** Where a stored run stops: { t (last solved frame), stopT (first unsolved frame, or null), status } */
+  function runEnd(sc) {
+    const F = sc.result.frames, k = lastOk(F), last = F[F.length - 1];
+    return { t: F[Math.max(0, k)].t, stopT: k < F.length - 1 ? last.t : null, status: k < F.length - 1 ? last.status : "optimal" };
+  }
+
+  /** @param opts { quiet: no alert when there is nothing to save (session import reports it itself) } */
+  function save(name, opts = {}) {
+    const F = S.result?.frames, k = F ? lastOk(F) : -1;
+    // a steady state needs its solution; a dynamic run, at least one solved step after the start
+    if (!F || (F.length === 1 ? k !== 0 : k < 1)) { if (!opts.quiet) alert(t("cmp.noResult")); return null; }
     const def = String.fromCharCode(65 + (S.scenarios.length % 26));
     const asked = name ?? prompt(t("cmp.namePrompt"), def);
     const nm = (asked || "").trim().slice(0, 40);
@@ -44,13 +62,14 @@ export function createCompare(app) {
 
   /** One line about what makes a scenario what it is. */
   function summarize(sc) {
-    const s = sc.settings, f = sc.result.frames[sc.result.frames.length - 1];
+    const s = sc.settings, F = sc.result.frames, f = F[Math.max(0, lastOk(F))];
     const parts = [app.mediumName(s.medium.id)];
     const tracers = s.medium.components.filter((c) => c.label?.length);
     if (tracers.length) parts.push("⚛ " + tracers.length);
     if (s.perturbations.length) parts.push(t("cmp.nPert", { n: s.perturbations.length }));
     if (sc.ops.length) parts.push(t("cmp.nEdits", { n: sc.ops.length }));
     if (s.mode === "dynamic") parts.push(t("cmp.dyn", { h: s.dynamic.hours, n: s.events.length }));
+    if (F.length > 1 && f !== F[F.length - 1]) parts.push(t("cmp.stopsAt", { t: fmtTime(F[F.length - 1].t) }));
     return `${parts.join(" · ")} — ${t("cmp.obj")} ${fmtFlux(f.objective)}`;
   }
 
@@ -71,6 +90,7 @@ export function createCompare(app) {
     S.scenarios = S.scenarios.filter((x) => x !== sc);
     if (S.shown === sc.id) S.shown = null;
     if (S.compare === sc.id) setCompare(null); else render();
+    app.onScenarioRemoved?.(sc);
   }
 
   function render() {
@@ -163,19 +183,27 @@ export function createCompare(app) {
     return a;
   }
 
-  /** The scenario frame that corresponds to frame k of the current result. */
+  /**
+   * The scenario frame that corresponds to frame k of the current result: the one nearest in time among its solved
+   * frames, or -1 when the scenario has already ended at that time (it stopped without a solution, or was run for
+   * fewer hours). A run's last solved frame holds until the next step, where it either goes on or stops.
+   */
   function refFrameIdx(sc, k) {
     const F = sc.result.frames, cur = S.result.frames;
     if (F.length === 1) return 0;
-    if (cur.length === 1) return Math.min(sc.frameIdx ?? F.length - 1, F.length - 1);
-    const tt = cur[Math.min(k, cur.length - 1)].t;
+    const ok = lastOk(F);
+    if (cur.length === 1) return Math.min(sc.frameIdx ?? ok, ok);
+    const tt = cur[Math.min(k, cur.length - 1)].t, end = runEnd(sc), tol = 1e-6 * Math.max(1, end.t);
+    if (end.stopT !== null ? tt >= end.stopT - tol : tt > end.t + tol) return -1;
     let best = 0;
-    F.forEach((f, i) => { if (Math.abs(f.t - tt) < Math.abs(F[best].t - tt)) best = i; });
+    for (let i = 0; i <= ok; i++) if (Math.abs(F[i].t - tt) < Math.abs(F[best].t - tt)) best = i;
     return best;
   }
 
   function buildRef(sc, k) {
-    const ri = refFrameIdx(sc, k), rf = sc.result.frames[ri], a = alignment(sc);
+    const ri = refFrameIdx(sc, k);
+    if (ri < 0) return null;
+    const rf = sc.result.frames[ri], a = alignment(sc);
     const nR = S.model.rxns.length, nM = S.model.mets.length;
     let v = rf.v, metE = rf.metE || null;
     if (a) {
@@ -192,7 +220,10 @@ export function createCompare(app) {
     const sc = current();
     S.result.frames.forEach((f, k) => {
       if (!("pertRef" in f)) f.pertRef = f.ref ?? null;
-      f.ref = sc && sc.ctx.slug === S.slug ? buildRef(sc, k) : f.pertRef;
+      const on = sc && sc.ctx.slug === S.slug;
+      f.ref = on ? buildRef(sc, k) : f.pertRef;
+      // the compared run has ended by this time: nothing to compare with (not the perturbation reference either)
+      f.refEnded = on && !f.ref ? { scen: sc, ...runEnd(sc) } : null;
       delete f.flowsBy; delete f.masks; delete f.refFlows; delete f.aFrame; delete f.refTurn;
     });
   }
@@ -242,6 +273,7 @@ export function createCompare(app) {
 
   /** Extra blocks of the summary panel while comparing. */
   function summaryHtml(f) {
+    if (f.refEnded) return `<div class="note cmpnote">${endedNote(f.refEnded)}</div>`;
     if (!f.ref?.scen) return "";
     const sc = f.ref.scen;
     let h = `<div class="note cmpnote">${t("cmp.summaryNote", { name: esc(sc.name), what: esc(sc.summary), cur: esc(shownName()) })}${sc.result.frames.length > 1 || S.result.frames.length > 1 ? "<br>" + t("cmp.timeNote", { a: fmtTime(f.ref.t), b: fmtTime(f.t) }) : ""}${sc.opsKey !== app.opsKey() ? "<br>" + t("cmp.modelsDiffer") : ""}</div>`;
@@ -256,6 +288,13 @@ export function createCompare(app) {
     if (lb.length) h += `<h4>${t("cmp.label")}${small(t("cmp.labelUnit"))}</h4>` + lb.map((r) => arrowRow(S.index.metName(r.met), (100 * r.a).toFixed(1), (100 * r.b).toFixed(1), `met:${r.met}`, clamp1(3 * r.d))).join("");
     else if (f.metE || f.ref.metE) h += `<h4>${t("cmp.label")}</h4><p class="meta">${t("cmp.labelSame")}</p>`;
     return h;
+  }
+
+  /** "Scenario X stops at t (no feasible solution)" or "was run until t". */
+  function endedNote(e) {
+    return e.stopT !== null
+      ? t("cmp.endedStop", { name: esc(e.scen.name), t: fmtTime(e.stopT), last: fmtTime(e.t), why: esc(app.statusWhy ? app.statusWhy(e.status) : e.status) })
+      : t("cmp.endedHorizon", { name: esc(e.scen.name), t: fmtTime(e.t) });
   }
 
   // ------------------------------------------------------- isotopologues of A ----
@@ -331,5 +370,5 @@ export function createCompare(app) {
     return { name: f.ref.scen.name, summary: f.ref.scen.summary, exchanges: exchangeRows(f), pathways: pathwayRows(f), label: labelRows(f), refMid: (m) => refMid(f, m), t: f.ref.t };
   }
 
-  return { save, render, attach, setCompare, current, shownName, bindPicker, summaryHtml, fillMetCompare, exportData, labelRows, alignment };
+  return { save, render, attach, setCompare, current, shownName, bindPicker, summaryHtml, fillMetCompare, exportData, labelRows, alignment, runEnd, lastOk, endedNote };
 }

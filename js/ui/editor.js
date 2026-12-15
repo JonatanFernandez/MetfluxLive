@@ -56,6 +56,7 @@ export function createEditor(app) {
       const row = document.createElement("div");
       const lvl = !res ? "" : !res.ok ? "error" : res.issues.some((x) => x.level === "warn") ? "warn" : "ok";
       row.className = "editrow " + lvl;
+      row.dataset.opid = op.id || op.name || ""; // the walkthrough points at a row by the id it edits
       const ic = document.createElement("span"); ic.className = "op"; ic.textContent = d.icon;
       const txt = document.createElement("div"); txt.className = "name"; txt.textContent = d.text;
       txt.title = res ? res.issues.map((x) => ICON[x.level] + " " + t(x.key, x.args)).join("\n") || t("chk.allGood") : "";

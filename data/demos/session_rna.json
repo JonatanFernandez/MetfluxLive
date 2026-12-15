@@ -2,7 +2,7 @@
   "format": "metfluxlive-session",
   "version": 1,
   "app": "MetfluxLive",
-  "created": "2026-12-09T00:09:32.143Z",
+  "created": "2026-12-11T11:53:00.310Z",
   "model": {
     "slug": "human-gem",
     "id": "HumanGEM",
@@ -16,7 +16,7 @@
       "version": "2.1.1",
       "slug": "human-gem"
     },
-    "created": "2026-12-09T00:09:32.143Z",
+    "created": "2026-12-11T11:53:00.310Z",
     "operations": []
   },
   "settings": {
@@ -34,6 +34,7 @@
           "km": 1.5,
           "unlimited": false,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -45,6 +46,7 @@
           "km": 0.5,
           "unlimited": false,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -56,6 +58,7 @@
           "km": 0.005,
           "unlimited": false,
           "hold": true,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -67,6 +70,7 @@
           "km": 0.1,
           "unlimited": false,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -78,6 +82,7 @@
           "km": 0.1,
           "unlimited": false,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -89,6 +94,7 @@
           "km": 0.1,
           "unlimited": false,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -100,6 +106,7 @@
           "km": 0.1,
           "unlimited": false,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -111,6 +118,7 @@
           "km": 0.1,
           "unlimited": false,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -122,6 +130,7 @@
           "km": 0.05,
           "unlimited": false,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -133,6 +142,7 @@
           "km": 0.1,
           "unlimited": false,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -144,6 +154,7 @@
           "km": 0.1,
           "unlimited": false,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -155,6 +166,7 @@
           "km": 0.1,
           "unlimited": false,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -166,6 +178,7 @@
           "km": 0.1,
           "unlimited": false,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -177,6 +190,7 @@
           "km": 0.1,
           "unlimited": false,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -188,6 +202,7 @@
           "km": 0.1,
           "unlimited": false,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -199,6 +214,7 @@
           "km": 0.1,
           "unlimited": false,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -210,6 +226,7 @@
           "km": 0.1,
           "unlimited": false,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -221,6 +238,7 @@
           "km": 0.1,
           "unlimited": false,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -232,6 +250,7 @@
           "km": 0.1,
           "unlimited": false,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -243,6 +262,7 @@
           "km": 0.1,
           "unlimited": false,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -254,6 +274,7 @@
           "km": 0.1,
           "unlimited": false,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -265,6 +286,7 @@
           "km": 0.1,
           "unlimited": false,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -276,6 +298,7 @@
           "km": 0.1,
           "unlimited": false,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -287,6 +310,7 @@
           "km": 0.01,
           "unlimited": false,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -298,6 +322,7 @@
           "km": 0.01,
           "unlimited": false,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -309,6 +334,7 @@
           "km": 0.005,
           "unlimited": false,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -320,6 +346,7 @@
           "km": 0.005,
           "unlimited": false,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -331,6 +358,7 @@
           "km": 0.0005,
           "unlimited": false,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -342,6 +370,7 @@
           "km": 0.005,
           "unlimited": false,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -353,6 +382,7 @@
           "km": 0.01,
           "unlimited": false,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -364,6 +394,7 @@
           "km": 0.01,
           "unlimited": false,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -375,6 +406,7 @@
           "km": 0.0005,
           "unlimited": false,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -386,6 +418,7 @@
           "km": 0.01,
           "unlimited": false,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -397,6 +430,7 @@
           "km": 0.001,
           "unlimited": false,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -408,6 +442,7 @@
           "km": 0.0005,
           "unlimited": false,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -419,6 +454,7 @@
           "km": 0.0005,
           "unlimited": false,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -430,6 +466,7 @@
           "km": 0.02,
           "unlimited": false,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -441,6 +478,7 @@
           "km": 0.02,
           "unlimited": false,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -452,6 +490,7 @@
           "km": 0.0005,
           "unlimited": false,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -463,6 +502,7 @@
           "km": 0.0005,
           "unlimited": false,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -474,6 +514,7 @@
           "km": 0.0005,
           "unlimited": false,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -485,6 +526,7 @@
           "km": 0.1,
           "unlimited": true,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -496,6 +538,7 @@
           "km": 0.1,
           "unlimited": true,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -507,6 +550,7 @@
           "km": 0.1,
           "unlimited": true,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -518,6 +562,7 @@
           "km": 0.1,
           "unlimited": true,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -529,6 +574,7 @@
           "km": 0.1,
           "unlimited": true,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -540,6 +586,7 @@
           "km": 0.1,
           "unlimited": true,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -551,6 +598,7 @@
           "km": 0.1,
           "unlimited": true,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -562,6 +610,7 @@
           "km": 0.1,
           "unlimited": true,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -573,6 +622,7 @@
           "km": 0.1,
           "unlimited": true,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -584,6 +634,7 @@
           "km": 0.1,
           "unlimited": true,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -595,6 +646,7 @@
           "km": 0.1,
           "unlimited": true,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -606,6 +658,7 @@
           "km": 0.1,
           "unlimited": true,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -617,6 +670,7 @@
           "km": 0.001,
           "unlimited": false,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -628,6 +682,7 @@
           "km": 0.02,
           "unlimited": false,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -639,6 +694,7 @@
           "km": 0.004,
           "unlimited": false,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         },
@@ -650,39 +706,154 @@
           "km": 0.004,
           "unlimited": false,
           "hold": false,
+          "forced": false,
           "label": null,
           "fraction": 1
         }
       ]
     },
     "measured": {
-      "set": "none",
+      "set": "nci60",
       "tol": 0.2,
-      "ngam": 0,
+      "ngam": 1.07,
       "userName": null,
       "edited": false,
-      "items": []
+      "items": [
+        {
+          "met": "MAM01965e",
+          "rate": 0.928
+        },
+        {
+          "met": "MAM02403e",
+          "rate": -1.18
+        },
+        {
+          "met": "MAM01975e",
+          "rate": 0.237
+        },
+        {
+          "met": "MAM02896e",
+          "rate": 0.0297
+        },
+        {
+          "met": "MAM01307e",
+          "rate": -0.0428
+        },
+        {
+          "met": "MAM01974e",
+          "rate": -0.0271
+        },
+        {
+          "met": "MAM02360e",
+          "rate": 0.0189
+        },
+        {
+          "met": "MAM02426e",
+          "rate": 0.018
+        },
+        {
+          "met": "MAM02184e",
+          "rate": 0.0158
+        },
+        {
+          "met": "MAM03135e",
+          "rate": 0.0135
+        },
+        {
+          "met": "MAM02993e",
+          "rate": 0.0126
+        },
+        {
+          "met": "MAM01365e",
+          "rate": 0.0123
+        },
+        {
+          "met": "MAM03101e",
+          "rate": 0.00857
+        },
+        {
+          "met": "MAM02724e",
+          "rate": 0.00633
+        },
+        {
+          "met": "MAM02471e",
+          "rate": 0.00567
+        },
+        {
+          "met": "MAM01369e",
+          "rate": 0.00557
+        },
+        {
+          "met": "MAM03089e",
+          "rate": 0.0015
+        },
+        {
+          "met": "MAM01513e",
+          "rate": 0.0022
+        }
+      ]
     },
     "context": {
-      "id": "user:HCT116_DepMap26Q3",
+      "id": "user:HCT116_DepMap26Q3_1TPM",
       "mode": "complex",
       "user": {
-        "id": "user:HCT116_DepMap26Q3",
-        "name": "HCT116_DepMap26Q3",
+        "id": "user:HCT116_DepMap26Q3_1TPM",
+        "name": "HCT116_DepMap26Q3_1TPM",
         "group": "user",
         "src": "user",
         "info": {
-          "file": "HCT116_DepMap26Q3.tsv",
+          "file": "rna_hct116_depmap26q3.tsv",
           "column": "HCT116_TPM",
-          "matched": 43,
+          "matched": 2848,
           "thr": 1,
           "log": false,
-          "created": "2026-12-09T00:09:32.138Z"
+          "created": "2026-12-11T00:00:00.000Z"
         },
-        "off": "AAAAAAAAAAAAAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAABAAAAAAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
-        "nOff0": 10,
-        "rescued": [],
-        "nBlocked": 7,
+        "off": "QJIFj4FeCCoI0EANAADgAIAgIIHAAAABCBiAiggDQeCAIAgJBHAsAGgAkAAIwEBgDkigAQAU0gkCEEADgAmCDBqkERAACQUDIKiBhjIiMEHwBMiAIShiIRgGEOQEgExMGwOaoAKRAgAgAI1SFAGwlAQAV8sCAQGCAiWCgQEK0GCQRgiAACABAxGqfGUxBjYJJhBLAo77FBHEB1QE4BEYGYEhERKBTuAAlAwEBUCnAQweBSkaBCwEyE+AEAALABUnyBRQxooRpAEgCoOcwqCQhiBSICTAHwlA6EwICQ5mdp4IZoEJSATxRLhAoQXpuoQBZCF4IhNiC7SJCEQqhTAwfxkIMEXRgcDABIdBYAAAiARqI0GIEEEa+glqtJBihi5xlAxBACEoQ5AAxIWqAwAZDZMquEKgQVS2AAxkH5QoXzvNBVtgkBWuAdDSg8CnQEAD8BuIGB0CAlqasV9nBEACidQ2ZlAZRgM=",
+        "nOff0": 856,
+        "rescued": [
+          [
+            2172,
+            "Aerobic rephosphorylation of ATP from glucose"
+          ],
+          [
+            1279,
+            "Cholesterol de novo synthesis"
+          ],
+          [
+            1915,
+            "Protein synthesis from AAs"
+          ],
+          [
+            2824,
+            "Oxidative phosphorylation"
+          ],
+          [
+            2511,
+            "Growth on Ham's media (biomass production)"
+          ],
+          [
+            842,
+            "Growth on Ham's media (biomass production)"
+          ],
+          [
+            406,
+            "Growth on Ham's media (biomass production)"
+          ],
+          [
+            1426,
+            "Growth on Ham's media (biomass production)"
+          ],
+          [
+            1349,
+            "Growth on Ham's media (biomass production)"
+          ],
+          [
+            1096,
+            "Growth on Ham's media (biomass production)"
+          ]
+        ],
+        "nBlocked": 1486,
         "failed": [],
         "pairs": []
       }
@@ -695,7 +866,7 @@
       "secondary": null
     },
     "pools": {
-      "mode": "both"
+      "mode": "none"
     },
     "dynamic": {
       "hours": 24,
@@ -707,8 +878,8 @@
       "mtb": null,
       "rna": null,
       "rnaBasal": {
-        "table": "gene\tHCT116_TPM\nHK1\t33.45\nHK2\t30.33\nGPI\t500.00\nPFKM\t119.67\nALDOA\t1314.63\nGAPDH\t5381.70\nPGK1\t323.73\nENO1\t2205.68\nENO2\t36.38\nPKM\t2249.05\nLDHA\t1450.99\nLDHB\t2101.62\nG6PD\t96.48\nPGD\t186.81\nTKT\t386.47\nCS\t228.22\nACO2\t66.01\nIDH1\t101.66\nIDH2\t15.06\nOGDH\t35.66\nSDHA\t108.57\nSDHB\t200.43\nFH\t90.99\nMDH2\t242.68\nGLS\t104.30\nGLUD1\t162.35\nASNS\t77.97\nASS1\t26.16\nPHGDH\t63.56\nACLY\t133.79\nFASN\t243.88\nGCLC\t71.44\nPC\t5.34\nGLS2\t0.00\nGCK\t0.26\nPCK1\t0.00\nFBP1\t0.12\nOTC\t0.00\nARG1\t0.18\nMAT1A\t0.48\nG6PC1\t0.00\nALDOB\t0.00\nADH1B\t0.00",
-        "file": "HCT116_DepMap26Q3.tsv",
+        "table": "gene\tHCT116_TPM\nA4GALT\t9.897\nA4GNT\t0\nAACS\t9.027\nAADAC\t6.27\nAADAT\t19.307\nAANAT\t0.028\nAARS1\t100.524\nAASDH\t6.158\nAASDHPPT\t74.218\nAASS\t2.543\nABAT\t1.66\nABCA1\t0.109\nABCA3\t1.062\nABCA4\t0.036\nABCA8\t0.013\nABCB1\t1.551\nABCB11\t0.003\nABCB4\t0.029\nABCB6\t16.5\nABCC1\t46.002\nABCC11\t0.25\nABCC2\t33.233\nABCC3\t10.679\nABCC4\t21.777\nABCC5\t12.055\nABCC8\t0.039\nABCC9\t0.028\nABCD1\t3.074\nABCD2\t0.037\nABCD3\t52.237\nABCG1\t0.253\nABCG2\t1.444\nABCG5\t0.029\nABCG8\t0.015\nABHD12\t25.865\nABHD5\t23.566\nABHD6\t9.944\nABO\t0.416\nABTB2\t4.676\nACAA1\t36.487\nACAA2\t19.573\nACACA\t75.227\nACACB\t3.052\nACAD11\t7.912\nACAD8\t21.97\nACAD9\t34.086\nACADL\t0\nACADM\t55.705\nACADS\t9.028\nACADSB\t16.678\nACADVL\t242.248\nACAT1\t106.316\nACAT2\t65.151\nACE\t1.097\nACE2\t0\nACER1\t0\nACER2\t2.379\nACER3\t17.335\nACHE\t1.412\nACLY\t133.791\nACMSD\t0.155\nACO1\t30.051\nACO2\t66.015\nACOD1\t0\nACOT1\t0.053\nACOT11\t8.268\nACOT12\t0\nACOT13\t19.991\nACOT2\t0.038\nACOT4\t0\nACOT6\t0\nACOT7\t105.682\nACOT8\t9.465\nACOT9\t63.649\nACOX1\t27.502\nACOX2\t7.774\nACOX3\t8.255\nACP2\t16.125\nACP3\t0.1\nACP4\t0\nACP5\t0.176\nACP6\t10.895\nACP7\t1.581\nACSBG1\t1.732\nACSBG2\t0.227\nACSF2\t17.554\nACSF3\t31.646\nACSL1\t10.143\nACSL3\t89.072\nACSL4\t43.695\nACSL5\t93.987\nACSL6\t0.298\nACSM1\t0.032\nACSM2A\t0\nACSM2B\t0\nACSM3\t3.252\nACSM4\t0\nACSM5\t0\nACSS1\t0.027\nACSS2\t20.59\nACSS3\t0.033\nACY1\t22.675\nACY3\t0.119\nACYP1\t40.335\nACYP2\t5.877\nADA\t14.7\nADA2\t0.014\nADCY1\t0.017\nADCY10\t0.013\nADCY2\t0\nADCY3\t46.681\nADCY4\t0\nADCY5\t0.317\nADCY6\t9.688\nADCY7\t10.632\nADCY8\t0\nADCY9\t4.248\nADH1A\t0.196\nADH1B\t0\nADH1C\t0\nADH4\t0\nADH5\t187.11\nADH6\t0.276\nADH7\t0\nADHFE1\t0.706\nADI1\t34.418\nADK\t32.611\nADO\t16.857\nADPGK\t58.858\nADPRH\t1.705\nADPRM\t8.452\nADSL\t126.539\nADSS1\t1.67\nADSS2\t55.491\nAFMID\t63.717\nAGA\t5.69\nAGK\t43.48\nAGL\t17.655\nAGMAT\t0.023\nAGPAT1\t37.563\nAGPAT2\t51.655\nAGPAT3\t29.653\nAGPAT4\t2.761\nAGPAT5\t80.946\nAGPS\t79.641\nAGXT\t0.033\nAGXT2\t0\nAHCTF1\t47.865\nAHCY\t328.609\nAHCYL2\t12.859\nAICDA\t0\nAK1\t47.238\nAK2\t229.815\nAK3\t44.107\nAK4\t65.684\nAK5\t0.098\nAK6\t58.86\nAK7\t0.604\nAK8\t0.51\nAK9\t1.589\nAKR1A1\t107.82\nAKR1B1\t80.18\nAKR1B10\t0.648\nAKR1B15\t0\nAKR1C1\t0.581\nAKR1C2\t0.848\nAKR1C3\t0.843\nAKR1C4\t0\nAKR1D1\t0\nAKR7A2\t36.682\nAKR7A3\t0.871\nALAD\t11.1\nALAS1\t68.664\nALAS2\t0\nALB\t0.306\nALDH18A1\t102.546\nALDH1A1\t0.526\nALDH1A2\t0.181\nALDH1A3\t276.599\nALDH1B1\t57.923\nALDH1L1\t0.013\nALDH1L2\t0.467\nALDH2\t12.868\nALDH3A1\t0.925\nALDH3A2\t95.172\nALDH3B1\t5.754\nALDH3B2\t0\nALDH4A1\t6.578\nALDH5A1\t5.341\nALDH6A1\t5.843\nALDH7A1\t70.297\nALDH8A1\t0.99\nALDH9A1\t58.933\nALDOA\t1314.63\nALDOB\t0\nALDOC\t14.2\nALG1\t32.782\nALG10\t8.585\nALG10B\t3.145\nALG11\t15.973\nALG12\t10.543\nALG13\t51.798\nALG14\t2.079\nALG1L2\t0.032\nALG2\t30.784\nALG3\t62.721\nALG5\t38.575\nALG6\t17.512\nALG8\t46.507\nALG9\t19.705\nALLC\t0\nALOX12\t0.082\nALOX12B\t0.539\nALOX15\t0.067\nALOX15B\t0\nALOX5\t0.765\nALOXE3\t2.066\nALPG\t0.02\nALPI\t0.014\nALPL\t0.149\nALPP\t0.222\nAMACR\t4.441\nAMD1\t135.475\nAMDHD1\t1.832\nAMDHD2\t19.12\nAMFR\t50.978\nAMN\t0.638\nAMPD1\t0.014\nAMPD2\t50.337\nAMPD3\t13.152\nAMT\t1.277\nAMY1A\t0\nAMY1B\t0\nAMY1C\t0\nAMY2A\t0.02\nAMY2B\t0.882\nANAPC11\t132.598\nANPEP\t0.049\nANXA3\t335.106\nAOAH\t0.941\nAOC1\t0.111\nAOC2\t3.09\nAOC3\t2.39\nAOX1\t0.105\nAP1G1\t69.31\nAPIP\t60.539\nAPOB\t0.033\nAPOBEC4\t0\nAPOC1\t0.407\nAPOC2\t0.122\nAPOC3\t0\nAPOE\t0.593\nAPRT\t164.998\nAQP1\t1.674\nAQP10\t0\nAQP11\t0.89\nAQP2\t0.006\nAQP3\t5.788\nAQP4\t0.059\nAQP5\t0.145\nAQP6\t0.178\nAQP7\t0\nAQP8\t0.122\nAQP9\t0.023\nARCN1\t125.434\nARG1\t0.175\nARG2\t6.373\nARID4B\t15.932\nARSA\t4.289\nARSB\t5.575\nARSD\t2.351\nARSL\t0\nART1\t0\nART3\t0\nART4\t0\nART5\t2.084\nAS3MT\t0.146\nASAH1\t78.602\nASAH2\t5.049\nASB12\t0.176\nASH1L\t18.027\nASL\t36.331\nASMT\t0.021\nASNS\t77.966\nASPA\t0\nASPG\t0\nASPH\t311.995\nASRGL1\t36.895\nASS1\t26.163\nATE1\t23.303\nATIC\t175.098\nATP10A\t0\nATP11A\t29.941\nATP11C\t14.151\nATP12A\t0.2\nATP1A1\t258.984\nATP1A2\t0\nATP1A3\t13.818\nATP1A4\t0\nATP1B1\t41.703\nATP1B2\t0\nATP1B3\t218.157\nATP1B4\t0\nATP2A1\t3.16\nATP2A2\t188.367\nATP2A3\t5.272\nATP2B1\t44.096\nATP2B2\t0.009\nATP2B3\t0.006\nATP2B4\t19.366\nATP2C1\t69.81\nATP2C2\t4.183\nATP4A\t0\nATP4B\t0\nATP5F1A\t785.588\nATP5F1B\t1193.09\nATP5F1C\t384.786\nATP5F1D\t123.542\nATP5F1E\t47.543\nATP5MC1\t332.526\nATP5MC2\t252.905\nATP5MC3\t587.379\nATP5ME\t301.714\nATP5MF\t382.395\nATP5MG\t196.441\nATP5MGL\t0\nATP5MJ\t195.616\nATP5MK\t590.355\nATP5PB\t430.375\nATP5PD\t338.484\nATP5PF\t295.368\nATP5PO\t429.218\nATP6AP1\t55.678\nATP6V0A1\t27.556\nATP6V0A2\t16.96\nATP6V0A4\t0.137\nATP6V0B\t147.584\nATP6V0C\t116.988\nATP6V0D1\t48.058\nATP6V0D2\t0\nATP6V0E1\t134.423\nATP6V1A\t34.733\nATP6V1B1\t0.027\nATP6V1B2\t50.687\nATP6V1C1\t72.17\nATP6V1C2\t5.259\nATP6V1D\t48.743\nATP6V1E1\t140.234\nATP6V1E2\t11.844\nATP6V1F\t145.508\nATP6V1G1\t119.042\nATP6V1G2\t1.161\nATP6V1G3\t0\nATP6V1H\t35.572\nATP8A1\t0.597\nATP8B1\t6.505\nATP8B2\t12.307\nAUH\t16.435\nAWAT1\t0\nAWAT2\t0.014\nB3GALNT1\t12.208\nB3GALNT2\t31.827\nB3GALT1\t0.106\nB3GALT2\t0.039\nB3GALT4\t0.413\nB3GALT5\t1.047\nB3GALT6\t9.359\nB3GAT1\t0.178\nB3GAT2\t0.493\nB3GAT3\t36.254\nB3GLCT\t5.209\nB3GNT2\t28.998\nB3GNT3\t6.777\nB3GNT4\t4.405\nB3GNT5\t25.727\nB3GNT6\t0\nB3GNT7\t2.319\nB3GNT8\t0.141\nB3GNT9\t1.352\nB4GALNT1\t17.697\nB4GALNT2\t0\nB4GALNT3\t6.532\nB4GALNT4\t11.315\nB4GALT1\t25.961\nB4GALT2\t48.44\nB4GALT3\t61.34\nB4GALT4\t13.44\nB4GALT5\t97.443\nB4GALT6\t7.257\nB4GALT7\t15.764\nB4GAT1\t5.955\nBAAT\t0.337\nBARD1\t10.639\nBBOX1\t0.018\nBCAP31\t255.42\nBCAT1\t0.205\nBCAT2\t36.262\nBCHE\t0.053\nBCKDHA\t12.042\nBCKDHB\t3.886\nBCKDK\t36.78\nBCO1\t0\nBCO2\t3.056\nBDH1\t26.098\nBDH2\t4.235\nBHMT\t0.052\nBHMT2\t0.018\nBIRC6\t30.649\nBLVRA\t34.344\nBLVRB\t60.364\nBMP1\t14.29\nBPGM\t15.408\nBPNT1\t38.158\nBPNT2\t40.617\nBRAP\t14.112\nBRPF1\t17.871\nBSCL2\t33.917\nBST1\t0.309\nBTD\t5.672\nC1GALT1\t34.216\nC1GALT1C1\t24.287\nCA1\t0.189\nCA12\t1.846\nCA13\t5.359\nCA14\t0.565\nCA2\t36.965\nCA3\t0.292\nCA4\t0\nCA5A\t0\nCA5B\t3.177\nCA6\t0\nCA7\t0\nCA9\t0.048\nCACNA1A\t1.103\nCACNA1B\t0.605\nCACNA1C\t0.017\nCACNA1D\t0.396\nCACNA1E\t0.002\nCACNA1F\t0.004\nCACNA1G\t0.833\nCACNA1H\t5.311\nCACNA1I\t0.024\nCACNA1S\t0.008\nCAD\t72.949\nCALM1\t393.098\nCALM2\t775.4\nCALM3\t370.03\nCANT1\t57.486\nCARNS1\t0.152\nCARS1\t50.42\nCAT\t42.939\nCBL\t20.992\nCBLB\t3.305\nCBLC\t14.622\nCBLIF\t0\nCBLL1\t35.486\nCBLL2\t0\nCBR1\t0.169\nCBR3\t0.634\nCBR4\t18.063\nCBS\t0.037\nCCNB1IP1\t58.743\nCD36\t0.117\nCD38\t0.005\nCDA\t22.549\nCDC34\t57.949\nCDIPT\t53.568\nCDO1\t0.076\nCDS1\t12.284\nCDS2\t21.281\nCDY1\t0\nCDY1B\t0\nCDY2A\t0\nCDY2B\t0\nCEL\t0.526\nCEMP1\t7.515\nCEPT1\t36.857\nCERK\t27.235\nCERS1\t0.286\nCERS2\t192.24\nCERS3\t0.014\nCERS4\t10.678\nCERS5\t37.804\nCERS6\t27.952\nCERT1\t18.77\nCES1\t0.101\nCES2\t14.695\nCES3\t2.02\nCES5A\t0\nCH25H\t0.019\nCHAT\t0.011\nCHDH\t5.161\nCHFR\t0.033\nCHIA\t0\nCHIT1\t0\nCHKA\t26.631\nCHKB\t15.359\nCHPF\t180.884\nCHPF2\t10.226\nCHPT1\t17.279\nCHST1\t0.097\nCHST10\t0.174\nCHST11\t10.14\nCHST12\t6.428\nCHST13\t0.073\nCHST14\t13.218\nCHST15\t27.266\nCHST2\t0.766\nCHST3\t9.93\nCHST4\t0.785\nCHST5\t0.091\nCHST6\t6.07\nCHST7\t2.952\nCHST9\t0\nCHSY1\t31.741\nCHSY3\t2.041\nCKB\t341.832\nCKM\t0\nCKMT1A\t13.917\nCKMT1B\t19.889\nCKMT2\t0.112\nCLCF1\t12.128\nCLOCK\t28.304\nCLPS\t0\nCLTRN\t0.053\nCLYBL\t6.958\nCMA1\t0\nCMAS\t40.643\nCMPK1\t99.022\nCMPK2\t1.228\nCMTR1\t19.002\nCNDP1\t0.127\nCNDP2\t127.135\nCNOT4\t11.647\nCNP\t44.411\nCOASY\t84.201\nCOLGALT1\t93.939\nCOLGALT2\t0.047\nCOMT\t68.761\nCOP1\t23.412\nCOPE\t92.589\nCOPG1\t111.962\nCOPG2\t18.103\nCOQ2\t24.372\nCOQ3\t28.737\nCOQ5\t38.108\nCOQ6\t19.067\nCOQ7\t18.657\nCOX10\t26.379\nCOX4I1\t809.852\nCOX4I2\t0\nCOX5A\t226.457\nCOX5B\t82.011\nCOX6A1\t492.698\nCOX6A2\t0\nCOX6B1\t297.291\nCOX6B2\t0.529\nCOX6C\t315.808\nCOX7A1\t0\nCOX7A2\t454.749\nCOX7B\t80.814\nCOX7B2\t0\nCOX7C\t554.423\nCOX8A\t312.872\nCP\t0.132\nCPA1\t0\nCPA2\t0.022\nCPA3\t0\nCPA5\t0\nCPA6\t0.035\nCPNE7\t58.927\nCPOX\t344.311\nCPS1\t12.51\nCPT1A\t43.334\nCPT1B\t14.733\nCPT1C\t4.236\nCPT2\t10.93\nCRAT\t9.341\nCREBBP\t24.928\nCRISP3\t0.015\nCRLS1\t44.56\nCROT\t0.016\nCRYL1\t8.691\nCRYZ\t50.858\nCS\t228.216\nCSAD\t13.378\nCSGALNACT1\t1.736\nCSGALNACT2\t11.569\nCSNK1G2\t63.822\nCTBP1\t127.491\nCTDSPL2\t27.404\nCTH\t5.407\nCTPS1\t77.571\nCTPS2\t8.001\nCTSA\t67.664\nCTSB\t143.195\nCTSC\t67.196\nCTSD\t72.86\nCTSE\t0.44\nCTSF\t0.044\nCTSG\t0\nCTSH\t11.747\nCTSK\t2.066\nCTSL\t72.811\nCTSO\t0.466\nCTSS\t0.199\nCTSV\t22.018\nCTSW\t0\nCTSZ\t101.275\nCUBN\t0.247\nCWC27\t25.71\nCYB5R1\t17.969\nCYB5R2\t9.876\nCYB5R3\t82.3\nCYB5R4\t23.529\nCYB5RL\t6.743\nCYBRD1\t12.358\nCYC1\t356.583\nCYLD\t5.542\nCYP11A1\t0.016\nCYP11B1\t0\nCYP11B2\t0\nCYP17A1\t0.05\nCYP19A1\t0.425\nCYP1A1\t3.478\nCYP1A2\t0.015\nCYP1B1\t1.197\nCYP21A2\t0.065\nCYP24A1\t131.236\nCYP26A1\t0.333\nCYP26B1\t9.989\nCYP26C1\t0.009\nCYP27A1\t0.527\nCYP27B1\t5.429\nCYP2A13\t0\nCYP2A6\t0.059\nCYP2A7\t0\nCYP2B6\t0\nCYP2C18\t0.107\nCYP2C19\t0.051\nCYP2C8\t0.949\nCYP2C9\t0.166\nCYP2D6\t0.383\nCYP2E1\t0.517\nCYP2F1\t0\nCYP2J2\t0.818\nCYP2R1\t10.466\nCYP2S1\t8.037\nCYP2U1\t2.175\nCYP39A1\t0.356\nCYP3A4\t0\nCYP3A43\t0\nCYP3A5\t2.757\nCYP3A7\t0.164\nCYP46A1\t0.162\nCYP4A11\t0\nCYP4A22\t0.013\nCYP4B1\t0\nCYP4F11\t5.568\nCYP4F12\t0.693\nCYP4F2\t0.152\nCYP4F22\t1.786\nCYP4F3\t0.53\nCYP4F8\t0\nCYP4V2\t3.827\nCYP4X1\t0.013\nCYP4Z1\t0\nCYP51A1\t82.16\nCYP7A1\t0.009\nCYP7B1\t0.012\nCYP8B1\t0\nD2HGDH\t9.986\nDAD1\t267.5\nDAGLA\t1.713\nDAGLB\t12.303\nDAO\t0\nDARS1\t97.932\nDBH\t0.059\nDBI\t341.483\nDBP\t5.972\nDBT\t11.838\nDCK\t44.664\nDCT\t0.103\nDCTD\t91.505\nDCTPP1\t216.702\nDCXR\t210.641\nDDAH1\t13.715\nDDC\t0.181\nDDO\t0.013\nDDOST\t309.928\nDDX19B\t24.11\nDECR1\t70.903\nDECR2\t9.959\nDEGS1\t59.208\nDEGS2\t0.19\nDERA\t39.394\nDGAT1\t34.955\nDGAT2\t2.702\nDGKA\t22.811\nDGKB\t0.02\nDGKD\t20.757\nDGKE\t3.255\nDGKG\t7.637\nDGKH\t4.7\nDGKI\t0.008\nDGKK\t0\nDGKQ\t10.163\nDGKZ\t39.673\nDGUOK\t114.852\nDHCR24\t177.259\nDHCR7\t101.928\nDHDDS\t36.483\nDHDH\t2.412\nDHFR\t80.624\nDHFR2\t1.284\nDHODH\t17.374\nDHPS\t79.949\nDHRS2\t4.675\nDHRS3\t15.606\nDHRS4\t22.836\nDHRS4L2\t13.571\nDHRS9\t0.247\nDHTKD1\t6.503\nDIO1\t0.179\nDIO2\t0.104\nDIO3\t0.396\nDLAT\t80.421\nDLD\t151.034\nDLST\t99.741\nDMGDH\t0.145\nDNM1\t2.919\nDNM1L\t77.482\nDNM2\t73.075\nDNM3\t2.236\nDNMT1\t146.39\nDNMT3A\t4.923\nDNMT3B\t11.207\nDNMT3L\t0.029\nDOLK\t19.486\nDOLPP1\t18.338\nDOT1L\t16.13\nDPAGT1\t37.143\nDPEP1\t0.178\nDPEP2\t0\nDPH5\t69.174\nDPM1\t105.598\nDPM2\t80.231\nDPM3\t38.728\nDPYD\t0.812\nDPYS\t0.213\nDSE\t23.472\nDTYMK\t77.986\nDUOX1\t6.186\nDUOX2\t0.11\nDUSP11\t26.49\nDUT\t74.908\nDZIP3\t10.909\nEBP\t89.099\nECH1\t89.491\nECHDC2\t20.008\nECHS1\t67.399\nECI1\t65.327\nECI2\t78.054\nEEF1A1\t10858.202\nEEF2\t1138.49\nEFL1\t10.415\nEGFL8\t4.802\nEHHADH\t6.188\nEHMT1\t36.101\nEHMT2\t43.229\nELOVL1\t134.389\nELOVL2\t0.053\nELOVL3\t4.894\nELOVL4\t0\nELOVL5\t83.299\nELOVL6\t23.935\nELOVL7\t17.105\nENGASE\t15.415\nENO1\t2205.679\nENO2\t36.385\nENO3\t7.807\nENOPH1\t89.884\nENPP1\t4.33\nENPP2\t0.035\nENPP3\t0.038\nENPP6\t0.006\nENPP7\t0\nENTPD1\t2.442\nENTPD2\t6.01\nENTPD3\t0\nENTPD4\t27.25\nENTPD5\t10.371\nENTPD6\t49.598\nENTPD8\t0.181\nEP300\t27.9\nEPHX1\t29.582\nEPHX2\t9.483\nEPRS1\t131.974\nEPX\t0.041\nESCO1\t13.259\nESCO2\t30.507\nESD\t200.327\nETFA\t178.085\nETFB\t113.791\nETFDH\t18.114\nETHE1\t42.178\nETNK1\t42.224\nETNK2\t13.867\nETNPPL\t0\nEXT1\t12.412\nEXT2\t49.01\nEXTL1\t0\nEXTL2\t22.286\nEXTL3\t34.099\nEZH1\t11.977\nEZH2\t64.045\nF13A1\t0\nF13B\t0.011\nF2\t0.028\nFAAH\t8.148\nFAAH2\t1.995\nFABP1\t0\nFABP12\t0\nFABP2\t0\nFABP3\t0.363\nFABP4\t0\nFABP5\t735.088\nFABP6\t4.69\nFABP7\t0\nFABP9\t0\nFADS1\t29.861\nFADS2\t9.246\nFADS3\t26.31\nFAH\t10.885\nFAHD1\t27.34\nFAM20B\t21.047\nFANCL\t29.001\nFAR1\t86.287\nFAR2\t7.931\nFARSA\t134.5\nFARSB\t31.548\nFASN\t243.876\nFAXDC2\t1.031\nFBP1\t0.122\nFBP2\t0\nFCSK\t6.535\nFDFT1\t213.277\nFDPS\t218.088\nFDX1\t15.689\nFDX2\t26.275\nFDXR\t43.478\nFECH\t33.743\nFGA\t0.011\nFGGY\t2.547\nFH\t90.993\nFHIT\t0.822\nFIG4\t11.73\nFITM1\t0.406\nFITM2\t3.971\nFKBP10\t39.302\nFKBP11\t12.128\nFKBP14\t14.333\nFKBP1A\t248.624\nFKBP1B\t7.268\nFKBP2\t59.278\nFKBP3\t93.43\nFKBP4\t200.088\nFKBP5\t44.26\nFKBP6\t0\nFKBP7\t4.636\nFKBP8\t112.372\nFKBP9\t39.734\nFLAD1\t49.567\nFMO1\t0\nFMO2\t0.01\nFMO3\t0\nFMO4\t1.723\nFMO5\t0.382\nFN3K\t2.854\nFN3KRP\t42.168\nFNTA\t49.569\nFNTB\t21.408\nFOLR1\t2.506\nFOLR2\t0\nFOLR3\t0\nFPGS\t44.31\nFPGT\t7.969\nFTCD\t0.059\nFTH1\t3462.51\nFTMT\t0\nFUCA1\t14.623\nFUCA2\t70.429\nFUT1\t4.335\nFUT2\t4.182\nFUT3\t0.122\nFUT4\t5.893\nFUT5\t0\nFUT6\t0.028\nFUT7\t0\nFUT8\t23.349\nFUT9\t0.004\nFXN\t35.116\nFXYD2\t0\nG6PC1\t0\nG6PC2\t0\nG6PC3\t54.241\nG6PD\t96.478\nGAA\t46.845\nGAD1\t6.11\nGAD2\t0\nGAL3ST1\t0.406\nGAL3ST2\t0.021\nGAL3ST4\t0.826\nGALC\t0.109\nGALE\t82.748\nGALK1\t23.562\nGALK2\t14.212\nGALM\t10.587\nGALNS\t11.847\nGALNT1\t54.595\nGALNT10\t25.453\nGALNT11\t24.606\nGALNT12\t16.117\nGALNT13\t0.16\nGALNT14\t12.704\nGALNT15\t0.018\nGALNT16\t0.091\nGALNT17\t0\nGALNT18\t14.625\nGALNT2\t30.222\nGALNT3\t6.85\nGALNT4\t2.429\nGALNT5\t16.624\nGALNT6\t10.631\nGALNT7\t35.829\nGALNT8\t0\nGALNT9\t0.122\nGALNTL6\t0\nGALT\t16.099\nGAMT\t46.676\nGANAB\t299.568\nGANC\t7.853\nGAPDH\t5381.701\nGAPDHS\t0\nGARS1\t167.065\nGART\t177.215\nGATM\t1.739\nGBA2\t51.613\nGBA3\t0\nGBE1\t24.697\nGBGT1\t0.028\nGC\t0\nGCAT\t58.524\nGCDH\t12.826\nGCH1\t15.352\nGCK\t0.26\nGCLC\t71.442\nGCLM\t41.358\nGCNT1\t4.089\nGCNT2\t0.478\nGCNT3\t1.151\nGCNT4\t0.124\nGCNT7\t0.113\nGCSH\t234.393\nGDA\t34.742\nGDE1\t65.268\nGDPD2\t0.087\nGFM1\t55.647\nGFM2\t24.613\nGFPT1\t26.814\nGFPT2\t7.786\nGFUS\t140.924\nGGACT\t1.173\nGGCT\t85.123\nGGH\t79.594\nGGPS1\t18.823\nGGT1\t7.766\nGGT5\t0.211\nGGT6\t0.02\nGGT7\t2.436\nGGTLC1\t0\nGGTLC2\t0\nGGTLC3\t0\nGK\t2.526\nGK2\t0\nGK5\t6.942\nGLA\t43.617\nGLB1\t20.3\nGLB1L\t2.433\nGLCE\t21.045\nGLDC\t4.462\nGLE1\t28.664\nGLO1\t264.406\nGLOD4\t86.453\nGLRX\t30.175\nGLRX2\t31.218\nGLRX5\t123.703\nGLS\t104.298\nGLS2\t0\nGLT6D1\t0\nGLT8D1\t50.579\nGLT8D2\t4.642\nGLTP\t24.582\nGLUD1\t162.354\nGLUD2\t6.683\nGLUL\t164.942\nGLYAT\t0.049\nGLYATL1\t0.079\nGLYATL2\t0\nGLYCTK\t5.222\nGM2A\t15.661\nGMDS\t4.769\nGMPPA\t44.759\nGMPPB\t17.679\nGMPR\t16.003\nGMPR2\t72.577\nGMPS\t94.48\nGNE\t6.817\nGNMT\t0.165\nGNPAT\t48.547\nGNPDA1\t80.693\nGNPDA2\t25.284\nGNPNAT1\t53.568\nGNPTAB\t31.094\nGNS\t41.485\nGOT1\t83.181\nGOT1L1\t0\nGOT2\t153.646\nGPAA1\t81.759\nGPAM\t23.077\nGPAT2\t22.201\nGPAT3\t38.085\nGPAT4\t115.469\nGPCPD1\t10.003\nGPD1\t2.315\nGPD1L\t25.509\nGPD2\t69.966\nGPHN\t17.997\nGPI\t499.999\nGPIHBP1\t0\nGPLD1\t0.797\nGPT\t0.282\nGPT2\t16.709\nGPX1\t144.6\nGPX2\t0.562\nGPX3\t0.486\nGPX4\t210.642\nGPX5\t0\nGPX6\t0\nGPX7\t0.025\nGPX8\t34.27\nGRHPR\t84.158\nGRK1\t0.021\nGRK2\t65.808\nGRK3\t5.53\nGRK7\t0.051\nGSR\t102.193\nGSS\t60.693\nGSTA1\t0.278\nGSTA2\t0.053\nGSTA3\t0\nGSTA4\t0.557\nGSTA5\t0\nGSTK1\t61.649\nGSTM1\t0.157\nGSTM2\t1.256\nGSTM3\t0.185\nGSTM4\t10.124\nGSTM5\t0\nGSTO1\t238.512\nGSTO2\t41.317\nGSTP1\t586.663\nGSTT2B\t16.92\nGSTZ1\t14.097\nGTF3C4\t34.912\nGUCY1A1\t0.023\nGUCY1A2\t0.041\nGUCY1B1\t0.008\nGUCY2C\t0\nGUCY2D\t0.105\nGUCY2F\t0.007\nGUK1\t110.303\nGUSB\t28.275\nGYG1\t48.357\nGYG2\t0.008\nGYS1\t33.637\nGYS2\t0\nH6PD\t3.091\nHAAO\t0\nHACD1\t12.906\nHACD2\t64.675\nHACD3\t86.946\nHACD4\t0.105\nHACE1\t8.112\nHACL1\t12.591\nHADH\t34.442\nHADHA\t78.164\nHADHB\t51.031\nHAGH\t17.594\nHAGHL\t11.875\nHAL\t0.354\nHAO1\t0\nHARS1\t104.494\nHAS1\t0\nHAS2\t0.043\nHAS3\t150.835\nHAT1\t118.725\nHCCS\t37.826\nHCN1\t0.044\nHCN4\t0.725\nHDC\t0.021\nHDLBP\t397.589\nHECTD1\t92.38\nHECTD2\t3.9\nHECTD3\t22.856\nHECW1\t2.38\nHECW2\t1.055\nHEPH\t0.078\nHERC1\t9.963\nHERC2\t35.455\nHERC3\t2.768\nHERC4\t24.714\nHEXA\t23.42\nHEXB\t103.024\nHEXD\t9.732\nHGD\t0.129\nHGSNAT\t5.414\nHIBADH\t25.169\nHIBCH\t19.86\nHIF1A\t131.255\nHIF1AN\t39.827\nHIGD2A\t137.385\nHIRIP3\t24.973\nHK1\t33.447\nHK2\t30.326\nHK3\t0.213\nHKDC1\t0.709\nHLCS\t6.863\nHLTF\t36.208\nHMBS\t61.374\nHMGCL\t15.226\nHMGCLL1\t0\nHMGCR\t114.755\nHMGCS1\t95.083\nHMGCS2\t0.046\nHMOX1\t27.829\nHMOX2\t75.337\nHNMT\t0.089\nHOGA1\t0.627\nHPD\t0.054\nHPGD\t0.644\nHPGDS\t0.019\nHPRT1\t75.031\nHPS3\t12.247\nHPSE\t8.753\nHPSE2\t0\nHS2ST1\t20.309\nHS3ST1\t16.752\nHS3ST2\t0\nHS3ST3A1\t0.304\nHS3ST3B1\t1.007\nHS3ST4\t0\nHS3ST5\t0.014\nHS3ST6\t0.033\nHS6ST1\t26.083\nHS6ST2\t26.721\nHS6ST3\t0.014\nHSCB\t16.839\nHSD11B1\t0\nHSD11B1L\t2.132\nHSD11B2\t13.359\nHSD17B1\t3.763\nHSD17B10\t117.645\nHSD17B11\t41.33\nHSD17B12\t68.614\nHSD17B14\t1.476\nHSD17B2\t0.003\nHSD17B3\t0.106\nHSD17B4\t75.736\nHSD17B6\t1.528\nHSD17B7\t17.835\nHSD17B8\t7.845\nHSD3B1\t0\nHSD3B2\t0\nHSD3B7\t2.843\nHSPA9\t528.129\nHTATIP2\t68.672\nHUWE1\t93.673\nHYAL1\t2.392\nHYAL2\t47.212\nHYAL3\t3.969\nHYAL4\t0\nHYI\t8.382\nHYKK\t2.889\nIARS1\t214.468\nIBA57\t7.742\nICMT\t85.678\nIDH1\t101.659\nIDH2\t15.058\nIDH3A\t140.325\nIDH3B\t146.999\nIDH3G\t46.636\nIDI1\t71.965\nIDI2\t0.054\nIDNK\t1.104\nIDO1\t0\nIDO2\t0.02\nIDS\t23.512\nIDUA\t1.266\nIL4I1\t0.395\nIMPA1\t66.798\nIMPA2\t16.175\nIMPDH1\t83.906\nIMPDH2\t415.054\nINMT\t0\nINPP1\t23.865\nINPP4A\t8.418\nINPP4B\t12.503\nINPP5A\t8.321\nINPP5B\t9.254\nINPP5D\t0.277\nINPP5E\t15.707\nINPP5F\t21.245\nINPP5J\t3.242\nINPP5K\t15.609\nINPPL1\t45.958\nIP6K1\t19.953\nIP6K2\t73.568\nIP6K3\t0.013\nIPMK\t6.738\nIPO4\t64.65\nIPPK\t21.361\nISCA1\t39.759\nISCA2\t27.202\nISCU\t100.985\nISYNA1\t112.648\nITCH\t35.988\nITPA\t71.163\nITPK1\t39.953\nITPKA\t6.003\nITPKB\t2.166\nITPKC\t5.453\nITPR1\t6.111\nITPR2\t2.009\nITPR3\t43.065\nIVD\t37.482\nKANSL3\t24.242\nKARS1\t240.456\nKAT2A\t30.838\nKAT2B\t2.125\nKAT5\t41.203\nKAT6A\t19.131\nKAT6B\t5.619\nKAT7\t33.059\nKAT8\t32.465\nKCNJ11\t2.229\nKCNJ8\t0.013\nKDSR\t34.448\nKHK\t4.929\nKL\t0.008\nKLHL23\t39.11\nKLK1\t1.879\nKLK2\t0\nKMO\t0.03\nKMT2A\t24.059\nKMT2B\t18.241\nKMT2C\t14.598\nKMT2D\t44.669\nKMT5A\t42.565\nKMT5B\t19.959\nKMT5C\t4.694\nKPNA6\t36.01\nKYAT1\t4.003\nKYAT3\t13.678\nKYNU\t0.155\nL2HGDH\t13.281\nLALBA\t0\nLAP3\t81.252\nLARS1\t106.519\nLBR\t97.641\nLCAT\t5.885\nLCLAT1\t20.02\nLCT\t0.106\nLDHA\t1450.99\nLDHAL6A\t0.035\nLDHAL6B\t0.035\nLDHB\t2101.619\nLDHC\t0.096\nLDHD\t0.596\nLDLR\t40.468\nLENEP\t0.066\nLGMN\t27.156\nLHPP\t11.95\nLIAS\t25.585\nLIPA\t29.08\nLIPC\t0.018\nLIPE\t6.46\nLIPF\t0\nLIPG\t2.815\nLIPT1\t8.912\nLIPT2\t0.685\nLOX\t0.856\nLOXL2\t9.653\nLPCAT1\t64.971\nLPCAT2\t11.454\nLPCAT3\t36.947\nLPCAT4\t36.452\nLPGAT1\t23.541\nLPIN1\t6.5\nLPIN2\t4.602\nLPIN3\t5.77\nLPL\t0.038\nLPO\t0.022\nLRAT\t3.935\nLRP2\t0.026\nLRSAM1\t8.715\nLSS\t30.042\nLTA4H\t107.814\nLTC4S\t0.269\nLYPLA1\t136.736\nLYPLA2\t87.639\nLYRM4\t18.987\nLYZL1\t0\nMACROD1\t6.665\nMACROD2\t1.04\nMAN1A1\t28.303\nMAN1A2\t19.309\nMAN1B1\t32.892\nMAN1C1\t0.791\nMAN2A1\t15.786\nMAN2A2\t23.104\nMAN2B1\t15.275\nMAN2B2\t8.189\nMAN2C1\t41.643\nMANBA\t14.552\nMANSC1\t0.102\nMAOA\t6.952\nMAOB\t25.108\nMARCHF1\t3.075\nMARCHF10\t0.015\nMARCHF11\t0.16\nMARCHF2\t13.308\nMARCHF3\t2.631\nMARCHF4\t0.159\nMARCHF5\t56.664\nMARCHF6\t82.809\nMARCHF7\t107.91\nMARCHF8\t11.713\nMARCHF9\t12.051\nMARS1\t203.906\nMARS2\t20.744\nMAT1A\t0.477\nMAT2A\t309.16\nMBOAT1\t3.906\nMBOAT2\t8.929\nMBOAT4\t0.451\nMBOAT7\t61.097\nMCAT\t33.113\nMCCC1\t8.315\nMCCC2\t43.597\nMCEE\t7.541\nMDH1\t295.835\nMDH1B\t3.6\nMDH2\t242.676\nMDM2\t65.563\nMDP1\t17.906\nME1\t45.811\nME2\t54.981\nME3\t0.058\nMECR\t32.705\nMETTL1\t45.835\nMETTL3\t73.039\nMGAM\t0.382\nMGAT1\t40.354\nMGAT2\t27.176\nMGAT3\t0.028\nMGAT4A\t4.064\nMGAT4B\t118.686\nMGAT4C\t0\nMGAT5\t16.019\nMGAT5B\t2.005\nMGLL\t4.346\nMGMT\t5.973\nMGRN1\t19.847\nMGST1\t207.205\nMGST2\t14.752\nMGST3\t84.809\nMIB1\t19.267\nMIB2\t45.616\nMID1\t31.13\nMIF\t936.698\nMINPP1\t26.562\nMIOX\t0\nMKRN1\t43.246\nMKRN2\t44.063\nMKRN3\t8.762\nMLYCD\t1.849\nMMAA\t2.312\nMMAB\t18.111\nMMUT\t9.631\nMOCS1\t7.352\nMOCS2\t60.49\nMOGAT1\t0\nMOGAT2\t0\nMOGAT3\t0\nMOGS\t51.959\nMPC1\t30.16\nMPC1L\t0\nMPC2\t21.569\nMPI\t39.021\nMPO\t0.007\nMPST\t33.661\nMRI1\t7.865\nMRPL58\t83.239\nMSMO1\t67.044\nMSRA\t3.73\nMT-ATP6\t16000.405\nMT-ATP8\t8576.961\nMT-CO1\t12132.894\nMT-CO2\t14402.302\nMT-CO3\t16377.198\nMT-CYB\t4626.939\nMT-ND1\t5422.81\nMT-ND2\t14307.095\nMT-ND3\t9890.462\nMT-ND4\t9652.116\nMT-ND4L\t6520.061\nMT-ND5\t3766.44\nMT-ND6\t3034.741\nMTAP\t232.983\nMTFMT\t24.461\nMTHFD1\t135.51\nMTHFD1L\t64.085\nMTHFD2\t448.892\nMTHFD2L\t10.202\nMTHFR\t3.092\nMTHFS\t30.876\nMTM1\t5.764\nMTMR1\t21.79\nMTMR12\t21.413\nMTMR14\t16.316\nMTMR2\t37.923\nMTMR6\t15.921\nMTMR7\t0.87\nMTMR8\t0.985\nMTPAP\t30.24\nMTR\t13.362\nMTREX\t61.064\nMTRR\t36.23\nMUL1\t28.081\nMVD\t77.685\nMVK\t18.891\nMYCBP2\t22.768\nMYLIP\t2.892\nMYLK\t0.93\nMYLK2\t0.853\nMYLK3\t0.087\nMYLK4\t0.108\nMYO5B\t26.16\nNAA10\t104.325\nNAA40\t19.411\nNAA60\t24.418\nNAA80\t7.814\nNAAA\t14.951\nNADK\t53.181\nNADK2\t12.209\nNADSYN1\t27.238\nNAE1\t126.541\nNAGA\t16.273\nNAGK\t19.666\nNAGLU\t9.121\nNAGPA\t13.461\nNAGS\t7.395\nNALCN\t0.012\nNAMPT\t123.307\nNANP\t9.846\nNANS\t44.482\nNAPRT\t79.952\nNARS1\t210.844\nNAT1\t5.922\nNAT14\t35.17\nNAT16\t0.236\nNAT2\t0.052\nNAT8\t0.064\nNAT9\t58.936\nNCOA1\t7.176\nNCOA3\t11.681\nNDC1\t74.25\nNDST1\t17.78\nNDST2\t4.471\nNDST3\t0.073\nNDST4\t0\nNDUFA1\t172.519\nNDUFA10\t96.71\nNDUFA11\t215.134\nNDUFA12\t80.848\nNDUFA13\t237.546\nNDUFA2\t87.729\nNDUFA3\t51.666\nNDUFA5\t94.006\nNDUFA6\t85.629\nNDUFA7\t61.478\nNDUFA8\t115.063\nNDUFA9\t89.72\nNDUFAB1\t224.739\nNDUFB1\t119.919\nNDUFB10\t187.512\nNDUFB11\t99.24\nNDUFB2\t152.348\nNDUFB3\t111.108\nNDUFB4\t199.128\nNDUFB5\t137.506\nNDUFB6\t86.381\nNDUFB7\t144.101\nNDUFB8\t268.379\nNDUFB9\t428.617\nNDUFC1\t70.715\nNDUFC2\t178.852\nNDUFS1\t79.456\nNDUFS2\t94.286\nNDUFS3\t125.178\nNDUFS4\t82.019\nNDUFS5\t501.266\nNDUFS6\t138.403\nNDUFS7\t84.685\nNDUFS8\t96.37\nNDUFV1\t149.095\nNDUFV2\t194.939\nNDUFV3\t31.208\nNEDD4\t7.436\nNEDD4L\t31.975\nNEU1\t16.571\nNEU2\t0\nNEU3\t12.396\nNEU4\t0\nNEURL1\t0.963\nNEURL1B\t2.751\nNFS1\t35.951\nNFU1\t40.157\nNGLY1\t26.319\nNHLRC1\t0\nNIT2\t38.57\nNKTR\t51.62\nNLN\t54.176\nNME1\t1054.92\nNME2\t1410.869\nNME3\t57.71\nNME4\t43.86\nNME6\t14.344\nNME7\t38.656\nNMNAT1\t6.869\nNMNAT2\t0.053\nNMNAT3\t3.102\nNMRK1\t2.349\nNMRK2\t0\nNMT1\t89.519\nNMT2\t23.341\nNNMT\t0.134\nNNT\t0.079\nNOS1\t0.02\nNOS2\t0\nNOS3\t27.48\nNPC1\t32.355\nNPC1L1\t0.025\nNPEPPS\t141.768\nNPL\t0.208\nNPR1\t0.042\nNPR2\t7.154\nNQO1\t527.7\nNQO2\t54.918\nNSD1\t29.56\nNSD2\t116.363\nNSD3\t37.185\nNSDHL\t25.659\nNT5C\t54.186\nNT5C1A\t0.008\nNT5C1B\t0.05\nNT5C2\t41.723\nNT5C3A\t45.488\nNT5C3B\t127.27\nNT5DC3\t11.963\nNT5E\t62.341\nNT5M\t1.452\nNTAN1\t25.811\nNTAQ1\t45.059\nNTPCR\t29.069\nNUDT10\t0\nNUDT11\t0.012\nNUDT12\t16.495\nNUDT14\t10.801\nNUDT2\t49.159\nNUDT3\t8.353\nNUDT4\t54.557\nNUDT5\t103.524\nNUDT9\t22.317\nNUP107\t114.478\nNUP133\t34.226\nNUP153\t45.698\nNUP155\t59.155\nNUP160\t52.64\nNUP188\t95.392\nNUP205\t56.731\nNUP210\t36.616\nNUP214\t19.698\nNUP35\t55.757\nNUP37\t118.45\nNUP42\t51.169\nNUP43\t47.401\nNUP50\t87.93\nNUP54\t61.489\nNUP58\t98.811\nNUP62\t77.467\nNUP85\t129.536\nNUP88\t81.534\nNUP93\t118.93\nNUP98\t83.542\nOARD1\t25.255\nOAT\t178.073\nOCA2\t0\nOCRL\t15.493\nODC1\t424.535\nOGDH\t35.664\nOLAH\t0.122\nOPLAH\t4.84\nORAI1\t15.462\nORAI2\t3.722\nORAI3\t1.12\nOTC\t0\nOTUD5\t25.012\nOXCT1\t38.37\nOXCT2\t2.352\nOXSM\t29.97\nP4HA1\t17.044\nP4HA2\t31.914\nP4HA3\t0.515\nP4HB\t685.326\nPADI1\t0.292\nPADI2\t0.907\nPADI3\t0.395\nPADI4\t0.087\nPADI6\t0.01\nPAFAH1B1\t94.502\nPAFAH1B2\t85.879\nPAFAH1B3\t75.052\nPAFAH2\t10.305\nPAH\t0.419\nPAICS\t417.48\nPAM\t119.921\nPANK1\t6.03\nPANK2\t30.982\nPANK3\t27.395\nPANK4\t14.323\nPAOX\t0.53\nPAPOLA\t246.36\nPAPOLB\t0.012\nPAPOLG\t9.093\nPAPSS1\t70.781\nPAPSS2\t7.959\nPARP1\t181.265\nPARP10\t0.739\nPARP11\t0.995\nPARP12\t17.131\nPARP14\t7.181\nPARP15\t0.036\nPARP16\t5.848\nPARP2\t77.33\nPARP3\t9.804\nPARP4\t51.252\nPARP6\t32.729\nPARP8\t11.998\nPARP9\t5.864\nPC\t5.339\nPCBD1\t200.054\nPCBD2\t8.522\nPCCA\t8.785\nPCCB\t35.38\nPCK1\t0\nPCK2\t9.16\nPCMT1\t107.352\nPCTP\t15.772\nPCYOX1\t31.004\nPCYT1A\t41.106\nPCYT1B\t0.009\nPCYT2\t40.095\nPDE10A\t0.27\nPDE11A\t0.286\nPDE1A\t0.1\nPDE1B\t0.053\nPDE1C\t0.048\nPDE2A\t2.505\nPDE3A\t0.086\nPDE3B\t5.189\nPDE4A\t18.281\nPDE4B\t63.281\nPDE4C\t0.27\nPDE4D\t0.074\nPDE5A\t1.538\nPDE6A\t0.031\nPDE6B\t0.019\nPDE6C\t0.094\nPDE6G\t0.051\nPDE6H\t0\nPDE7A\t18.506\nPDE7B\t0.057\nPDE8A\t20.895\nPDE8B\t0.354\nPDE9A\t17.725\nPDF\t7.448\nPDHA1\t188.222\nPDHA2\t0\nPDHB\t84.758\nPDHX\t33.803\nPDIA3\t320.843\nPDIA4\t187.324\nPDIA5\t37.074\nPDIA6\t159.032\nPDK1\t3.654\nPDK2\t23.075\nPDK3\t3.862\nPDK4\t0.772\nPDP1\t751.962\nPDP2\t15.185\nPDPR\t22.81\nPDSS1\t36.079\nPDSS2\t10.99\nPDXK\t46.734\nPDXP\t44.964\nPDZD4\t0.041\nPECR\t9.934\nPEMT\t27.076\nPEPD\t25.708\nPFAS\t48.866\nPFKFB1\t0.146\nPFKFB2\t11.402\nPFKFB3\t33.11\nPFKFB4\t7.609\nPFKL\t43.255\nPFKM\t119.665\nPFKP\t143.838\nPGAM1\t734.351\nPGAM2\t0.155\nPGAM4\t1.309\nPGAP1\t5.253\nPGD\t186.815\nPGGHG\t11.228\nPGK1\t323.733\nPGK2\t0\nPGLS\t17.898\nPGLYRP1\t0\nPGLYRP2\t0\nPGLYRP3\t0.028\nPGLYRP4\t0\nPGM1\t27.37\nPGM2\t34.982\nPGM2L1\t2.397\nPGM3\t40.842\nPGP\t18.447\nPGS1\t38.069\nPHGDH\t63.558\nPHKA1\t10.53\nPHKA2\t13.626\nPHKB\t31.518\nPHKG1\t0.966\nPHKG2\t28.152\nPHOSPHO1\t0.865\nPHOSPHO2\t1.822\nPHPT1\t83.446\nPHYH\t8.99\nPHYKPL\t11.595\nPI4K2A\t14.185\nPI4K2B\t23.454\nPI4KA\t29.381\nPI4KB\t31.221\nPIGA\t10.074\nPIGB\t13.225\nPIGC\t15.876\nPIGF\t39.484\nPIGG\t26.78\nPIGH\t23.59\nPIGK\t27.306\nPIGL\t23.432\nPIGM\t4.081\nPIGN\t5.283\nPIGO\t15.81\nPIGP\t16.834\nPIGQ\t7.463\nPIGS\t37.378\nPIGT\t76.906\nPIGU\t27.916\nPIGV\t7.485\nPIGW\t34.651\nPIGX\t15.376\nPIGY\t37.189\nPIGZ\t0.586\nPIK3C2A\t21.879\nPIK3C2B\t4.243\nPIK3C2G\t0.005\nPIK3C3\t21.661\nPIK3CA\t7.879\nPIK3CB\t31.288\nPIK3CD\t3.024\nPIK3CG\t0.007\nPIK3R1\t5.186\nPIK3R2\t31.707\nPIK3R3\t1.123\nPIK3R5\t0.621\nPIKFYVE\t9.887\nPIN1\t67.08\nPIN4\t15.181\nPIP4K2A\t34.795\nPIP4K2B\t22.524\nPIP4K2C\t39.025\nPIP4P1\t30.459\nPIP4P2\t13.568\nPIP5K1A\t73.749\nPIP5K1B\t0.019\nPIP5K1C\t11.107\nPIP5KL1\t2.606\nPIPOX\t0.048\nPISD\t41.325\nPJA1\t18.775\nPJA2\t25.423\nPKLR\t0.012\nPKM\t2249.049\nPLA2G10\t0.619\nPLA2G12A\t27.949\nPLA2G15\t11.609\nPLA2G1B\t0\nPLA2G2A\t0\nPLA2G2D\t0\nPLA2G2E\t0\nPLA2G2F\t0.013\nPLA2G3\t0.019\nPLA2G4A\t9.792\nPLA2G4B\t1.596\nPLA2G4C\t0.419\nPLA2G4D\t0.023\nPLA2G4E\t0.006\nPLA2G4F\t0.007\nPLA2G5\t0\nPLA2G6\t6.371\nPLA2G7\t3.506\nPLAAT2\t0.054\nPLAAT3\t16.846\nPLB1\t0.119\nPLCB1\t3.687\nPLCB2\t1.191\nPLCB3\t37.11\nPLCB4\t1.548\nPLCD1\t2.362\nPLCD3\t73.354\nPLCD4\t0.386\nPLCE1\t2.043\nPLCG1\t34.57\nPLCG2\t10.465\nPLCH1\t1.974\nPLCH2\t0.173\nPLCXD2\t8.928\nPLCZ1\t0.059\nPLD1\t1.797\nPLD2\t19.402\nPLD6\t13.475\nPLG\t0\nPLIN1\t0.07\nPLIN2\t34.579\nPLIN3\t122.633\nPLIN4\t0.77\nPLOD1\t105.339\nPLOD2\t28.596\nPLOD3\t54.886\nPLPP1\t7.534\nPLPP2\t137.198\nPLPP3\t2.064\nPLPP4\t0.027\nPLPP5\t17.329\nPLPP6\t2.812\nPLPPR2\t16.578\nPLPPR3\t0.017\nPLPPR4\t0.282\nPMM1\t18.777\nPMM2\t56.974\nPMPCA\t136.873\nPMVK\t18.226\nPNCK\t0.049\nPNKP\t32.341\nPNLIP\t0\nPNLIPRP1\t0\nPNLIPRP2\t0\nPNLIPRP3\t0\nPNMT\t0.036\nPNP\t118.803\nPNPLA2\t24.966\nPNPLA3\t2.531\nPNPLA4\t8.06\nPNPLA6\t46.205\nPNPLA7\t0.302\nPNPLA8\t8.481\nPNPO\t49.02\nPOLA1\t28.794\nPOLA2\t32.377\nPOLB\t41.872\nPOLD1\t47.452\nPOLD2\t217.089\nPOLD3\t20.312\nPOLD4\t20.408\nPOLE\t62.862\nPOLE2\t30.91\nPOLE3\t142.131\nPOLE4\t14.534\nPOLG\t37.298\nPOLG2\t40.785\nPOLH\t12.316\nPOLI\t16.377\nPOLK\t11.789\nPOLL\t20.226\nPOLM\t12.744\nPOLN\t1.031\nPOLQ\t10.83\nPOLR1A\t34.664\nPOLR1B\t73.303\nPOLR1C\t113.82\nPOLR1D\t165.343\nPOLR1E\t83.795\nPOLR1H\t45.822\nPOLR2A\t116.339\nPOLR2B\t123.38\nPOLR2C\t125.525\nPOLR2D\t68.86\nPOLR2E\t248.366\nPOLR2F\t83.9\nPOLR2G\t159.347\nPOLR2H\t228.557\nPOLR2I\t61.173\nPOLR2J\t72.088\nPOLR2K\t162.475\nPOLR2L\t163.899\nPOLR3A\t17.914\nPOLR3B\t10.266\nPOLR3C\t26.299\nPOLR3D\t30.655\nPOLR3E\t44.774\nPOLR3F\t21.978\nPOLR3G\t70.824\nPOLR3GL\t17.704\nPOLR3H\t69.964\nPOLR3K\t33.067\nPOLRMT\t66.583\nPOM121\t37.195\nPOMGNT1\t34.761\nPOMT1\t9.671\nPOMT2\t25.299\nPON1\t0.442\nPON2\t66.812\nPON3\t2.199\nPOR\t59.163\nPORCN\t7.524\nPPA1\t336.334\nPPA2\t86.606\nPPAT\t70.76\nPPCDC\t22.441\nPPCS\t68.222\nPPIA\t3480.83\nPPIAL4A\t0.059\nPPIAL4E\t0\nPPIAL4G\t0\nPPIB\t568.59\nPPIC\t19.564\nPPID\t84.357\nPPIE\t99.902\nPPIF\t133.473\nPPIG\t51.986\nPPIH\t135.955\nPPIL1\t84.789\nPPIL2\t29.854\nPPIL3\t50.962\nPPIL4\t35.856\nPPIP5K1\t19.111\nPPIP5K2\t33.116\nPPM1L\t4.668\nPPOX\t11.371\nPPP1R3B\t4.659\nPPP1R3C\t0.01\nPPT1\t79.962\nPPT2\t13.977\nPPWD1\t43.896\nPRDX1\t1899.46\nPRDX2\t290.965\nPRDX3\t554.938\nPRDX5\t187.566\nPRDX6\t365.274\nPREP\t42.463\nPRKD1\t0.008\nPRKN\t0.622\nPRODH\t1.006\nPRODH2\t0\nPRPS1\t125.355\nPRPS1L1\t0.032\nPRPS2\t74.769\nPRUNE1\t13.779\nPSAP\t244.551\nPSAT1\t146.678\nPSPH\t36.386\nPTDSS1\t143.773\nPTDSS2\t25.852\nPTEN\t26.124\nPTGDS\t0\nPTGES\t13.563\nPTGES2\t99.445\nPTGES3\t714.324\nPTGIS\t0.008\nPTGR1\t34.334\nPTGS1\t1.832\nPTGS2\t0.463\nPTPMT1\t46.76\nPTPRQ\t0\nPTRH1\t10.261\nPTRH2\t157.148\nPTS\t47.174\nPUS1\t57.743\nPXDN\t7.769\nPXMP2\t22.133\nPXYLP1\t13.877\nPYCR1\t213.418\nPYCR2\t77.957\nPYCR3\t13.454\nPYGB\t45.576\nPYGL\t127.035\nPYGM\t0.184\nPYURF\t37.43\nQARS1\t186.641\nQDPR\t51.032\nQPCT\t0.361\nQPRT\t0.126\nQTRT1\t36.368\nQTRT2\t57.224\nRAD1\t39.476\nRAD18\t23.351\nRAD9A\t21.23\nRAE1\t65.813\nRAG1\t0.249\nRALBP1\t44.388\nRANBP2\t46.912\nRARS1\t153.024\nRBAK\t14.101\nRBBP6\t30.985\nRBKS\t1.914\nRBP1\t223.765\nRBP2\t0\nRBP3\t0.006\nRBP4\t0.041\nRCHY1\t58.729\nRDH10\t23.162\nRDH11\t79.224\nRDH12\t0.459\nRDH13\t30.543\nRDH14\t28.809\nRDH16\t0.258\nRDH5\t1.637\nRDH8\t0\nRENBP\t0.104\nREV3L\t8.875\nRFC5\t104.238\nRFK\t62.124\nRFWD3\t65.194\nRGN\t0.089\nRHAG\t0.06\nRHBG\t2.307\nRHCG\t0.03\nRING1\t35.06\nRLBP1\t0.048\nRNF103\t11.258\nRNF115\t8.62\nRNF123\t17.866\nRNF125\t7.305\nRNF126\t43.209\nRNF128\t10.048\nRNF13\t35.299\nRNF130\t33.419\nRNF133\t0.181\nRNF138\t72.595\nRNF139\t37.012\nRNF14\t49.297\nRNF144A\t6.563\nRNF144B\t0.908\nRNF146\t11.959\nRNF149\t32.185\nRNF152\t0.19\nRNF167\t80.675\nRNF180\t0.015\nRNF182\t10.043\nRNF185\t15.081\nRNF187\t47.164\nRNF19A\t16.531\nRNF19B\t16.771\nRNF2\t36.288\nRNF20\t30.248\nRNF216\t25.513\nRNF217\t6.641\nRNF25\t35.955\nRNF31\t33.62\nRNF40\t79.696\nRNF41\t34.019\nRNF5\t21.936\nRNF8\t40.953\nRNGTT\t22.138\nRNMT\t26.841\nRNPEP\t77.055\nRPE\t81.858\nRPE65\t0.259\nRPEL1\t1.257\nRPIA\t63.028\nRPN1\t233.732\nRPN2\t196.16\nRPUSD4\t62.772\nRRM1\t197.688\nRRM2\t380.092\nRRM2B\t38.934\nRTCA\t36.332\nRWDD2A\t2.263\nRYR1\t1.128\nRYR2\t0\nRYR3\t0.454\nSACM1L\t33.289\nSAE1\t246.374\nSAPCD1\t11.336\nSARDH\t1.347\nSARS1\t116.271\nSAT1\t250.016\nSAT2\t36.878\nSATL1\t0\nSC5D\t52.094\nSCARB1\t125.665\nSCARF2\t0.689\nSCCPDH\t0.08\nSCD\t301.866\nSCD5\t15.3\nSCLY\t26.392\nSCN10A\t0\nSCN11A\t0.005\nSCN1A\t0\nSCN2A\t0.039\nSCN3A\t0.057\nSCN4A\t0.182\nSCN5A\t2.811\nSCN7A\t0\nSCN8A\t2.817\nSCN9A\t0.058\nSCNN1A\t36.847\nSCNN1B\t0.252\nSCNN1D\t0.502\nSCNN1G\t0\nSCP2\t94.106\nSDC1\t31.905\nSDHA\t108.57\nSDHB\t200.433\nSDHC\t161.27\nSDHD\t207.103\nSDR16C5\t0.687\nSDR42E1\t21.483\nSDR42E2\t0.068\nSDR9C7\t0.016\nSDS\t0.064\nSDSL\t12.893\nSEC11A\t198.36\nSEC11C\t82.239\nSEC13\t129.072\nSEH1L\t65.183\nSELENOI\t46.51\nSEPHS1\t60.479\nSEPHS2\t46.655\nSERPINA1\t2.058\nSERPINA3\t0.262\nSETD1A\t17.783\nSETD1B\t7.103\nSETD2\t23.949\nSETD7\t53.978\nSETDB1\t33.988\nSETDB2\t2.672\nSETMAR\t12.699\nSFXN1\t171.015\nSFXN3\t27.652\nSGMS1\t13.589\nSGMS2\t17.02\nSGPL1\t45.768\nSGPP1\t19.984\nSGPP2\t2.316\nSGSH\t13.992\nSH3BP1\t33.287\nSH3GLB1\t28.174\nSH3RF1\t36.195\nSH3RF2\t15.419\nSH3RF3\t0.008\nSHMT1\t37.018\nSHMT2\t258.994\nSHPK\t21.942\nSHPRH\t5.935\nSI\t0\nSIAE\t22.061\nSIAH1\t21.991\nSIAH2\t37.518\nSIRT1\t23.11\nSIRT2\t8.527\nSIRT3\t12.631\nSIRT5\t8.118\nSIRT6\t22.862\nSIRT7\t41.658\nSLC10A1\t0.075\nSLC10A2\t0\nSLC10A6\t0.077\nSLC11A1\t0.032\nSLC11A2\t30.053\nSLC12A1\t0\nSLC12A2\t37.416\nSLC12A3\t0\nSLC12A4\t16.695\nSLC12A5\t0\nSLC12A6\t8.074\nSLC12A7\t15.056\nSLC13A1\t0\nSLC13A2\t0\nSLC13A3\t0.059\nSLC13A4\t0.396\nSLC13A5\t0.008\nSLC14A1\t0.088\nSLC14A2\t0\nSLC15A1\t1.216\nSLC15A2\t0.712\nSLC15A3\t0.011\nSLC15A4\t18.786\nSLC16A1\t109.52\nSLC16A10\t5.213\nSLC16A12\t0.006\nSLC16A13\t2.981\nSLC16A2\t0.087\nSLC16A3\t260.926\nSLC16A4\t0.318\nSLC16A5\t19.222\nSLC16A6\t3.575\nSLC16A7\t4.416\nSLC16A8\t0.734\nSLC16A9\t7.259\nSLC17A1\t0\nSLC17A2\t0\nSLC17A3\t0\nSLC17A4\t0\nSLC17A5\t21.963\nSLC17A6\t0.008\nSLC17A7\t0.854\nSLC17A8\t0\nSLC18A1\t0\nSLC18A2\t0.024\nSLC18A3\t0\nSLC19A1\t37.998\nSLC19A2\t19.728\nSLC19A3\t0.036\nSLC1A1\t5.969\nSLC1A2\t0.025\nSLC1A3\t16.069\nSLC1A4\t1.739\nSLC1A5\t162.539\nSLC1A6\t0.016\nSLC1A7\t0\nSLC20A1\t134.797\nSLC20A2\t33.918\nSLC22A1\t0.224\nSLC22A10\t0\nSLC22A11\t0\nSLC22A12\t0\nSLC22A13\t0.018\nSLC22A15\t1.753\nSLC22A16\t0.069\nSLC22A2\t0\nSLC22A3\t0.008\nSLC22A4\t0.598\nSLC22A5\t13.157\nSLC22A6\t0\nSLC22A7\t0\nSLC22A8\t0\nSLC22A9\t0\nSLC23A1\t0.048\nSLC23A2\t12.053\nSLC24A1\t6.991\nSLC24A2\t0.007\nSLC24A3\t0\nSLC24A4\t0.007\nSLC24A5\t0.018\nSLC25A1\t57.836\nSLC25A10\t64.072\nSLC25A11\t49.987\nSLC25A12\t17.227\nSLC25A13\t17.219\nSLC25A14\t12.009\nSLC25A15\t20.804\nSLC25A16\t8.696\nSLC25A17\t25.028\nSLC25A18\t0.157\nSLC25A19\t41.118\nSLC25A2\t0\nSLC25A20\t14.079\nSLC25A21\t1.607\nSLC25A22\t51.793\nSLC25A26\t17.454\nSLC25A27\t4.344\nSLC25A28\t46.479\nSLC25A3\t1343.42\nSLC25A32\t73.305\nSLC25A33\t11.739\nSLC25A36\t55.625\nSLC25A37\t40.483\nSLC25A38\t30.91\nSLC25A39\t285.848\nSLC25A4\t28.612\nSLC25A40\t23.099\nSLC25A42\t4.385\nSLC25A5\t782.264\nSLC25A6\t274.432\nSLC26A1\t0.703\nSLC26A11\t6.081\nSLC26A2\t5.322\nSLC26A3\t0.01\nSLC26A4\t0.558\nSLC26A6\t27.892\nSLC26A7\t1.077\nSLC26A8\t0.015\nSLC26A9\t0.012\nSLC27A1\t7.011\nSLC27A2\t11.171\nSLC27A3\t4.733\nSLC27A4\t24.84\nSLC27A5\t28.311\nSLC27A6\t7.65\nSLC28A1\t0\nSLC28A2\t0.107\nSLC28A3\t0\nSLC29A1\t119.172\nSLC29A2\t20.407\nSLC29A3\t4.795\nSLC29A4\t7.161\nSLC2A1\t240.901\nSLC2A10\t0.079\nSLC2A11\t9.186\nSLC2A12\t0.475\nSLC2A13\t4.245\nSLC2A14\t0\nSLC2A2\t0\nSLC2A3\t4.813\nSLC2A4\t0.688\nSLC2A5\t0.012\nSLC2A6\t8.622\nSLC2A7\t0\nSLC2A8\t10.65\nSLC2A9\t0.81\nSLC30A1\t14.263\nSLC30A6\t24.006\nSLC30A7\t10.718\nSLC31A1\t25.981\nSLC32A1\t0.025\nSLC33A1\t15.08\nSLC34A1\t0.018\nSLC34A2\t0.012\nSLC34A3\t0.014\nSLC35A1\t32.13\nSLC35A2\t40.878\nSLC35B2\t43.033\nSLC35B4\t10.396\nSLC35C1\t18.101\nSLC35D1\t7.286\nSLC35D2\t25.221\nSLC36A1\t7.532\nSLC36A2\t0\nSLC36A3\t0\nSLC36A4\t17.687\nSLC37A4\t46.094\nSLC38A1\t100.473\nSLC38A2\t596.636\nSLC38A3\t0.676\nSLC38A4\t0.029\nSLC38A5\t71.292\nSLC39A1\t53.297\nSLC39A10\t23.952\nSLC39A14\t82.765\nSLC39A2\t0.171\nSLC39A3\t33.737\nSLC39A4\t67.634\nSLC39A5\t0.284\nSLC39A6\t123.347\nSLC39A7\t115.236\nSLC39A8\t20.101\nSLC3A1\t1.2\nSLC3A2\t327.183\nSLC40A1\t0.677\nSLC41A1\t26.504\nSLC41A2\t6.204\nSLC43A1\t2.143\nSLC43A2\t4.69\nSLC44A1\t20.097\nSLC44A2\t44.813\nSLC44A3\t5.432\nSLC44A4\t0.049\nSLC44A5\t1.629\nSLC46A1\t12.049\nSLC47A1\t0.074\nSLC47A2\t0.067\nSLC4A1\t0\nSLC4A10\t0.075\nSLC4A2\t185.646\nSLC4A3\t9.418\nSLC4A4\t0.013\nSLC4A5\t0.511\nSLC4A7\t26.675\nSLC4A8\t0.498\nSLC4A9\t0.035\nSLC51A\t2.868\nSLC51B\t0\nSLC52A1\t0.011\nSLC52A2\t93.126\nSLC52A3\t8.403\nSLC5A1\t0.016\nSLC5A10\t0\nSLC5A11\t0.334\nSLC5A2\t0.453\nSLC5A3\t9.191\nSLC5A5\t0.242\nSLC5A6\t70.289\nSLC5A7\t0\nSLC5A8\t0\nSLC5A9\t0.028\nSLC6A1\t0\nSLC6A11\t0\nSLC6A12\t0.486\nSLC6A13\t0.08\nSLC6A14\t0\nSLC6A15\t0.11\nSLC6A18\t0\nSLC6A19\t0.015\nSLC6A2\t0\nSLC6A20\t0.693\nSLC6A3\t0.006\nSLC6A4\t0.147\nSLC6A5\t0\nSLC6A6\t21.702\nSLC6A7\t0\nSLC6A8\t78.928\nSLC6A9\t3.359\nSLC7A1\t40.38\nSLC7A10\t0.02\nSLC7A11\t18.259\nSLC7A2\t10.818\nSLC7A3\t0\nSLC7A5\t325.527\nSLC7A6\t41.764\nSLC7A7\t0.478\nSLC7A8\t1.987\nSLC7A9\t0.129\nSLC8A1\t0.001\nSLC8A2\t0.278\nSLC8A3\t0\nSLC8B1\t18.56\nSLC9A1\t11.579\nSLC9A2\t1.054\nSLC9A3\t1.707\nSLC9A4\t0\nSLC9A5\t2.566\nSLC9A7\t8.411\nSLC9A8\t4.783\nSLC9A9\t0.208\nSLCO1A2\t0.139\nSLCO1B1\t0.193\nSLCO1B3\t7.542\nSLCO1C1\t0\nSLCO2A1\t0.012\nSLCO2B1\t0.094\nSLCO3A1\t3.223\nSLCO4A1\t44.851\nSMOX\t15.91\nSMPD1\t2.861\nSMPD2\t13.641\nSMPD3\t0.454\nSMPD4\t83.293\nSMS\t191.82\nSMURF1\t15.081\nSMURF2\t136.463\nSMYD3\t10.822\nSOAT1\t24.302\nSOAT2\t0.08\nSOD1\t603.067\nSOD3\t0\nSORD\t128.311\nSPAM1\t0\nSPCS1\t152.736\nSPCS2\t165.225\nSPCS3\t82.084\nSPHK1\t3.076\nSPHK2\t9.035\nSPR\t68.025\nSPTLC1\t77.505\nSPTLC2\t29.666\nSPTLC3\t0.012\nSQLE\t66.269\nSQOR\t12.643\nSRD5A1\t17.583\nSRD5A2\t0.017\nSRD5A3\t14.197\nSRM\t163.886\nSRPK3\t0.144\nSRR\t7.106\nST3GAL1\t9.64\nST3GAL2\t5.029\nST3GAL3\t1.305\nST3GAL4\t13.951\nST3GAL5\t6.171\nST3GAL6\t8.213\nST6GAL1\t10.139\nST6GAL2\t0.007\nST6GALNAC1\t0.09\nST6GALNAC2\t1.761\nST6GALNAC3\t1.371\nST6GALNAC4\t33.96\nST6GALNAC5\t1.109\nST6GALNAC6\t12.772\nST8SIA1\t0\nST8SIA4\t0.004\nST8SIA5\t0.206\nSTAMBP\t32.731\nSTAMBPL1\t11.991\nSTAR\t0.021\nSTARD10\t35.845\nSTARD13\t1.611\nSTARD3\t46.783\nSTARD4\t29.213\nSTARD5\t1.982\nSTARD6\t0\nSTARD7\t164.678\nSTARD8\t2.17\nSTARD9\t2.504\nSTRA6\t0.061\nSTS\t0.461\nSTT3A\t238.281\nSTT3B\t140.489\nSTUB1\t74.078\nSUCLA2\t56.895\nSUCLG1\t77.752\nSUCLG2\t42.883\nSULT1A1\t11.803\nSULT1A2\t0.446\nSULT1A3\t23.824\nSULT1A4\t1.702\nSULT1B1\t0\nSULT1C2\t1.637\nSULT1C4\t0.036\nSULT1E1\t0\nSULT2A1\t0\nSULT2B1\t0.924\nSULT4A1\t3.659\nSUOX\t15.842\nSUV39H1\t19.305\nSUV39H2\t35.755\nSYNJ1\t5.173\nSYNJ2\t15.859\nSYVN1\t25.701\nTAF9\t160.975\nTALDO1\t175.193\nTARS1\t174.747\nTAT\t0.032\nTBCB\t76.905\nTBXAS1\t0.783\nTCIRG1\t28.74\nTDO2\t0\nTECR\t137.335\nTECRL\t0\nTENT2\t39.355\nTENT4A\t35.286\nTFRC\t261.027\nTGDS\t32.894\nTGM1\t1.551\nTGM2\t4.268\nTGM3\t0.017\nTGM4\t0.108\nTGM5\t0.017\nTGM6\t0\nTGM7\t0.011\nTH\t0\nTHEM4\t15.07\nTHEM5\t0\nTHNSL1\t5.285\nTHOP1\t120.911\nTHTPA\t4.562\nTIGAR\t16.687\nTIPARP\t48.394\nTK1\t257.541\nTK2\t10.463\nTKFC\t66.328\nTKT\t386.474\nTKTL1\t0.019\nTKTL2\t0\nTM7SF2\t8.892\nTMCO1\t76.519\nTMLHE\t7.687\nTMPPE\t1.987\nTMX3\t42.48\nTNKS\t12.993\nTNKS2\t14.655\nTNRC6B\t6.32\nTNS2\t6.835\nTOPORS\t14.338\nTPCN1\t11.327\nTPCN2\t5.037\nTPH1\t0.666\nTPH2\t0\nTPI1\t989.56\nTPK1\t4.477\nTPMT\t14.944\nTPO\t0.043\nTPP1\t37.593\nTPR\t58.011\nTPSAB1\t0\nTPSB2\t0\nTPSD1\t0\nTPST1\t10.736\nTPST2\t8.885\nTPTE2\t0\nTRAF7\t88.921\nTRDMT1\t8.159\nTREH\t0.034\nTREX1\t9.312\nTREX2\t0.657\nTRHDE\t2.397\nTRIM11\t21.997\nTRIM32\t16.958\nTRIM33\t28.814\nTRIM5\t14.04\nTRIM63\t0\nTRIP12\t83.552\nTRIT1\t37.153\nTRMT1\t85.745\nTRMT11\t27.676\nTRMU\t61.667\nTRPV5\t0\nTRPV6\t0.107\nTST\t13.658\nTTC3\t40.826\nTTL\t42.029\nTUSC3\t0.991\nTUT1\t18.584\nTUT4\t27.527\nTUT7\t11.205\nTXN\t686.848\nTXN2\t98.45\nTXNRD1\t281.799\nTXNRD2\t10.528\nTXNRD3\t6.606\nTYMP\t15.876\nTYMS\t336.194\nTYR\t0.108\nTYRP1\t0.325\nUAP1\t56.099\nUAP1L1\t8.546\nUBA1\t146.951\nUBA2\t144.801\nUBA3\t47.342\nUBA6\t43.021\nUBA7\t0.77\nUBAC2\t44.513\nUBE2A\t75.815\nUBE2B\t114.454\nUBE2C\t299.057\nUBE2D1\t29.901\nUBE2D2\t78.664\nUBE2D3\t378.103\nUBE2D4\t13.457\nUBE2E1\t113.313\nUBE2E2\t14.286\nUBE2E3\t88.496\nUBE2F\t44.86\nUBE2G1\t52.984\nUBE2G2\t94.427\nUBE2H\t67.755\nUBE2I\t128.913\nUBE2J1\t24.129\nUBE2J2\t60.727\nUBE2K\t99.22\nUBE2L3\t82.268\nUBE2L6\t18.369\nUBE2M\t101.157\nUBE2N\t231.244\nUBE2O\t37.035\nUBE2Q1\t49.277\nUBE2Q2\t10.644\nUBE2QL1\t0.008\nUBE2R2\t28.572\nUBE2S\t219.898\nUBE2T\t145.419\nUBE2U\t0\nUBE2W\t37.522\nUBE2Z\t108.604\nUBE3A\t66.124\nUBE3B\t15.903\nUBE3C\t72.988\nUBE4A\t32.211\nUBE4B\t28.881\nUBIAD1\t17.448\nUBR1\t16.129\nUBR2\t9.776\nUBR3\t19.737\nUBR4\t64.413\nUBR5\t77.408\nUBR7\t41.88\nUCK1\t17.941\nUCK2\t80.447\nUCKL1\t31.85\nUCP1\t0\nUCP2\t10.469\nUCP3\t1.803\nUGCG\t30.829\nUGDH\t60.298\nUGP2\t52.369\nUGT2A1\t0\nUGT2A3\t0\nUGT2B10\t0\nUGT2B11\t0\nUGT2B15\t0\nUGT2B17\t0\nUGT2B28\t0\nUGT2B4\t0.03\nUGT2B7\t0\nUGT3A1\t0\nUGT3A2\t0\nUGT8\t17.981\nUHRF1\t74.661\nUHRF2\t21.938\nUMPS\t67.135\nUPB1\t0.031\nUPP1\t19.716\nUPP2\t0.023\nUPRT\t8.265\nUQCR10\t125.434\nUQCR11\t89.517\nUQCRB\t341.102\nUQCRC1\t225.481\nUQCRC2\t258.877\nUQCRFS1\t49.816\nUQCRH\t573.949\nUQCRQ\t197.306\nURAD\t0\nUROC1\t0.016\nUROD\t93.088\nUROS\t38.015\nUSP1\t46.624\nUSP10\t134.515\nUSP11\t28.056\nUSP12\t40.913\nUSP13\t16.722\nUSP14\t66.175\nUSP15\t88.781\nUSP16\t38.374\nUSP17L2\t0.051\nUSP17L22\t0\nUSP17L24\t0\nUSP17L25\t0\nUSP17L26\t0\nUSP17L27\t0\nUSP17L28\t0\nUSP17L29\t0\nUSP17L30\t0\nUSP17L5\t0\nUSP18\t6.376\nUSP19\t35.188\nUSP2\t3.5\nUSP20\t4.247\nUSP21\t12.033\nUSP22\t109.874\nUSP24\t21.062\nUSP25\t14.283\nUSP26\t0.02\nUSP27X\t2.481\nUSP28\t22.259\nUSP29\t0\nUSP3\t43.261\nUSP30\t5.715\nUSP31\t9.915\nUSP32\t30.832\nUSP33\t43.608\nUSP34\t52.714\nUSP35\t3.092\nUSP36\t59.571\nUSP37\t11.484\nUSP38\t24.917\nUSP4\t21.203\nUSP40\t24.748\nUSP42\t7.952\nUSP43\t3.259\nUSP44\t0.068\nUSP45\t15.747\nUSP46\t28.35\nUSP47\t28.585\nUSP48\t41.715\nUSP49\t3.668\nUSP5\t84.824\nUSP51\t0.006\nUSP6\t0.095\nUSP7\t103.36\nUSP8\t60.431\nUSP9X\t26.212\nUSP9Y\t4.998\nUST\t4.284\nUXS1\t44.464\nVAPB\t41.675\nVARS1\t205.075\nVKORC1\t102.839\nVNN1\t0.014\nVNN2\t0\nWARS1\t143.473\nWWOX\t7.409\nWWP1\t48.077\nWWP2\t23.313\nXDH\t0.095\nXPO6\t126.197\nXPO7\t45.974\nXPR1\t17.093\nXYLB\t6.336\nXYLT1\t1.249\nXYLT2\t17.747\nYARS1\t166.995\nZC3HAV1\t21.378\nZDHHC1\t1.871\nZDHHC11\t3.461\nZDHHC11B\t1.226\nZDHHC12\t39.422\nZDHHC13\t14.946\nZDHHC14\t4.884\nZDHHC15\t0\nZDHHC17\t23.901\nZDHHC19\t0.083\nZDHHC2\t15.72\nZDHHC21\t4.757\nZDHHC22\t0.03\nZDHHC24\t3.134\nZDHHC3\t57.382\nZDHHC4\t58.531\nZDHHC5\t49.942\nZDHHC6\t108.179\nZDHHC7\t65.18\nZDHHC8\t45.914\nZDHHC9\t16.416\nZMPSTE24\t95.316\nZNRF1\t22.238\nZNRF2\t8.935\nZSWIM2\t0\n",
+        "file": "rna_hct116_depmap26q3.tsv",
         "column": "HCT116_TPM",
         "thr": 1,
         "log": false
@@ -730,6 +901,3435 @@
       "cofTab": "ATP"
     }
   },
-  "scenarios": [],
+  "scenarios": [
+    {
+      "name": "HCT116 · DepMap RNA, 1 TPM",
+      "model_edits": [],
+      "settings": {
+        "mode": "steady",
+        "medium": {
+          "id": "defaultSerum",
+          "name": "defaultSerum",
+          "saved": null,
+          "components": [
+            {
+              "met": "MAM01965e",
+              "conc": 5.5,
+              "conc0": 5.5,
+              "vmax": 0.6,
+              "km": 1.5,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01975e",
+              "conc": 2,
+              "conc0": 2,
+              "vmax": 0.12,
+              "km": 0.5,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02630e",
+              "conc": 0.2,
+              "conc0": 0.2,
+              "vmax": 2.5,
+              "km": 0.005,
+              "unlimited": false,
+              "hold": true,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01365e",
+              "conc": 0.4,
+              "conc0": 0.4,
+              "vmax": 0.03,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02125e",
+              "conc": 0.2,
+              "conc0": 0.2,
+              "vmax": 0.01,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02426e",
+              "conc": 0.8,
+              "conc0": 0.8,
+              "vmax": 0.03,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02471e",
+              "conc": 0.2,
+              "conc0": 0.2,
+              "vmax": 0.01,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02724e",
+              "conc": 0.4,
+              "conc0": 0.4,
+              "vmax": 0.012,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM03089e",
+              "conc": 0.08,
+              "conc0": 0.08,
+              "vmax": 0.004,
+              "km": 0.05,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM03101e",
+              "conc": 0.4,
+              "conc0": 0.4,
+              "vmax": 0.012,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01307e",
+              "conc": 0.1,
+              "conc0": 0.1,
+              "vmax": 0.02,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01986e",
+              "conc": 0.4,
+              "conc0": 0.4,
+              "vmax": 0.02,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02896e",
+              "conc": 0.4,
+              "conc0": 0.4,
+              "vmax": 0.04,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02993e",
+              "conc": 0.8,
+              "conc0": 0.8,
+              "vmax": 0.02,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01370e",
+              "conc": 0.1,
+              "conc0": 0.1,
+              "vmax": 0.01,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01974e",
+              "conc": 0.1,
+              "conc0": 0.1,
+              "vmax": 0.01,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01369e",
+              "conc": 0.1,
+              "conc0": 0.1,
+              "vmax": 0.01,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02184e",
+              "conc": 0.8,
+              "conc0": 0.8,
+              "vmax": 0.03,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02360e",
+              "conc": 0.8,
+              "conc0": 0.8,
+              "vmax": 0.03,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02770e",
+              "conc": 0.3,
+              "conc0": 0.3,
+              "vmax": 0.01,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM03135e",
+              "conc": 0.8,
+              "conc0": 0.8,
+              "vmax": 0.03,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01628e",
+              "conc": 0.2,
+              "conc0": 0.2,
+              "vmax": 0.01,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01629e",
+              "conc": 0.2,
+              "conc0": 0.2,
+              "vmax": 0.005,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01513e",
+              "conc": 0.03,
+              "conc0": 0.03,
+              "vmax": 0.01,
+              "km": 0.01,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02171e",
+              "conc": 0.04,
+              "conc0": 0.04,
+              "vmax": 0.005,
+              "km": 0.01,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02982e",
+              "conc": 0.01,
+              "conc0": 0.01,
+              "vmax": 0.001,
+              "km": 0.005,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01830e",
+              "conc": 0.01,
+              "conc0": 0.01,
+              "vmax": 0.001,
+              "km": 0.005,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01401e",
+              "conc": 0.001,
+              "conc0": 0.001,
+              "vmax": 0.001,
+              "km": 0.0005,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02680e",
+              "conc": 0.01,
+              "conc0": 0.01,
+              "vmax": 0.001,
+              "km": 0.005,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02583e",
+              "conc": 0.03,
+              "conc0": 0.03,
+              "vmax": 0.002,
+              "km": 0.01,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02817e",
+              "conc": 0.02,
+              "conc0": 0.02,
+              "vmax": 0.001,
+              "km": 0.01,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02842e",
+              "conc": 0.001,
+              "conc0": 0.001,
+              "vmax": 0.001,
+              "km": 0.0005,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02159e",
+              "conc": 0.03,
+              "conc0": 0.03,
+              "vmax": 0.002,
+              "km": 0.01,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02996e",
+              "conc": 0.003,
+              "conc0": 0.003,
+              "vmax": 0.001,
+              "km": 0.001,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01361e",
+              "conc": 0.001,
+              "conc0": 0.001,
+              "vmax": 0.0005,
+              "km": 0.0005,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02394e",
+              "conc": 0.001,
+              "conc0": 0.001,
+              "vmax": 0.0005,
+              "km": 0.0005,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02387e",
+              "conc": 0.05,
+              "conc0": 0.05,
+              "vmax": 0.004,
+              "km": 0.02,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02389e",
+              "conc": 0.05,
+              "conc0": 0.05,
+              "vmax": 0.004,
+              "km": 0.02,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02833e",
+              "conc": 0.001,
+              "conc0": 0.001,
+              "vmax": 0.0005,
+              "km": 0.0005,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01327e",
+              "conc": 0.001,
+              "conc0": 0.001,
+              "vmax": 0.0005,
+              "km": 0.0005,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01935e",
+              "conc": 0.001,
+              "conc0": 0.001,
+              "vmax": 0.0005,
+              "km": 0.0005,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02040e",
+              "conc": 1,
+              "conc0": 1,
+              "vmax": 1000,
+              "km": 0.1,
+              "unlimited": true,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02039e",
+              "conc": 1,
+              "conc0": 1,
+              "vmax": 1000,
+              "km": 0.1,
+              "unlimited": true,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02751e",
+              "conc": 1,
+              "conc0": 1,
+              "vmax": 1000,
+              "km": 0.1,
+              "unlimited": true,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02946e",
+              "conc": 1,
+              "conc0": 1,
+              "vmax": 1000,
+              "km": 0.1,
+              "unlimited": true,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01821e",
+              "conc": 1,
+              "conc0": 1,
+              "vmax": 1000,
+              "km": 0.1,
+              "unlimited": true,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02519e",
+              "conc": 1,
+              "conc0": 1,
+              "vmax": 1000,
+              "km": 0.1,
+              "unlimited": true,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02200e",
+              "conc": 1,
+              "conc0": 1,
+              "vmax": 1000,
+              "km": 0.1,
+              "unlimited": true,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01413e",
+              "conc": 1,
+              "conc0": 1,
+              "vmax": 1000,
+              "km": 0.1,
+              "unlimited": true,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02482e",
+              "conc": 1,
+              "conc0": 1,
+              "vmax": 1000,
+              "km": 0.1,
+              "unlimited": true,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01442e",
+              "conc": 1,
+              "conc0": 1,
+              "vmax": 1000,
+              "km": 0.1,
+              "unlimited": true,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02046e",
+              "conc": 1,
+              "conc0": 1,
+              "vmax": 1000,
+              "km": 0.1,
+              "unlimited": true,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02174e",
+              "conc": 1,
+              "conc0": 1,
+              "vmax": 1000,
+              "km": 0.1,
+              "unlimited": true,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02348e",
+              "conc": 0.005,
+              "conc0": 0.005,
+              "vmax": 0.0005,
+              "km": 0.001,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01450e",
+              "conc": 0.1,
+              "conc0": 0.1,
+              "vmax": 0.002,
+              "km": 0.02,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02674e",
+              "conc": 0.02,
+              "conc0": 0.02,
+              "vmax": 0.002,
+              "km": 0.004,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02646e",
+              "conc": 0.02,
+              "conc0": 0.02,
+              "vmax": 0.002,
+              "km": 0.004,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            }
+          ]
+        },
+        "measured": {
+          "set": "nci60",
+          "tol": 0.2,
+          "ngam": 1.07,
+          "userName": null,
+          "edited": false,
+          "items": [
+            {
+              "met": "MAM01965e",
+              "rate": 0.928
+            },
+            {
+              "met": "MAM02403e",
+              "rate": -1.18
+            },
+            {
+              "met": "MAM01975e",
+              "rate": 0.237
+            },
+            {
+              "met": "MAM02896e",
+              "rate": 0.0297
+            },
+            {
+              "met": "MAM01307e",
+              "rate": -0.0428
+            },
+            {
+              "met": "MAM01974e",
+              "rate": -0.0271
+            },
+            {
+              "met": "MAM02360e",
+              "rate": 0.0189
+            },
+            {
+              "met": "MAM02426e",
+              "rate": 0.018
+            },
+            {
+              "met": "MAM02184e",
+              "rate": 0.0158
+            },
+            {
+              "met": "MAM03135e",
+              "rate": 0.0135
+            },
+            {
+              "met": "MAM02993e",
+              "rate": 0.0126
+            },
+            {
+              "met": "MAM01365e",
+              "rate": 0.0123
+            },
+            {
+              "met": "MAM03101e",
+              "rate": 0.00857
+            },
+            {
+              "met": "MAM02724e",
+              "rate": 0.00633
+            },
+            {
+              "met": "MAM02471e",
+              "rate": 0.00567
+            },
+            {
+              "met": "MAM01369e",
+              "rate": 0.00557
+            },
+            {
+              "met": "MAM03089e",
+              "rate": 0.0015
+            },
+            {
+              "met": "MAM01513e",
+              "rate": 0.0022
+            }
+          ]
+        },
+        "context": {
+          "id": "user:HCT116_DepMap26Q3_1TPM",
+          "mode": "complex",
+          "user": {
+            "id": "user:HCT116_DepMap26Q3_1TPM",
+            "name": "HCT116_DepMap26Q3_1TPM",
+            "group": "user",
+            "src": "user",
+            "info": {
+              "file": "rna_hct116_depmap26q3.tsv",
+              "column": "HCT116_TPM",
+              "matched": 2848,
+              "thr": 1,
+              "log": false,
+              "created": "2026-12-11T00:00:00.000Z"
+            },
+            "off": "QJIFj4FeCCoI0EANAADgAIAgIIHAAAABCBiAiggDQeCAIAgJBHAsAGgAkAAIwEBgDkigAQAU0gkCEEADgAmCDBqkERAACQUDIKiBhjIiMEHwBMiAIShiIRgGEOQEgExMGwOaoAKRAgAgAI1SFAGwlAQAV8sCAQGCAiWCgQEK0GCQRgiAACABAxGqfGUxBjYJJhBLAo77FBHEB1QE4BEYGYEhERKBTuAAlAwEBUCnAQweBSkaBCwEyE+AEAALABUnyBRQxooRpAEgCoOcwqCQhiBSICTAHwlA6EwICQ5mdp4IZoEJSATxRLhAoQXpuoQBZCF4IhNiC7SJCEQqhTAwfxkIMEXRgcDABIdBYAAAiARqI0GIEEEa+glqtJBihi5xlAxBACEoQ5AAxIWqAwAZDZMquEKgQVS2AAxkH5QoXzvNBVtgkBWuAdDSg8CnQEAD8BuIGB0CAlqasV9nBEACidQ2ZlAZRgM=",
+            "nOff0": 856,
+            "rescued": [
+              [
+                2172,
+                "Aerobic rephosphorylation of ATP from glucose"
+              ],
+              [
+                1279,
+                "Cholesterol de novo synthesis"
+              ],
+              [
+                1915,
+                "Protein synthesis from AAs"
+              ],
+              [
+                2824,
+                "Oxidative phosphorylation"
+              ],
+              [
+                2511,
+                "Growth on Ham's media (biomass production)"
+              ],
+              [
+                842,
+                "Growth on Ham's media (biomass production)"
+              ],
+              [
+                406,
+                "Growth on Ham's media (biomass production)"
+              ],
+              [
+                1426,
+                "Growth on Ham's media (biomass production)"
+              ],
+              [
+                1349,
+                "Growth on Ham's media (biomass production)"
+              ],
+              [
+                1096,
+                "Growth on Ham's media (biomass production)"
+              ]
+            ],
+            "nBlocked": 1486,
+            "failed": [],
+            "pairs": []
+          }
+        },
+        "perturbations": [],
+        "objective": {
+          "reaction": "MFL_biomass_nocof",
+          "maximize": true,
+          "parsimonious": true,
+          "secondary": null
+        },
+        "pools": {
+          "mode": "none"
+        },
+        "dynamic": {
+          "hours": 24,
+          "biomass": 0.5,
+          "pool": 0.5
+        },
+        "omics": {
+          "exo": null,
+          "mtb": null,
+          "rna": null,
+          "rnaBasal": null,
+          "prot": null,
+          "mapping": {}
+        },
+        "events": [],
+        "view": {
+          "grouping": "cell",
+          "filter": "all",
+          "quantity": "carbon",
+          "layer": "flux",
+          "inactive": true,
+          "blocked": true,
+          "particles": true,
+          "adaptive": false,
+          "cbEl": "C",
+          "cofTab": "ATP"
+        }
+      }
+    },
+    {
+      "name": "HCT116 · DepMap RNA, 5 TPM",
+      "model_edits": [],
+      "settings": {
+        "mode": "steady",
+        "medium": {
+          "id": "defaultSerum",
+          "name": "defaultSerum",
+          "saved": null,
+          "components": [
+            {
+              "met": "MAM01965e",
+              "conc": 5.5,
+              "conc0": 5.5,
+              "vmax": 0.6,
+              "km": 1.5,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01975e",
+              "conc": 2,
+              "conc0": 2,
+              "vmax": 0.12,
+              "km": 0.5,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02630e",
+              "conc": 0.2,
+              "conc0": 0.2,
+              "vmax": 2.5,
+              "km": 0.005,
+              "unlimited": false,
+              "hold": true,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01365e",
+              "conc": 0.4,
+              "conc0": 0.4,
+              "vmax": 0.03,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02125e",
+              "conc": 0.2,
+              "conc0": 0.2,
+              "vmax": 0.01,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02426e",
+              "conc": 0.8,
+              "conc0": 0.8,
+              "vmax": 0.03,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02471e",
+              "conc": 0.2,
+              "conc0": 0.2,
+              "vmax": 0.01,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02724e",
+              "conc": 0.4,
+              "conc0": 0.4,
+              "vmax": 0.012,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM03089e",
+              "conc": 0.08,
+              "conc0": 0.08,
+              "vmax": 0.004,
+              "km": 0.05,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM03101e",
+              "conc": 0.4,
+              "conc0": 0.4,
+              "vmax": 0.012,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01307e",
+              "conc": 0.1,
+              "conc0": 0.1,
+              "vmax": 0.02,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01986e",
+              "conc": 0.4,
+              "conc0": 0.4,
+              "vmax": 0.02,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02896e",
+              "conc": 0.4,
+              "conc0": 0.4,
+              "vmax": 0.04,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02993e",
+              "conc": 0.8,
+              "conc0": 0.8,
+              "vmax": 0.02,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01370e",
+              "conc": 0.1,
+              "conc0": 0.1,
+              "vmax": 0.01,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01974e",
+              "conc": 0.1,
+              "conc0": 0.1,
+              "vmax": 0.01,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01369e",
+              "conc": 0.1,
+              "conc0": 0.1,
+              "vmax": 0.01,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02184e",
+              "conc": 0.8,
+              "conc0": 0.8,
+              "vmax": 0.03,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02360e",
+              "conc": 0.8,
+              "conc0": 0.8,
+              "vmax": 0.03,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02770e",
+              "conc": 0.3,
+              "conc0": 0.3,
+              "vmax": 0.01,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM03135e",
+              "conc": 0.8,
+              "conc0": 0.8,
+              "vmax": 0.03,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01628e",
+              "conc": 0.2,
+              "conc0": 0.2,
+              "vmax": 0.01,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01629e",
+              "conc": 0.2,
+              "conc0": 0.2,
+              "vmax": 0.005,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01513e",
+              "conc": 0.03,
+              "conc0": 0.03,
+              "vmax": 0.01,
+              "km": 0.01,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02171e",
+              "conc": 0.04,
+              "conc0": 0.04,
+              "vmax": 0.005,
+              "km": 0.01,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02982e",
+              "conc": 0.01,
+              "conc0": 0.01,
+              "vmax": 0.001,
+              "km": 0.005,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01830e",
+              "conc": 0.01,
+              "conc0": 0.01,
+              "vmax": 0.001,
+              "km": 0.005,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01401e",
+              "conc": 0.001,
+              "conc0": 0.001,
+              "vmax": 0.001,
+              "km": 0.0005,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02680e",
+              "conc": 0.01,
+              "conc0": 0.01,
+              "vmax": 0.001,
+              "km": 0.005,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02583e",
+              "conc": 0.03,
+              "conc0": 0.03,
+              "vmax": 0.002,
+              "km": 0.01,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02817e",
+              "conc": 0.02,
+              "conc0": 0.02,
+              "vmax": 0.001,
+              "km": 0.01,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02842e",
+              "conc": 0.001,
+              "conc0": 0.001,
+              "vmax": 0.001,
+              "km": 0.0005,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02159e",
+              "conc": 0.03,
+              "conc0": 0.03,
+              "vmax": 0.002,
+              "km": 0.01,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02996e",
+              "conc": 0.003,
+              "conc0": 0.003,
+              "vmax": 0.001,
+              "km": 0.001,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01361e",
+              "conc": 0.001,
+              "conc0": 0.001,
+              "vmax": 0.0005,
+              "km": 0.0005,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02394e",
+              "conc": 0.001,
+              "conc0": 0.001,
+              "vmax": 0.0005,
+              "km": 0.0005,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02387e",
+              "conc": 0.05,
+              "conc0": 0.05,
+              "vmax": 0.004,
+              "km": 0.02,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02389e",
+              "conc": 0.05,
+              "conc0": 0.05,
+              "vmax": 0.004,
+              "km": 0.02,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02833e",
+              "conc": 0.001,
+              "conc0": 0.001,
+              "vmax": 0.0005,
+              "km": 0.0005,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01327e",
+              "conc": 0.001,
+              "conc0": 0.001,
+              "vmax": 0.0005,
+              "km": 0.0005,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01935e",
+              "conc": 0.001,
+              "conc0": 0.001,
+              "vmax": 0.0005,
+              "km": 0.0005,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02040e",
+              "conc": 1,
+              "conc0": 1,
+              "vmax": 1000,
+              "km": 0.1,
+              "unlimited": true,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02039e",
+              "conc": 1,
+              "conc0": 1,
+              "vmax": 1000,
+              "km": 0.1,
+              "unlimited": true,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02751e",
+              "conc": 1,
+              "conc0": 1,
+              "vmax": 1000,
+              "km": 0.1,
+              "unlimited": true,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02946e",
+              "conc": 1,
+              "conc0": 1,
+              "vmax": 1000,
+              "km": 0.1,
+              "unlimited": true,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01821e",
+              "conc": 1,
+              "conc0": 1,
+              "vmax": 1000,
+              "km": 0.1,
+              "unlimited": true,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02519e",
+              "conc": 1,
+              "conc0": 1,
+              "vmax": 1000,
+              "km": 0.1,
+              "unlimited": true,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02200e",
+              "conc": 1,
+              "conc0": 1,
+              "vmax": 1000,
+              "km": 0.1,
+              "unlimited": true,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01413e",
+              "conc": 1,
+              "conc0": 1,
+              "vmax": 1000,
+              "km": 0.1,
+              "unlimited": true,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02482e",
+              "conc": 1,
+              "conc0": 1,
+              "vmax": 1000,
+              "km": 0.1,
+              "unlimited": true,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01442e",
+              "conc": 1,
+              "conc0": 1,
+              "vmax": 1000,
+              "km": 0.1,
+              "unlimited": true,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02046e",
+              "conc": 1,
+              "conc0": 1,
+              "vmax": 1000,
+              "km": 0.1,
+              "unlimited": true,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02174e",
+              "conc": 1,
+              "conc0": 1,
+              "vmax": 1000,
+              "km": 0.1,
+              "unlimited": true,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02348e",
+              "conc": 0.005,
+              "conc0": 0.005,
+              "vmax": 0.0005,
+              "km": 0.001,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01450e",
+              "conc": 0.1,
+              "conc0": 0.1,
+              "vmax": 0.002,
+              "km": 0.02,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02674e",
+              "conc": 0.02,
+              "conc0": 0.02,
+              "vmax": 0.002,
+              "km": 0.004,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02646e",
+              "conc": 0.02,
+              "conc0": 0.02,
+              "vmax": 0.002,
+              "km": 0.004,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            }
+          ]
+        },
+        "measured": {
+          "set": "nci60",
+          "tol": 0.2,
+          "ngam": 1.07,
+          "userName": null,
+          "edited": false,
+          "items": [
+            {
+              "met": "MAM01965e",
+              "rate": 0.928
+            },
+            {
+              "met": "MAM02403e",
+              "rate": -1.18
+            },
+            {
+              "met": "MAM01975e",
+              "rate": 0.237
+            },
+            {
+              "met": "MAM02896e",
+              "rate": 0.0297
+            },
+            {
+              "met": "MAM01307e",
+              "rate": -0.0428
+            },
+            {
+              "met": "MAM01974e",
+              "rate": -0.0271
+            },
+            {
+              "met": "MAM02360e",
+              "rate": 0.0189
+            },
+            {
+              "met": "MAM02426e",
+              "rate": 0.018
+            },
+            {
+              "met": "MAM02184e",
+              "rate": 0.0158
+            },
+            {
+              "met": "MAM03135e",
+              "rate": 0.0135
+            },
+            {
+              "met": "MAM02993e",
+              "rate": 0.0126
+            },
+            {
+              "met": "MAM01365e",
+              "rate": 0.0123
+            },
+            {
+              "met": "MAM03101e",
+              "rate": 0.00857
+            },
+            {
+              "met": "MAM02724e",
+              "rate": 0.00633
+            },
+            {
+              "met": "MAM02471e",
+              "rate": 0.00567
+            },
+            {
+              "met": "MAM01369e",
+              "rate": 0.00557
+            },
+            {
+              "met": "MAM03089e",
+              "rate": 0.0015
+            },
+            {
+              "met": "MAM01513e",
+              "rate": 0.0022
+            }
+          ]
+        },
+        "context": {
+          "id": "user:HCT116_DepMap26Q3_5TPM",
+          "mode": "complex",
+          "user": {
+            "id": "user:HCT116_DepMap26Q3_5TPM",
+            "name": "HCT116_DepMap26Q3_5TPM",
+            "group": "user",
+            "src": "user",
+            "info": {
+              "file": "rna_hct116_depmap26q3.tsv",
+              "column": "HCT116_TPM",
+              "matched": 2848,
+              "thr": 5,
+              "log": false,
+              "created": "2026-12-11T00:00:00.000Z"
+            },
+            "off": "wJJFj6HeCioI0UANIAHgAYAkIIHEgQCBCDiAiogTweCMsAoJJHAsAmhAkDBIwEBgnkiigQBU0okDEEATgAuLDBqkGZAAGSUDIKmBhjImMEH1BMiAKSliIRwGEOQEgExOGwuaoAKRcxAgAJ1SFgGw1AQEV+sWAZGCCieCgSEO0GCQRkiABGABAxGqfGcxBzYbJhpLAs77thHEh1Qm4DE4GYkhERqBTuhCnY8FF0CnAwweDSsaBCwUyE+AMEIrABU3zFRR1oqT5AEhCoOdwqCwhiBWIGTQHz1A6EwIKQ5mdp4IZoktSATxRbhCqQX5upUDZGN6IhNqC7TJikSqhTQyfzmINE37ocLABIfBYgCAjARqq0GYUeFa/xlqtJJizy75lLzLIrEqQ5ARzIWqQwAZDbPquG6hQdS3AAxk37Qr/zvPLVtkkj2uUdjax8GnYEgD8huIuh2KBlvasd9vJEgCjdQ2ZlWZRgM=",
+            "nOff0": 1105,
+            "rescued": [
+              [
+                2172,
+                "Aerobic rephosphorylation of ATP from glucose"
+              ],
+              [
+                2365,
+                "ATP de novo synthesis"
+              ],
+              [
+                1540,
+                "ATP de novo synthesis"
+              ],
+              [
+                1279,
+                "Cholesterol de novo synthesis"
+              ],
+              [
+                1915,
+                "Protein synthesis from AAs"
+              ],
+              [
+                2824,
+                "Oxidative phosphorylation"
+              ],
+              [
+                512,
+                "Beta oxidation of long-chain FA"
+              ],
+              [
+                2585,
+                "Thiamin phosphorylation to TPP"
+              ],
+              [
+                2803,
+                "Growth on Ham's media (biomass production)"
+              ],
+              [
+                2511,
+                "Growth on Ham's media (biomass production)"
+              ],
+              [
+                842,
+                "Growth on Ham's media (biomass production)"
+              ],
+              [
+                406,
+                "Growth on Ham's media (biomass production)"
+              ],
+              [
+                1426,
+                "Growth on Ham's media (biomass production)"
+              ],
+              [
+                1349,
+                "Growth on Ham's media (biomass production)"
+              ],
+              [
+                627,
+                "Growth on Ham's media (biomass production)"
+              ],
+              [
+                1096,
+                "Growth on Ham's media (biomass production)"
+              ],
+              [
+                1662,
+                "Growth on Ham's media (biomass production)"
+              ]
+            ],
+            "nBlocked": 2049,
+            "failed": [],
+            "pairs": []
+          }
+        },
+        "perturbations": [],
+        "objective": {
+          "reaction": "MFL_biomass_nocof",
+          "maximize": true,
+          "parsimonious": true,
+          "secondary": null
+        },
+        "pools": {
+          "mode": "none"
+        },
+        "dynamic": {
+          "hours": 24,
+          "biomass": 0.5,
+          "pool": 0.5
+        },
+        "omics": {
+          "exo": null,
+          "mtb": null,
+          "rna": null,
+          "rnaBasal": null,
+          "prot": null,
+          "mapping": {}
+        },
+        "events": [],
+        "view": {
+          "grouping": "cell",
+          "filter": "all",
+          "quantity": "carbon",
+          "layer": "flux",
+          "inactive": true,
+          "blocked": true,
+          "particles": true,
+          "adaptive": false,
+          "cbEl": "C",
+          "cofTab": "ATP"
+        }
+      }
+    },
+    {
+      "name": "HCT 116 · HPA catalogue",
+      "model_edits": [],
+      "settings": {
+        "mode": "steady",
+        "medium": {
+          "id": "defaultSerum",
+          "name": "defaultSerum",
+          "saved": null,
+          "components": [
+            {
+              "met": "MAM01965e",
+              "conc": 5.5,
+              "conc0": 5.5,
+              "vmax": 0.6,
+              "km": 1.5,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01975e",
+              "conc": 2,
+              "conc0": 2,
+              "vmax": 0.12,
+              "km": 0.5,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02630e",
+              "conc": 0.2,
+              "conc0": 0.2,
+              "vmax": 2.5,
+              "km": 0.005,
+              "unlimited": false,
+              "hold": true,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01365e",
+              "conc": 0.4,
+              "conc0": 0.4,
+              "vmax": 0.03,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02125e",
+              "conc": 0.2,
+              "conc0": 0.2,
+              "vmax": 0.01,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02426e",
+              "conc": 0.8,
+              "conc0": 0.8,
+              "vmax": 0.03,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02471e",
+              "conc": 0.2,
+              "conc0": 0.2,
+              "vmax": 0.01,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02724e",
+              "conc": 0.4,
+              "conc0": 0.4,
+              "vmax": 0.012,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM03089e",
+              "conc": 0.08,
+              "conc0": 0.08,
+              "vmax": 0.004,
+              "km": 0.05,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM03101e",
+              "conc": 0.4,
+              "conc0": 0.4,
+              "vmax": 0.012,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01307e",
+              "conc": 0.1,
+              "conc0": 0.1,
+              "vmax": 0.02,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01986e",
+              "conc": 0.4,
+              "conc0": 0.4,
+              "vmax": 0.02,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02896e",
+              "conc": 0.4,
+              "conc0": 0.4,
+              "vmax": 0.04,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02993e",
+              "conc": 0.8,
+              "conc0": 0.8,
+              "vmax": 0.02,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01370e",
+              "conc": 0.1,
+              "conc0": 0.1,
+              "vmax": 0.01,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01974e",
+              "conc": 0.1,
+              "conc0": 0.1,
+              "vmax": 0.01,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01369e",
+              "conc": 0.1,
+              "conc0": 0.1,
+              "vmax": 0.01,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02184e",
+              "conc": 0.8,
+              "conc0": 0.8,
+              "vmax": 0.03,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02360e",
+              "conc": 0.8,
+              "conc0": 0.8,
+              "vmax": 0.03,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02770e",
+              "conc": 0.3,
+              "conc0": 0.3,
+              "vmax": 0.01,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM03135e",
+              "conc": 0.8,
+              "conc0": 0.8,
+              "vmax": 0.03,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01628e",
+              "conc": 0.2,
+              "conc0": 0.2,
+              "vmax": 0.01,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01629e",
+              "conc": 0.2,
+              "conc0": 0.2,
+              "vmax": 0.005,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01513e",
+              "conc": 0.03,
+              "conc0": 0.03,
+              "vmax": 0.01,
+              "km": 0.01,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02171e",
+              "conc": 0.04,
+              "conc0": 0.04,
+              "vmax": 0.005,
+              "km": 0.01,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02982e",
+              "conc": 0.01,
+              "conc0": 0.01,
+              "vmax": 0.001,
+              "km": 0.005,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01830e",
+              "conc": 0.01,
+              "conc0": 0.01,
+              "vmax": 0.001,
+              "km": 0.005,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01401e",
+              "conc": 0.001,
+              "conc0": 0.001,
+              "vmax": 0.001,
+              "km": 0.0005,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02680e",
+              "conc": 0.01,
+              "conc0": 0.01,
+              "vmax": 0.001,
+              "km": 0.005,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02583e",
+              "conc": 0.03,
+              "conc0": 0.03,
+              "vmax": 0.002,
+              "km": 0.01,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02817e",
+              "conc": 0.02,
+              "conc0": 0.02,
+              "vmax": 0.001,
+              "km": 0.01,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02842e",
+              "conc": 0.001,
+              "conc0": 0.001,
+              "vmax": 0.001,
+              "km": 0.0005,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02159e",
+              "conc": 0.03,
+              "conc0": 0.03,
+              "vmax": 0.002,
+              "km": 0.01,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02996e",
+              "conc": 0.003,
+              "conc0": 0.003,
+              "vmax": 0.001,
+              "km": 0.001,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01361e",
+              "conc": 0.001,
+              "conc0": 0.001,
+              "vmax": 0.0005,
+              "km": 0.0005,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02394e",
+              "conc": 0.001,
+              "conc0": 0.001,
+              "vmax": 0.0005,
+              "km": 0.0005,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02387e",
+              "conc": 0.05,
+              "conc0": 0.05,
+              "vmax": 0.004,
+              "km": 0.02,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02389e",
+              "conc": 0.05,
+              "conc0": 0.05,
+              "vmax": 0.004,
+              "km": 0.02,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02833e",
+              "conc": 0.001,
+              "conc0": 0.001,
+              "vmax": 0.0005,
+              "km": 0.0005,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01327e",
+              "conc": 0.001,
+              "conc0": 0.001,
+              "vmax": 0.0005,
+              "km": 0.0005,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01935e",
+              "conc": 0.001,
+              "conc0": 0.001,
+              "vmax": 0.0005,
+              "km": 0.0005,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02040e",
+              "conc": 1,
+              "conc0": 1,
+              "vmax": 1000,
+              "km": 0.1,
+              "unlimited": true,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02039e",
+              "conc": 1,
+              "conc0": 1,
+              "vmax": 1000,
+              "km": 0.1,
+              "unlimited": true,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02751e",
+              "conc": 1,
+              "conc0": 1,
+              "vmax": 1000,
+              "km": 0.1,
+              "unlimited": true,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02946e",
+              "conc": 1,
+              "conc0": 1,
+              "vmax": 1000,
+              "km": 0.1,
+              "unlimited": true,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01821e",
+              "conc": 1,
+              "conc0": 1,
+              "vmax": 1000,
+              "km": 0.1,
+              "unlimited": true,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02519e",
+              "conc": 1,
+              "conc0": 1,
+              "vmax": 1000,
+              "km": 0.1,
+              "unlimited": true,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02200e",
+              "conc": 1,
+              "conc0": 1,
+              "vmax": 1000,
+              "km": 0.1,
+              "unlimited": true,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01413e",
+              "conc": 1,
+              "conc0": 1,
+              "vmax": 1000,
+              "km": 0.1,
+              "unlimited": true,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02482e",
+              "conc": 1,
+              "conc0": 1,
+              "vmax": 1000,
+              "km": 0.1,
+              "unlimited": true,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01442e",
+              "conc": 1,
+              "conc0": 1,
+              "vmax": 1000,
+              "km": 0.1,
+              "unlimited": true,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02046e",
+              "conc": 1,
+              "conc0": 1,
+              "vmax": 1000,
+              "km": 0.1,
+              "unlimited": true,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02174e",
+              "conc": 1,
+              "conc0": 1,
+              "vmax": 1000,
+              "km": 0.1,
+              "unlimited": true,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02348e",
+              "conc": 0.005,
+              "conc0": 0.005,
+              "vmax": 0.0005,
+              "km": 0.001,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01450e",
+              "conc": 0.1,
+              "conc0": 0.1,
+              "vmax": 0.002,
+              "km": 0.02,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02674e",
+              "conc": 0.02,
+              "conc0": 0.02,
+              "vmax": 0.002,
+              "km": 0.004,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02646e",
+              "conc": 0.02,
+              "conc0": 0.02,
+              "vmax": 0.002,
+              "km": 0.004,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            }
+          ]
+        },
+        "measured": {
+          "set": "nci60",
+          "tol": 0.2,
+          "ngam": 1.07,
+          "userName": null,
+          "edited": false,
+          "items": [
+            {
+              "met": "MAM01965e",
+              "rate": 0.928
+            },
+            {
+              "met": "MAM02403e",
+              "rate": -1.18
+            },
+            {
+              "met": "MAM01975e",
+              "rate": 0.237
+            },
+            {
+              "met": "MAM02896e",
+              "rate": 0.0297
+            },
+            {
+              "met": "MAM01307e",
+              "rate": -0.0428
+            },
+            {
+              "met": "MAM01974e",
+              "rate": -0.0271
+            },
+            {
+              "met": "MAM02360e",
+              "rate": 0.0189
+            },
+            {
+              "met": "MAM02426e",
+              "rate": 0.018
+            },
+            {
+              "met": "MAM02184e",
+              "rate": 0.0158
+            },
+            {
+              "met": "MAM03135e",
+              "rate": 0.0135
+            },
+            {
+              "met": "MAM02993e",
+              "rate": 0.0126
+            },
+            {
+              "met": "MAM01365e",
+              "rate": 0.0123
+            },
+            {
+              "met": "MAM03101e",
+              "rate": 0.00857
+            },
+            {
+              "met": "MAM02724e",
+              "rate": 0.00633
+            },
+            {
+              "met": "MAM02471e",
+              "rate": 0.00567
+            },
+            {
+              "met": "MAM01369e",
+              "rate": 0.00557
+            },
+            {
+              "met": "MAM03089e",
+              "rate": 0.0015
+            },
+            {
+              "met": "MAM01513e",
+              "rate": 0.0022
+            }
+          ]
+        },
+        "context": {
+          "id": "hpa_line:HCT 116",
+          "mode": "complex",
+          "user": null
+        },
+        "perturbations": [],
+        "objective": {
+          "reaction": "MFL_biomass_nocof",
+          "maximize": true,
+          "parsimonious": true,
+          "secondary": null
+        },
+        "pools": {
+          "mode": "none"
+        },
+        "dynamic": {
+          "hours": 24,
+          "biomass": 0.5,
+          "pool": 0.5
+        },
+        "omics": {
+          "exo": null,
+          "mtb": null,
+          "rna": null,
+          "rnaBasal": null,
+          "prot": null,
+          "mapping": {}
+        },
+        "events": [],
+        "view": {
+          "grouping": "cell",
+          "filter": "all",
+          "quantity": "carbon",
+          "layer": "flux",
+          "inactive": true,
+          "blocked": true,
+          "particles": true,
+          "adaptive": false,
+          "cbEl": "C",
+          "cofTab": "ATP"
+        }
+      }
+    },
+    {
+      "name": "Generic Human-GEM",
+      "model_edits": [],
+      "settings": {
+        "mode": "steady",
+        "medium": {
+          "id": "defaultSerum",
+          "name": "defaultSerum",
+          "saved": null,
+          "components": [
+            {
+              "met": "MAM01965e",
+              "conc": 5.5,
+              "conc0": 5.5,
+              "vmax": 0.6,
+              "km": 1.5,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01975e",
+              "conc": 2,
+              "conc0": 2,
+              "vmax": 0.12,
+              "km": 0.5,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02630e",
+              "conc": 0.2,
+              "conc0": 0.2,
+              "vmax": 2.5,
+              "km": 0.005,
+              "unlimited": false,
+              "hold": true,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01365e",
+              "conc": 0.4,
+              "conc0": 0.4,
+              "vmax": 0.03,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02125e",
+              "conc": 0.2,
+              "conc0": 0.2,
+              "vmax": 0.01,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02426e",
+              "conc": 0.8,
+              "conc0": 0.8,
+              "vmax": 0.03,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02471e",
+              "conc": 0.2,
+              "conc0": 0.2,
+              "vmax": 0.01,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02724e",
+              "conc": 0.4,
+              "conc0": 0.4,
+              "vmax": 0.012,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM03089e",
+              "conc": 0.08,
+              "conc0": 0.08,
+              "vmax": 0.004,
+              "km": 0.05,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM03101e",
+              "conc": 0.4,
+              "conc0": 0.4,
+              "vmax": 0.012,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01307e",
+              "conc": 0.1,
+              "conc0": 0.1,
+              "vmax": 0.02,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01986e",
+              "conc": 0.4,
+              "conc0": 0.4,
+              "vmax": 0.02,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02896e",
+              "conc": 0.4,
+              "conc0": 0.4,
+              "vmax": 0.04,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02993e",
+              "conc": 0.8,
+              "conc0": 0.8,
+              "vmax": 0.02,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01370e",
+              "conc": 0.1,
+              "conc0": 0.1,
+              "vmax": 0.01,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01974e",
+              "conc": 0.1,
+              "conc0": 0.1,
+              "vmax": 0.01,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01369e",
+              "conc": 0.1,
+              "conc0": 0.1,
+              "vmax": 0.01,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02184e",
+              "conc": 0.8,
+              "conc0": 0.8,
+              "vmax": 0.03,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02360e",
+              "conc": 0.8,
+              "conc0": 0.8,
+              "vmax": 0.03,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02770e",
+              "conc": 0.3,
+              "conc0": 0.3,
+              "vmax": 0.01,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM03135e",
+              "conc": 0.8,
+              "conc0": 0.8,
+              "vmax": 0.03,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01628e",
+              "conc": 0.2,
+              "conc0": 0.2,
+              "vmax": 0.01,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01629e",
+              "conc": 0.2,
+              "conc0": 0.2,
+              "vmax": 0.005,
+              "km": 0.1,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01513e",
+              "conc": 0.03,
+              "conc0": 0.03,
+              "vmax": 0.01,
+              "km": 0.01,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02171e",
+              "conc": 0.04,
+              "conc0": 0.04,
+              "vmax": 0.005,
+              "km": 0.01,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02982e",
+              "conc": 0.01,
+              "conc0": 0.01,
+              "vmax": 0.001,
+              "km": 0.005,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01830e",
+              "conc": 0.01,
+              "conc0": 0.01,
+              "vmax": 0.001,
+              "km": 0.005,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01401e",
+              "conc": 0.001,
+              "conc0": 0.001,
+              "vmax": 0.001,
+              "km": 0.0005,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02680e",
+              "conc": 0.01,
+              "conc0": 0.01,
+              "vmax": 0.001,
+              "km": 0.005,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02583e",
+              "conc": 0.03,
+              "conc0": 0.03,
+              "vmax": 0.002,
+              "km": 0.01,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02817e",
+              "conc": 0.02,
+              "conc0": 0.02,
+              "vmax": 0.001,
+              "km": 0.01,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02842e",
+              "conc": 0.001,
+              "conc0": 0.001,
+              "vmax": 0.001,
+              "km": 0.0005,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02159e",
+              "conc": 0.03,
+              "conc0": 0.03,
+              "vmax": 0.002,
+              "km": 0.01,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02996e",
+              "conc": 0.003,
+              "conc0": 0.003,
+              "vmax": 0.001,
+              "km": 0.001,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01361e",
+              "conc": 0.001,
+              "conc0": 0.001,
+              "vmax": 0.0005,
+              "km": 0.0005,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02394e",
+              "conc": 0.001,
+              "conc0": 0.001,
+              "vmax": 0.0005,
+              "km": 0.0005,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02387e",
+              "conc": 0.05,
+              "conc0": 0.05,
+              "vmax": 0.004,
+              "km": 0.02,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02389e",
+              "conc": 0.05,
+              "conc0": 0.05,
+              "vmax": 0.004,
+              "km": 0.02,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02833e",
+              "conc": 0.001,
+              "conc0": 0.001,
+              "vmax": 0.0005,
+              "km": 0.0005,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01327e",
+              "conc": 0.001,
+              "conc0": 0.001,
+              "vmax": 0.0005,
+              "km": 0.0005,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01935e",
+              "conc": 0.001,
+              "conc0": 0.001,
+              "vmax": 0.0005,
+              "km": 0.0005,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02040e",
+              "conc": 1,
+              "conc0": 1,
+              "vmax": 1000,
+              "km": 0.1,
+              "unlimited": true,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02039e",
+              "conc": 1,
+              "conc0": 1,
+              "vmax": 1000,
+              "km": 0.1,
+              "unlimited": true,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02751e",
+              "conc": 1,
+              "conc0": 1,
+              "vmax": 1000,
+              "km": 0.1,
+              "unlimited": true,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02946e",
+              "conc": 1,
+              "conc0": 1,
+              "vmax": 1000,
+              "km": 0.1,
+              "unlimited": true,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01821e",
+              "conc": 1,
+              "conc0": 1,
+              "vmax": 1000,
+              "km": 0.1,
+              "unlimited": true,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02519e",
+              "conc": 1,
+              "conc0": 1,
+              "vmax": 1000,
+              "km": 0.1,
+              "unlimited": true,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02200e",
+              "conc": 1,
+              "conc0": 1,
+              "vmax": 1000,
+              "km": 0.1,
+              "unlimited": true,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01413e",
+              "conc": 1,
+              "conc0": 1,
+              "vmax": 1000,
+              "km": 0.1,
+              "unlimited": true,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02482e",
+              "conc": 1,
+              "conc0": 1,
+              "vmax": 1000,
+              "km": 0.1,
+              "unlimited": true,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01442e",
+              "conc": 1,
+              "conc0": 1,
+              "vmax": 1000,
+              "km": 0.1,
+              "unlimited": true,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02046e",
+              "conc": 1,
+              "conc0": 1,
+              "vmax": 1000,
+              "km": 0.1,
+              "unlimited": true,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02174e",
+              "conc": 1,
+              "conc0": 1,
+              "vmax": 1000,
+              "km": 0.1,
+              "unlimited": true,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02348e",
+              "conc": 0.005,
+              "conc0": 0.005,
+              "vmax": 0.0005,
+              "km": 0.001,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM01450e",
+              "conc": 0.1,
+              "conc0": 0.1,
+              "vmax": 0.002,
+              "km": 0.02,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02674e",
+              "conc": 0.02,
+              "conc0": 0.02,
+              "vmax": 0.002,
+              "km": 0.004,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            },
+            {
+              "met": "MAM02646e",
+              "conc": 0.02,
+              "conc0": 0.02,
+              "vmax": 0.002,
+              "km": 0.004,
+              "unlimited": false,
+              "hold": false,
+              "forced": false,
+              "label": null,
+              "fraction": 1
+            }
+          ]
+        },
+        "measured": {
+          "set": "nci60",
+          "tol": 0.2,
+          "ngam": 1.07,
+          "userName": null,
+          "edited": false,
+          "items": [
+            {
+              "met": "MAM01965e",
+              "rate": 0.928
+            },
+            {
+              "met": "MAM02403e",
+              "rate": -1.18
+            },
+            {
+              "met": "MAM01975e",
+              "rate": 0.237
+            },
+            {
+              "met": "MAM02896e",
+              "rate": 0.0297
+            },
+            {
+              "met": "MAM01307e",
+              "rate": -0.0428
+            },
+            {
+              "met": "MAM01974e",
+              "rate": -0.0271
+            },
+            {
+              "met": "MAM02360e",
+              "rate": 0.0189
+            },
+            {
+              "met": "MAM02426e",
+              "rate": 0.018
+            },
+            {
+              "met": "MAM02184e",
+              "rate": 0.0158
+            },
+            {
+              "met": "MAM03135e",
+              "rate": 0.0135
+            },
+            {
+              "met": "MAM02993e",
+              "rate": 0.0126
+            },
+            {
+              "met": "MAM01365e",
+              "rate": 0.0123
+            },
+            {
+              "met": "MAM03101e",
+              "rate": 0.00857
+            },
+            {
+              "met": "MAM02724e",
+              "rate": 0.00633
+            },
+            {
+              "met": "MAM02471e",
+              "rate": 0.00567
+            },
+            {
+              "met": "MAM01369e",
+              "rate": 0.00557
+            },
+            {
+              "met": "MAM03089e",
+              "rate": 0.0015
+            },
+            {
+              "met": "MAM01513e",
+              "rate": 0.0022
+            }
+          ]
+        },
+        "context": {
+          "id": null,
+          "mode": "complex",
+          "user": null
+        },
+        "perturbations": [],
+        "objective": {
+          "reaction": "MFL_biomass_nocof",
+          "maximize": true,
+          "parsimonious": true,
+          "secondary": null
+        },
+        "pools": {
+          "mode": "none"
+        },
+        "dynamic": {
+          "hours": 24,
+          "biomass": 0.5,
+          "pool": 0.5
+        },
+        "omics": {
+          "exo": null,
+          "mtb": null,
+          "rna": null,
+          "rnaBasal": null,
+          "prot": null,
+          "mapping": {}
+        },
+        "events": [],
+        "view": {
+          "grouping": "cell",
+          "filter": "all",
+          "quantity": "carbon",
+          "layer": "flux",
+          "inactive": true,
+          "blocked": true,
+          "particles": true,
+          "adaptive": false,
+          "cbEl": "C",
+          "cofTab": "ATP"
+        }
+      }
+    }
+  ],
   "compare_with": null
 }

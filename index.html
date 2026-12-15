@@ -238,6 +238,13 @@
         <label class="field"><span class="t" data-i18n="h.dynHours"></span> <span><input id="dynHours" type="number" min="0.1" step="1" value="24"> h</span></label>
         <label class="field"><span class="t" data-i18n="h.dynBiomass"></span> <span><input id="dynBiomass" type="number" min="0.001" step="0.1" value="0.5"> gDW/L</span></label>
         <label class="field"><span class="t" data-i18n="h.dynPool"></span> <span><input id="dynPool" type="number" min="0.01" step="0.1" value="0.5"> µmol/gDW</span></label>
+        <label class="field"><span class="t" data-i18n="h.dynRes" data-i18n-title="h.dynResTitle"></span> <select id="dynRes">
+          <option value="log" data-i18n="dynRes.log"></option>
+          <option value="std" data-i18n="dynRes.std" selected></option>
+          <option value="fine" data-i18n="dynRes.fine"></option>
+          <option value="vfine" data-i18n="dynRes.vfine"></option>
+        </select></label>
+        <p class="hint" id="dynResNote"></p>
         <p class="hint" data-i18n="h.dynHint"></p>
       </section>
       <section id="secEvents" class="fold folded" data-task="sim">
@@ -392,6 +399,7 @@
                   <option value="rnaPools" data-i18n="layer.rnaPools"></option>
                   <option value="multiomics" data-i18n="layer.multiomics"></option>
                   <option value="thermoCoh" data-i18n="layer.thermoCoh"></option>
+                  <option value="coexpr" data-i18n="layer.coexpr"></option>
                 </optgroup>
               </select>
             </label>
@@ -774,9 +782,9 @@
     <form method="dialog">
       <header><h3 data-i18n="prot.title"></h3><button class="icon" value="cancel" data-i18n-aria="h.close">✕</button></header>
       <div class="row" style="margin-bottom:6px">
-        <button type="button" id="protTabDiff" class="on" data-i18n="prot.tabDiff"></button>
-        <button type="button" id="protTabBasal" data-i18n="prot.tabBasal"></button>
-        <button type="button" id="protTabPhospho" data-i18n="prot.tabPhospho"></button>
+        <button type="button" id="protTabDiff" data-ptab="diff" class="on" data-i18n="prot.tabDiff"></button>
+        <button type="button" id="protTabBasal" data-ptab="basal" data-i18n="prot.tabBasal"></button>
+        <button type="button" id="protTabPhospho" data-ptab="phospho" data-i18n="prot.tabPhospho"></button>
       </div>
       <details class="rna-how"><summary data-i18n="prot.howH"></summary><div id="protHowBody" class="hint"></div></details>
       <div id="protPspBox" class="data-mode" style="margin:6px 0" hidden>

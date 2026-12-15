@@ -1,5 +1,6 @@
 // Simulation orchestration: medium -> bounds -> FBA (worker) -> isotope propagation.
 import { packNetwork } from "./core/fba.js";
+import { RESULTS, hashNetwork } from "./core/rescache.js";
 import { packPoolMeta } from "./core/poolpredict.js";
 import { applyMedium, findExchanges, uptakeCapacity, UNLIMITED } from "./core/medium.js";
 import { TRACE_SECRETION, FREE_SECRETION, atpMaintenanceRxn } from "./core/measured.js";
@@ -18,7 +19,9 @@ export class Simulator {
     this.baseUb = Float64Array.from(model.rxns, (r) => r.ub);
     this.ngamRxn = atpMaintenanceRxn(model);
     this.pending = new Map();
-    if (backend) { this._call = backend; this.ready = backend({ type: "init", net: packNetwork(model) }); return; }
+    const net = packNetwork(model);
+    this.netKey = hashNetwork(net); // results of this network can be served from js/core/rescache.js
+    if (backend) { this._post = backend; this.ready = backend({ type: "init", net }); return; }
     this.worker = new Worker(new URL("./core/solver.worker.js", import.meta.url), { type: "module" });
     this.seq = 0;
     this.worker.onmessage = (ev) => {
@@ -31,12 +34,23 @@ export class Simulator {
       for (const [, p] of this.pending) p.reject(new Error(ev.message || t("err.worker")));
       this.pending.clear();
     };
-    this.ready = this._call({ type: "init", net: packNetwork(model) });
+    this.ready = this._post({ type: "init", net });
   }
 
   dispose() { this.worker?.terminate(); }
 
+  /** Every computation goes through here: served from the result cache when it holds this exact problem. */
   _call(msg) {
+    const key = RESULTS.entries.size || RESULTS.recording ? RESULTS.key(this.netKey, msg) : null;
+    if (key) {
+      const hit = RESULTS.get(key, msg);
+      if (hit !== undefined) return Promise.resolve(hit);
+    }
+    const p = this._post(msg);
+    return RESULTS.recording ? p.then((res) => { RESULTS.put(key, res); return res; }) : p;
+  }
+
+  _post(msg) {
     const id = ++this.seq;
     return new Promise((resolve, reject) => {
       this.pending.set(id, { resolve, reject });
@@ -69,8 +83,28 @@ export class Simulator {
     return caps;
   }
 
+  /**
+   * Every flux cap of a run: the perturbations of cfg scaled by the reference fluxes refV (as _caps), plus the absolute
+   * ceilings of cfg.fluxCaps ([[reaction, mmol/gDW/h]], e.g. proteomics fold changes applied to another condition's
+   * fluxes). Either may be missing; null when there is none. The unperturbed reference run never gets them.
+   */
+  _capsOf(cfg, refV) {
+    const caps = cfg.perturb?.length && refV ? this._caps(cfg.perturb, refV) : null;
+    if (!cfg.fluxCaps?.length) return caps;
+    const out = caps || new Map();
+    for (const [j, c] of cfg.fluxCaps) out.set(j, Math.min(out.get(j) ?? Infinity, Math.max(0, c)));
+    return out;
+  }
+
+  /**
+   * Key of the reference solution of a run (this._reference): everything the unperturbed problem depends on. The
+   * blocked reactions of a cell type enter by content (two cell types can block as many reactions), and an internal
+   * source's minimum (it.min) as well; a key that misses an input hands back the reference of another problem.
+   */
   _key(cfg, supplies) {
-    return JSON.stringify([cfg.objective, cfg.maximize, cfg.parsimonious, cfg.secondary || null, cfg.measured || null, cfg.context ? [cfg.context.id, cfg.context.mode, cfg.context.block.length] : null, supplies.map((it) => [it.met, it.conc, it.vmax, it.km, it.unlimited ? 1 : 0, it.hold ? 1 : 0, it.forced ? 1 : 0])]);
+    return JSON.stringify([cfg.objective, cfg.maximize, cfg.parsimonious, cfg.secondary || null, cfg.measured || null,
+      cfg.context ? [cfg.context.id, cfg.context.mode, cfg.context.block] : null,
+      supplies.map((it) => [it.met, it.conc, it.vmax, it.km, it.min || 0, it.unlimited ? 1 : 0, it.hold ? 1 : 0, it.forced ? 1 : 0])]);
   }
 
   /**
@@ -78,7 +112,7 @@ export class Simulator {
    * fluxes, cell type and (given the reference fluxes) perturbations as a steady-state run.
    */
   async fluxRange(cfg, supplies, j, refV, cycles = null) {
-    const caps = cfg.perturb?.length && refV ? this._caps(cfg.perturb, refV) : null;
+    const caps = this._capsOf(cfg, refV);
     const res = await this._solve({ ...cfg, fva: j, fvaCycles: cycles }, supplies, null, null, caps);
     return res.status === "optimal" ? { range: res.range, relaxed: !!res.relaxed } : { status: res.status };
   }
@@ -93,7 +127,7 @@ export class Simulator {
     const base = { ...cfg, parsimonious: false, perturb: [] }, out = [];
     // background: the perturbations of cfg (given the unperturbed fluxes refV), kept in every knockout of the screen,
     // so that the screen finds what becomes essential on top of them (synthetic lethality)
-    const bg = cfg.perturb?.length && refV ? this._caps(cfg.perturb, refV) : null;
+    const bg = this._capsOf(cfg, refV);
     const capsOf = (g) => { const c = new Map(bg || []); for (const j of g) c.set(j, 0); return c; };
     // Solution reuse (exact): a flux vector that reaches the unperturbed optimum with every reaction of a group at
     // zero is still feasible with that group closed, so that knockout keeps the optimum and needs no LP. Optimal
@@ -124,7 +158,7 @@ export class Simulator {
    */
   async screenRegulators(cfg, supplies, pertList, refV = null, onProgress = null) {
     const base = { ...cfg, parsimonious: true, perturb: [] };
-    const bg = cfg.perturb?.length && refV ? this._caps(cfg.perturb, refV) : null;
+    const bg = this._capsOf(cfg, refV);
     const r0 = await this._solve(base, supplies, null, null, bg);
     const baseV = r0.status === "optimal" ? r0.v : refV;
     const out = [];
@@ -185,8 +219,8 @@ export class Simulator {
       if (measured && !cfg.relaxed) this._applyMeasured(measured, medium, lbB, ubB, null, false, cfg.objective, cfg.secondary?.rxn);
       const ctx = cfg.context;
       if (ctx && ctx.mode !== "penalty") for (const j of ctx.block) { lbB[j] = 0; ubB[j] = 0; }
-      if (cfg.perturb?.length) {
-        const pertCaps = this._caps(cfg.perturb, vRef);
+      const pertCaps = this._capsOf(cfg, vRef);
+      if (pertCaps) {
         for (const [j, cap] of pertCaps) {
           ubB[j] = Math.min(ubB[j], cap); lbB[j] = Math.max(lbB[j], -cap);
           if (lbB[j] > ubB[j]) lbB[j] = ubB[j] = cap === 0 ? 0 : Math.sign(lbB[j]) * cap;
@@ -206,7 +240,7 @@ export class Simulator {
    * @param mets [metabolite index]  @returns [{ objective, status, relaxed }] in the order of mets (shorter if stopped)
    */
   async screenMedium(cfg, supplies, mets, onProgress, refV = null) {
-    const bg = cfg.perturb?.length && refV ? this._caps(cfg.perturb, refV) : null, out = [];
+    const bg = this._capsOf(cfg, refV), out = [];
     for (let i = 0; i < mets.length; i++) {
       const m = mets[i];
       const base = { ...cfg, parsimonious: false, perturb: [], measured: cfg.measured ? { ...cfg.measured, items: cfg.measured.items.filter((x) => x.met !== m) } : undefined };
@@ -253,7 +287,7 @@ export class Simulator {
    * and with the flux vectors at both ends (to see what replaces a flexible reaction).
    */
   async fluxRanges(cfg, supplies, rxns, refV, { frac = 1, solutions = false, cycles = null } = {}) {
-    const caps = cfg.perturb?.length && refV ? this._caps(cfg.perturb, refV) : null;
+    const caps = this._capsOf(cfg, refV);
     const res = await this._solve({ ...cfg, fva: Array.from(rxns), fvaFrac: frac, fvaSolutions: solutions, fvaCycles: cycles }, supplies, null, null, caps);
     return res.status === "optimal" ? { ranges: res.ranges, solutions: res.solutions, relaxed: !!res.relaxed } : { status: res.status };
   }
@@ -423,13 +457,14 @@ export class Simulator {
 
   /** Flux balance + isotopic steady state. */
   async runSteady(cfg, supplies, structures, onPhase) {
-    let ref = null, caps = null;
+    let ref = null;
     if (cfg.perturb?.length) {
       onPhase?.("ref");
       const r = await this._reference("s|" + this._key(cfg, supplies), () => this._solve(cfg, supplies));
-      if (r.status === "optimal") { ref = { v: r.v, objective: r.objective }; caps = this._caps(cfg.perturb, r.v); }
+      if (r.status === "optimal") ref = { v: r.v, objective: r.objective };
       onPhase?.("run");
     }
+    const caps = this._capsOf(cfg, ref?.v || null);
     const res = await this._solve(cfg, supplies, null, null, caps);
     if (res.status !== "optimal") return { frames: [{ t: 0, v: res.v, status: res.status, objective: 0, inputs: [], ref }], solveMs: res.ms };
     const inputs = this._inputs(res, supplies);
@@ -445,15 +480,15 @@ export class Simulator {
   /**
    * Approximate dynamics: medium pools are depleted, uptake follows Michaelis-Menten
    * kinetics, FBA is re-solved when uptake capacities move, and label fills finite pools.
-   * @param dyn { hours, biomass (gDW/L), pool (mmol/gDW), frames }
+   * @param dyn { hours, biomass (gDW/L), pool (mmol/gDW), frames, res (a TIME_RES key) }
    */
   async runDynamic(cfg, supplies, structures, dyn, onProgress) {
-    if (!cfg.perturb?.length) return this._dynamic(cfg, supplies, structures, dyn, (p, f, fs) => onProgress?.(p, f, fs, "run"));
+    if (!cfg.perturb?.length) return this._dynamic(cfg, supplies, structures, dyn, (p, f, fs) => onProgress?.(p, f, fs, "run"), this._capsOf(cfg, null));
     // perturbed run: an unperturbed run on the same time grid is the reference for every frame
-    const key = "d|" + JSON.stringify([dyn.hours, dyn.biomass, dyn.pool, dyn.frames, (dyn.events || []).map((ev) => [ev.t, ev.type, ev.met, ev.conc, ev.items])]) + this._key(cfg, supplies);
+    const key = "d|" + JSON.stringify([dyn.hours, dyn.biomass, dyn.pool, dyn.frames, dyn.res || "std", (dyn.events || []).map((ev) => [ev.t, ev.type, ev.met, ev.conc, ev.vmax, ev.km, ev.label ?? null, ev.fraction ?? null, ev.items])]) + this._key(cfg, supplies);
     const ref = await this._reference(key, () => this._dynamic(cfg, supplies, structures, dyn, (p, f, fs) => onProgress?.(p, f, fs, "ref"), null, true));
     const f0 = ref.frames[0];
-    const caps = f0 && f0.status === "optimal" ? this._caps(cfg.perturb, f0.v) : null;
+    const caps = this._capsOf(cfg, f0 && f0.status === "optimal" ? f0.v : null);
     const attach = (f, k) => {
       const r = ref.frames[Math.min(k, ref.frames.length - 1)];
       f.ref = r && r.status === "optimal" ? { v: r.v, objective: r.objective, biomass: r.biomass } : null;
@@ -524,16 +559,8 @@ export class Simulator {
       return inputs;
     };
 
-    // ---- time grid: logarithmic from 10 s after the start and after every event, when label moves fastest
-    const t0 = 10 / 3600;
-    const cuts = [0, ...new Set(events.map((ev) => ev.t).filter((t) => t > 0)), T];
-    const nSeg = cuts.length - 1, per = nSeg === 1 ? dyn.frames || 30 : Math.max(10, Math.min(20, Math.floor(90 / nSeg)));
-    const times = [0];
-    for (let g = 0; g < nSeg; g++) {
-      const a = cuts[g], len = cuts[g + 1] - a;
-      if (len <= t0 * 1.5) { times.push(cuts[g + 1]); continue; }
-      for (let i = 0; i < per; i++) times.push(i === per - 1 ? cuts[g + 1] : a + t0 * Math.pow(len / t0, i / (per - 1)));
-    }
+    // ---- time grid (see timeGrid below)
+    const times = timeGrid(T, events.map((ev) => ev.t), dyn.frames, dyn.res);
 
     const isBiomassObj = isGrowthRxn(model.rxns[cfg.objective]);
     // a measured uptake replaces the kinetic ceiling of the medium (see _applyMeasured)
@@ -569,7 +596,8 @@ export class Simulator {
         const prev = lastCaps.get(m) ?? 0, ex = exchanges.get(m), s = st.get(m);
         const used = res.v[ex.rxn] * ex.dir;
         // re-solve only when a binding capacity moved noticeably (each solve costs seconds), or when forced PK influx decays
-        if (used > cap * 1.08 || (used > prev * 0.98 && cap > prev * 1.08) || (s?.forced && Math.abs(cap - prev) > 0.05 * Math.max(cap, prev, 1e-6))) { need = true; break; }
+        // ... but never past what is physically left: an uptake above it would be clipped at zero and create matter
+        if (used > cap * 1.08 || used > limit.get(m) * (1 + 1e-9) || (used > prev * 0.98 && cap > prev * 1.08) || (s?.forced && Math.abs(cap - prev) > 0.05 * Math.max(cap, prev, 1e-6))) { need = true; break; }
       }
       if (need) {
         res = await this._solve(cfg, supplyList(), null, limit, pertCaps);
@@ -609,4 +637,40 @@ export class Simulator {
     }
     return { frames, solveMs, solves, instant, events: events.map((ev) => ({ t: ev.t, type: ev.type, met: ev.met })) };
   }
+}
+
+/**
+ * Time resolutions of the dynamic simulation: how many evenly spaced points are added to the logarithmic grid of
+ * each segment, as a multiple of its logarithmic points.
+ *  - log: logarithmic only (the grid of 1.4.x). Fine where label moves fastest -- just after the start and after
+ *    each event -- but its last steps are about 1/5 of the segment, too coarse for explicit Euler when a nutrient
+ *    runs out there: what is left of it is spread over the whole step, so one frame mixes two physiologies.
+ *  - std (default): plus one even point per logarithmic one, so no step is longer than segment / points.
+ *  - fine, vfine: twice and four times as many even points (shorter steps, proportionally more FBA solves).
+ */
+export const TIME_RES = { log: 0, std: 1, fine: 2, vfine: 4 };
+
+/**
+ * Frame times (hours) of a dynamic run of T hours with events at eventTimes: logarithmic from 10 s after the start and
+ * after every event, plus the even points of `res`. One segment gets `frames` logarithmic points; with events each
+ * gets 10-20 (90 in all at most).
+ */
+export function timeGrid(T, eventTimes = [], frames = 30, res = "std") {
+  const t0 = 10 / 3600, k = TIME_RES[res] ?? TIME_RES.std;
+  const cuts = [0, ...new Set(eventTimes.filter((t) => t > 0 && t < T)), T].sort((a, b) => a - b);
+  const nSeg = cuts.length - 1, per = nSeg === 1 ? frames || 30 : Math.max(10, Math.min(20, Math.floor(90 / nSeg)));
+  const times = [0];
+  for (let g = 0; g < nSeg; g++) {
+    const a = cuts[g], len = cuts[g + 1] - a;
+    if (len <= t0 * 1.5) { times.push(cuts[g + 1]); continue; }
+    const seg = [];
+    for (let i = 0; i < per; i++) seg.push(i === per - 1 ? cuts[g + 1] : a + t0 * Math.pow(len / t0, i / (per - 1)));
+    if (!k) { times.push(...seg); continue; } // exactly the 1.4.x grid
+    const nEven = per * k;
+    for (let i = 1; i < nEven; i++) seg.push(a + (len * i) / nEven);
+    seg.sort((x, y) => x - y);
+    for (const t of seg) if (t - times[times.length - 1] > t0 / 2) times.push(t);
+    if (times[times.length - 1] !== cuts[g + 1]) times[times.length - 1] = cuts[g + 1];
+  }
+  return times;
 }

@@ -1,6 +1,6 @@
 <article data-lang="it" hidden>
 <h1>Documentazione di MetfluxLive</h1>
-<p class="lead">Che cosa calcola l'applicazione, da dove provengono i dati, come leggere i risultati e una serie di esperimenti in silico da provare.</p>
+<p class="lead">Che cosa calcola l'applicazione, da dove provengono i dati, come leggere i risultati e gli esempi svolti con dati pubblicati.</p>
 
 <h2 id="it-what">1. Che cos'è MetfluxLive</h2>
 <p>MetfluxLive è uno strumento da browser per esplorare un modello metabolico di cellula intera. Scegli un terreno di coltura, l'applicazione prevede la velocità di ogni reazione della cellula (i <em>flussi</em>) e li disegna come una mappa animata. Inoltre puoi marcare gli atomi di un nutriente e vedere dove finiscono, spegnere enzimi e seguire il consumo del terreno nel tempo.</p>
@@ -352,11 +352,35 @@
 <p><b>Collegamento a metabolismo e metabolomica.</b> I bersagli metabolici di ciascun TF vengono proiettati sulle reazioni del GEM tramite GPR (<b>Evidenzia regulone sulla mappa</b> e <b>Testa knockdown nel modello</b>). Con la metabolomica intracellulare caricata, vengono tracciate catene concordanti a 3 passi (TF → mRNA enzima → reazione) e i colli di bottiglia sono classificati in <b>trascrizionali</b> vs <b>post-trascrizionali / allosterici</b>.</p>
 <p><b>Metaboliti testabili, scheda di concordanza, conflitti col catalogo e trascrittoma completo.</b> L'RNA-seq differenziale classifica i metaboliti testabili (↑/↓, rapporti a 1 passo, CSV) e con la LC-MS intracellulare genera la <b>Scheda RNA-seq vs Metabolomica</b> (Confermato / Contraddetto / Tamponato / Non misurato). La scheda <i>Interpreta</i> separa <b>RNA-seq basale (TPM)</b> e <b>differenziale (log2FC)</b>, rileva automaticamente i geni indotti ma spenti nel catalogo (recupero in 1 clic o modalità penalità) e richiede l'<b>intero trascrittoma espresso</b> (non solo i DEG filtrati), tenendo conto dello sfasamento temporale tra mRNA e metaboloma.</p>
 <p><b>Perché l'inferenza dei TF richiede RNA-seq (validazione).</b> Sui knockout singoli di <i>E. coli</i> (GSE153906, Pal et al.), ULM su RNA-seq colloca tutti e 3 i TF eliminati nella Top 3 su ~185 con segno negativo esatto: ArcA 1º/183 (t = −14,5), FNR 3º/186 (t = −6,25), IHF 3º/183 (t = −6,10); sui doppi knockout (GSE195954), ArcA 3º / FNR 4º in Δ<i>fnr</i>Δ<i>arcA</i>, IHF 2º in Δ<i>fnr</i>Δ<i>ihf</i>, ArcA 3º / IHF 8º in Δ<i>arcA</i>Δ<i>ihf</i> (<code>tools/validation/reginfer_validate.mjs</code>). Al contrario, inferire TF dalla <i>sola</i> metabolomica ha fallito il test di permutazione su tutti e tre i pannelli (ST002076: 0 TF; Dietmair: p = 0,918; ST004848: q parametrico = 0,011 da isoenzimi paraloghi, smentito da permutazione p = 0,328) ed è quindi omesso.</p>
-<p><b>Fonti e licenze.</b> I reguloni umano (917 TF, 60.657 archi) e murino (838 TF, 37.934 archi) derivano da <b>CollecTRI</b> via OmniPath (Müller-Dott et al. 2023; Türei et al. 2021; 100 % supportati da fonti aperte redistribuibili, derivati sotto <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>). I reguloni di <i>E. coli</i> (239 TF, 6.867 archi) provengono da <b>RegulonDB v14.5.1</b> <code>NetworkRegulatorGene</code> (Salgado et al. 2023, CCG-UNAM, uso accademico/non commerciale). I reguloni di <i>S. cerevisiae</i> (145 TF, 929 bersagli metabolici — 81,3 % di Yeast-GEM —, 15.601 archi firmati) provengono da <b>YEASTRACT+</b> S288c (Coutinho et al. 2026, risorsa accademica aperta; legame <code>Direct</code> + segno non ambiguo). I reguloni di <i>Drosophila melanogaster</i> (<code>data/fruitfly-gem/regulons.json</code>: 89 TF, 1.155 bersagli metabolici — 66,5 % di Fruitfly-GEM —, 9.514 geni, 35.279 archi, <b>senza segno</b>) derivano da <b>TFLink v1.0</b> (Liska et al. 2022, uso non commerciale) filtrato sui TF sequenza-specifici di <b>JASPAR 2024</b> specie 7227 (Rauluseviciute et al. 2024, CC BY 4.0). I reguloni di <b>ratto</b> (407 TF, 45,4 %, con segno; CollecTRI + RGD, Vedi et al. 2025) e <b>pesce zebra</b> (393 TF, 42,1 %, con segno; CollecTRI + ZFIN, Bradford et al. 2022, CC BY 4.0) sono proiettati per ortologia curata. Quelli di <b><i>C. elegans</i></b> (463 TF, 78,2 %, <b>senza segno per scelta</b>, pesi <code>{1,2,3}</code>) derivano da <b>CelEsT v1.1</b> (Perez 2025, CC0 / CC BY 4.0). Tutti gli 8 organismi mostrano i propri limiti tramite <code>meta.limitations</code>.</p>
+<p><b>Fonti e licenze.</b> I reguloni umano (917 TF, 60.657 archi) e murino (838 TF, 37.934 archi) derivano da <b>CollecTRI</b> via OmniPath (Müller-Dott et al. 2023; Türei et al. 2021; 100 % supportati da fonti aperte redistribuibili, derivati sotto <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>). I reguloni di <i>E. coli</i> (239 TF, 6.867 archi con segno; più 328 archi duali «−+», in cui il fattore attiva o reprime a seconda delle condizioni: elencati nelle schede, ma esclusi dal punteggio di attività) provengono da <b>RegulonDB v14.5.1</b> <code>NetworkRegulatorGene</code> (Salgado et al. 2023, CCG-UNAM, uso accademico/non commerciale). I reguloni di <i>S. cerevisiae</i> (146 TF, 984 bersagli metabolici — 86,1 % di Yeast-GEM —, 16.579 archi firmati e 4.422 archi duali) provengono da <b>YEASTRACT+</b> S288c (Coutinho et al. 2026, risorsa accademica aperta; legame <code>Direct</code> + segno della maggioranza quando almeno l'80 % degli esperimenti concorda, altrimenti arco duale, elencato ma non valutato). I reguloni di <i>Drosophila melanogaster</i> (<code>data/fruitfly-gem/regulons.json</code>: 89 TF, 1.155 bersagli metabolici — 66,5 % di Fruitfly-GEM —, 9.514 geni, 35.279 archi, <b>senza segno</b>) derivano da <b>TFLink v1.0</b> (Liska et al. 2022, uso non commerciale) filtrato sui TF sequenza-specifici di <b>JASPAR 2024</b> specie 7227 (Rauluseviciute et al. 2024, CC BY 4.0). I reguloni di <b>ratto</b> (407 TF, 45,4 %, con segno; CollecTRI + RGD, Vedi et al. 2025) e <b>pesce zebra</b> (393 TF, 42,1 %, con segno; CollecTRI + ZFIN, Bradford et al. 2022, CC BY 4.0) sono proiettati per ortologia curata. Quelli di <b><i>C. elegans</i></b> (463 TF, 78,2 %, <b>senza segno per scelta</b>, pesi <code>{1,2,3}</code>) derivano da <b>CelEsT v1.1</b> (Perez 2025, CC0 / CC BY 4.0). Tutti gli 8 organismi mostrano i propri limiti tramite <code>meta.limitations</code>.</p>
 <p><b>Reguloni di <i>Drosophila</i> — filtri, fonti scartate e limiti senza segno.</b> TFLink grezzo (522 TF, 307.826 archi) è dominato da proteine della cromatina e isolatori (&gt;1.000 geni GEM); <code>Small-scale.evidence = Yes</code> lascia solo 5 TF (1,8 %) e il filtraggio per PMID fallisce a causa dei PMID aggregati di GTRD (perdendo <code>Hnf4</code> e <code>cnc</code>). Applichiamo quindi: (1) whitelist JASPAR 2024, (2) blacklist di 15 fattori architetturali/PcG, (3) <b>filtro promotori HOT a p99</b> (<code>maxTFsPerTarget = 18</code>, 111 promotori rimossi, eliminando il falso positivo <code>Atf3</code>) e (4) 3–600 bersagli metabolici (mantenendo <code>grh</code>). Poiché TFLink non ha segno (<code>meta.signed: false</code>), l'ULM misura lo spostamento medio dei bersagli, le viste statiche mostrano legame neutro (<code>&bull;</code>), i reguloni ampi (≥10 %) sono segnalati e le analisi dipendenti dal segno (catene causali, spinta direzionale, knockdown FBA) sono disattivate. Fonti scartate: <b>modERN RNAi</b> (solo 45 TF in embrione), <b>TF2TG</b> (senza segno, senza download massivo né licenza) e <b>picchi ChIP-seq grezzi modERN</b> (stessa promiscuità HOT, già aggregati in TFLink via GTRD).</p>
 
+<h3 id="it-coexpression">Reti di co-espressione, moduli genici e iModulon di <i>E. coli</i></h3>
+<p><b>Cosa aggiunge la co-espressione.</b> I reguloni curati conoscono solo i legami TF–bersaglio pubblicati e tralasciano geni poco annotati, trasportatori o organismi meno studiati. Una rete di co-espressione pone una domanda complementare: <b>quali geni salgono e scendono insieme in modo coerente attraverso migliaia di esperimenti pubblici?</b> In tutta l'interfaccia la co-espressione è etichettata <i>«si muove con»</i>, mai <i>«regolato da»</i>: la co-espressione è <b>associazione, non causalità diretta</b>.</p>
+<p><b>Cinque viste nell'interfaccia.</b></p>
+<ol>
+  <li><b>Livello mappa «Vicinato di co-espressione»</b> (richiede una tabella RNA-seq differenziale): propaga le variazioni geniche tramite random walk with restart (Cowen et al. 2017; α = 0,5, rimuovendo il valore proprio del gene per evitare autocorrelazione), corretta per gli hub tramite permutazioni in un <i>web worker</i> e riscalata con un modello nullo empirico (Efron 2004). Le reazioni sono colorate in base allo <i>z</i> del vicinato, con alone a BH <i>q</i> &lt; 0,05 e anello tratteggiato quando i geni propri della reazione si muovono <i>contro</i> il vicinato (<i>discordante</i>). La scheda reazione elenca fino a quattro regolatori candidati concentrati attorno alla reazione e attivi nei dati.</li>
+  <li><b>«Reazioni che si muovono con questa»</b> (scheda reazione) e <b>«Reazioni nel vicinato di co-espressione di questo regolatore»</b> (scheda regulone): funzionano <b>senza dati caricati</b>. Propagano i geni seme, classificano le reazioni per arricchimento rispetto a un seme casuale (corretto per hub, max 2 reazioni per enzima) e disegnano le prime 16 come mappa focalizzata, separando per un regolatore i bersagli noti dai partner esterni (es. <i>LSS</i>, <i>ACAT2</i>, <i>DHCR7</i> attorno a <i>SREBF2</i> umano).</li>
+  <li><b>Rete genica interattiva:</b> mostra fino a 50 geni (nucleo + partner propagati più forti, inclusi TF non metabolici, trasportatori e lncRNA) con layout deterministico di Fruchterman–Reingold, colorati per <code>log2FC</code> quando è caricato un RNA-seq; i rombi indicano regolatori curati.</li>
+  <li><b>Moduli di co-espressione (tutti gli 8 organismi):</b> ogni rete è partizionata offline in comunità di Louvain connesse (Blondel et al. 2008; Traag et al. 2019) di ≥ 10 geni che coprono il 98–99 % della rete (129–474 moduli), nominate in base a vie metaboliche, reguloni e hub arricchiti. Con RNA-seq differenziale, un test competitivo sui ranghi con nullo empirico (BH sui moduli) riassume l'esperimento nei programmi cellulari variati.</li>
+  <li><b>iModulon di <i>E. coli</i> (PRECISE-1K):</b> 162 insiemi genici modulati indipendentemente estratti tramite ICA da PRECISE-1K (Sastry et al. 2019; Lamoureux et al. 2023), sovrapponibili e con pesi firmati, visibili nelle schede reazione, in schede/mappe dedicate e nei risultati RNA-seq.</li>
+</ol>
+<p><b>Fonti, copertura e licenze.</b> Ogni rete conserva l'unione dei 25 partner più forti di ciascun gene con <i>z</i> ≥ 2,0, archiviata senza perdita in <code>data/&lt;slug&gt;/coexpression.bin</code> (~0,19–1,14 MB gzipped per modello). I nomi dei geni sono confrontati senza distinzione tra maiuscole/minuscole e con lettere greche scritte per esteso (<code>GCS2α</code> = <code>GCS2alpha</code>), e le tabelle di lievito con ORF sistematici (<code>YOL058W</code>) vengono rinominate automaticamente in simboli.</p>
+<div class="tablebox"><table>
+  <tr><th>Organismo</th><th>Fonte</th><th>Campioni</th><th>Geni</th><th>Archi</th><th>Moduli</th><th>Licenza</th></tr>
+  <tr><td>Human (<code>human-gem</code>)</td><td>COXPRESdb v8.1 <code>Hsa-u.c4-0</code></td><td>245,698</td><td>16,651</td><td>303,965</td><td>427</td><td>CC BY 4.0</td></tr>
+  <tr><td>Mouse (<code>mouse-gem</code>)</td><td>COXPRESdb v8.1 <code>Mmu-u.c4-0</code></td><td>239,840</td><td>17,008</td><td>315,833</td><td>402</td><td>CC BY 4.0</td></tr>
+  <tr><td>Rat (<code>rat-gem</code>)</td><td>COXPRESdb v8.1 <code>Rno-u.c3-1</code></td><td>21,139</td><td>16,521</td><td>306,293</td><td>474</td><td>CC BY 4.0</td></tr>
+  <tr><td>Zebrafish (<code>zebrafish-gem</code>)</td><td>COXPRESdb v8.1 <code>Dre-u.c3-1</code></td><td>11,358</td><td>20,344</td><td>370,995</td><td>459</td><td>CC BY 4.0</td></tr>
+  <tr><td>Fruit fly (<code>fruitfly-gem</code>)</td><td>COXPRESdb v8.1 <code>Dme-u.c3-1</code></td><td>15,610</td><td>12,209</td><td>216,174</td><td>314</td><td>CC BY 4.0</td></tr>
+  <tr><td><i>C. elegans</i> (<code>worm-gem</code>)</td><td>COXPRESdb v8.1 <code>Cel-u.c3-1</code></td><td>7,142</td><td>14,532</td><td>258,471</td><td>321</td><td>CC BY 4.0</td></tr>
+  <tr><td>Yeast (<code>yeast-gem</code>)</td><td>COXPRESdb v8.1 <code>Sce-u.c3-1</code></td><td>8,789</td><td>5,717</td><td>94,660</td><td>187</td><td>CC BY 4.0</td></tr>
+  <tr><td><i>E. coli</i> (<code>ecoli-gem</code>)</td><td>PRECISE-1K (533 cond.)</td><td>1,035</td><td>4,257</td><td>72,115</td><td>129 + 162 iModulons</td><td>MIT</td></tr>
+</table></div>
+<div class="note"><b>Validazione e limiti.</b> Su bersagli di regulone tenuti fuori, la propagazione supera il voto dei vicini diretti in tutti gli 8 organismi (AUROC 0,88 vs 0,85 in <i>E. coli</i>, 0,78 vs 0,73 in lievito, 0,73–0,76 vs 0,61–0,65 in vertebrati/moscerino, 0,66 in verme). La co-espressione è associazione (specificità tissutale, ciclo cellulare, operoni). Poiché PRECISE-1K include profili Δ<i>arcA</i>, ritrovare l'iModulon ArcA su dati Δ<i>arcA</i> è un controllo di coerenza, non una validazione indipendente.</div>
+
 <h3 id="it-proteomics">Le tue misure: proteomica e fosfoproteomica</h3>
-<p><b>Universo parziale e recupero asimmetrico.</b> Le proteine rilevate (proteomica basale) possono recuperare enzimi spenti da un contesto RNA-seq, ma non spengono mai geni (bias contro i trasportatori di membrana). La proteomica differenziale (<code>log2FC</code>) separa i colli di bottiglia post-trascrizionali (traduzionale, covalente, allosterico, irrisolto) e consente tetti relativi di flusso (<i>E</i><sub>B</sub>/<i>E</i><sub>A</sub>, elidendo <i>k</i><sub>cat</sub>). I fosfositi provengono da fonti aperte (UniProtKB / Signor, CC BY 4.0; PhosphoSitePlus escluso).</p>
+<p><b>Universo parziale e recupero asimmetrico.</b> Le proteine rilevate (proteomica basale) possono recuperare enzimi spenti da un contesto RNA-seq, ma non spengono mai geni (bias contro i trasportatori di membrana). La proteomica differenziale (<code>log2FC</code>) separa i colli di bottiglia post-trascrizionali (traduzionale, covalente, allosterico, irrisolto) e consente tetti relativi di flusso: |<i>v</i><sub>B</sub>| ≤ (<i>E</i><sub>B</sub>/<i>E</i><sub>A</sub>)·|<i>v</i><sub>A</sub>|, elidendo <i>k</i><sub>cat</sub>. <i>v</i><sub>A</sub> è il flusso di uno scenario stazionario salvato della condizione A (la formula così com'è; predefinito quando lo scenario confrontato è adatto) o, in mancanza, quello di questa stessa condizione senza tetti (il rapporto diventa un knockdown). Il flusso di A non è la sua <i>v</i><sub>max</sub> (si suppone la stessa saturazione), e una reazione senza flusso nel riferimento non riceve tetto. I fosfositi provengono da fonti aperte (UniProtKB / Signor, CC BY 4.0; PhosphoSitePlus escluso).</p>
 
 <p><b>Caricare localmente il proprio <code>Regulatory_sites.gz</code> di PhosphoSitePlus (BYOD).</b> Scarica <code>Regulatory_sites.gz</code> da <a href="https://www.phosphosite.org/staticDownloads" target="_blank" rel="noopener">phosphosite.org → Downloads</a> con il tuo account accademico e selezionalo nella scheda <b>Fosfositi</b> (decompresso localmente nel browser; mai incluso in <code>session.json</code>). In alternativa aggiungi una colonna <code>sign</code> (<code>+1</code>/<code>-1</code>) alla tua tabella.</p>
 
@@ -452,7 +476,17 @@
   <li>Il miglior tasso di crescita è unico, ma <b>i flussi che lo raggiungono spesso non lo sono</b>: possono esserci più strade ugualmente buone. Per questo l'applicazione usa per impostazione predefinita l'<b>FBA parsimonioso</b> (pFBA): tra tutte le soluzioni migliori prende quella con il flusso totale minore, nell'idea che le cellule evitino di produrre enzimi che non servono. Ciò elimina anche i cicli interni senza senso.</li>
   <li>L'obiettivo è un'ipotesi. La crescita è ragionevole per cellule che proliferano in coltura; descrive male un neurone o un epatocita a riposo. Puoi scegliere un altro obiettivo predefinito o qualsiasi reazione (vedi sotto).</li>
   <li>Ciò che entra ed esce dalla cellula è la parte del metabolismo più facile da misurare. Fissare quegli scambi a misure (<a href="#it-measured">sezione 5</a>) toglie all'FBA gran parte della sua libertà e rende i flussi interni molto più realistici.</li>
+  <li><b>Capacità, non regolazione.</b> L'FBA mostra ciò che la rete può fare, non ciò che la cellula sceglie di fare. Senza glutammina nel terreno Human-GEM cresce ancora, producendola da altri nutrienti; molte cellule in coltura non ci riescono. Quando due vie smaltiscono lo stesso eccesso, l'FBA non ha motivo di preferire quella usata dalle cellule reali: con poco ossigeno e senza flussi misurati, il modello si libera del potere riducente espellendo succinato, dove le cellule secernono lattato.</li>
 </ul>
+
+<h3 id="it-artefacts">Artefatti noti del modello</h3>
+<p>Il pFBA restituisce la distribuzione di flussi più economica che la rete consente, e un modello su scala genomica consente alcune vie che una cellula reale non percorre. In iML1515 (<i>E. coli</i>) gli esempi guidati ne hanno incontrati tre. Lo script di MetfluxTools <code>validation/ecoli_artifact_audit.mjs</code> li cerca in tutti gli scenari di <i>E. coli</i> degli esempi, e i test degli esempi falliscono se uno compare dove non è stato dichiarato.</p>
+<ul>
+  <li><b>PFOR al contrario</b> (POR5, <i>pfo</i>/<i>ydbK</i>): acetil-CoA + CO<sub>2</sub> → piruvato. L'enzima è sensibile all'ossigeno e scarso (40–60 copie per cellula in Schmidt et al. 2016), ma su acetato in presenza di ossigeno il pFBA lo usa per fissare CO<sub>2</sub> e aggirare il ciclo del gliossilato, così un mutante Δ<i>aceA</i> continua a crescere. Gli esempi 10, 12 e 16 spengono <i>pfo</i> nei loro scenari aerobici; l'esempio 10 ne tiene due con l'enzima attivo, per mostrarne l'effetto.</li>
+  <li><b>β-ossidazione al contrario</b> (FadE, FadB/FadJ, FadA/FadI): il pFBA produce gli acil-CoA dei lipidi di membrana percorrendo il ciclo fad al contrario, perché ha qualche reazione in meno dell'acetil-CoA carbossilasi e degli enzimi fab. Su glucosio FadR reprime questi geni; il ciclo invertito è noto in ceppi ingegnerizzati (Dellomonaco et al., <i>Nature</i> 2011). Il flusso è piccolo (circa 0,25 mmol/gDW/h su glucosio) e la crescita ne dipende appena (−2 % con i cinque geni spenti), ma domina l'analisi termodinamica dei pool (esempio 8, che spegne i geni in uno scenario).</li>
+  <li><b>Carbammato chinasi al posto della carbamoil-fosfato sintetasi</b> (CBMKr, <i>ybcF</i>, al posto di CBPS, <i>carAB</i>): il pFBA produce il carbamoil-fosfato per arginina e pirimidine da NH<sub>4</sub><sup>+</sup> + CO<sub>2</sub> con un ATP, non da glutammina con due. Lasciato com'è in tutti gli esempi; citato nell'esempio 8.</li>
+</ul>
+<p>Gli ultimi due compaiono in quasi tutti gli scenari di <i>E. coli</i> con crescita, quindi sono spiegati qui una volta invece che in ogni esempio. Nessuno dei tre viene tolto dal modello incluso: appartengono alla ricostruzione pubblicata. Ognuno si può controllare, o spegnere per un'analisi, con una perturbazione di gene o di reazione o con <b>Modifica modello</b> (limiti o regola genica), che cambia solo il modello della sessione corrente, mai i file inclusi (<a href="#it-editing">sezione 13</a>). Le regole geniche (GPR) vanno lette allo stesso modo: dicono quali proteine <i>possono</i> catalizzare una reazione, non quando i geni sono accesi. L'esempio 10 mostra un mutante Δ<i>acs</i> Δ<i>ackA</i> Δ<i>pta</i> che iML1515 tiene in vita grazie a isoenzimi (EutD, TdcD, PurT) che la cellula non usa su acetato in presenza di ossigeno.</p>
 
 <h3 id="it-fva">Intervallo di flusso (FVA) e cosa limita l'obiettivo</h3>
 <p>L'FBA restituisce una soluzione, ma di solito molte danno lo stesso valore dell'obiettivo. L'<b>analisi di variabilità dei flussi</b> (Mahadevan e Schilling 2003) chiede, per una reazione, quanto il suo flusso può scendere e salire mantenendo l'obiettivo all'ottimo (entro 10<sup>−6</sup>). Il pulsante <b>Intervallo di flusso (FVA)</b> nei dettagli di una reazione risolve questi due programmi lineari, con lo stesso terreno, flussi misurati, tipo cellulare e knockout della simulazione (solo in stato stazionario, circa 2 s). Il risultato è classificato come <i>fisso</i> (ogni soluzione ottimale richiede esattamente quel flusso), <i>necessaria</i> (sempre usata, quantità variabile), <i>facoltativa</i> (esistono soluzioni ottimali con e senza; il flusso sulla mappa è quello scelto dal pFBA) o <i>sempre zero</i>. Con le impostazioni predefinite, l'assorbimento di glucosio può andare da 0,742 a 1,11 mmol/gDW/h e il pFBA prende l'estremo inferiore; la piruvato chinasi va da 0 a 1000. Un estremo a ±1000 è il limite predefinito del modello raggiunto tramite un ciclo di reazioni, non una capacità reale: l'FVA non elimina questi cicli.</p>
@@ -631,7 +665,7 @@
 <p>Con i flussi di scambio misurati attivi (impostazione predefinita), un assorbimento misurato sostituisce questa regola: la cellula assorbe ciò che è stato misurato, purché il metabolita sia nel terreno. Questi componenti sono contrassegnati con ⊙ nell'elenco. La regola continua a limitare tutto il resto.</p>
 <ul>
   <li><b>Terreni predefiniti</b>: Standard (ricco, tipo DMEM/F-12), Plasmax e HPLM (concentrazioni fisiologiche) e Williams E (senza siero, il terreno delle fettine di fegato umano di Grankvist et al. 2024, dalla loro Tabella supplementare 2; menadione, manganese e nitrato, assenti dai modelli, sono esclusi).</li>
-  <li><b>Terreni classici</b>: RPMI 1640 e DMEM ad alto glucosio, i terreni della maggior parte delle linee tumorali (DepMap), alle concentrazioni delle tabelle di formulazione Gibco (11875 e 11965). Il rosso fenolo, il p-amminobenzoato e il nitrato, assenti dai modelli, sono esclusi; gli acidi grassi e le vitamine liposolubili del siero sono aggiunti ai valori del terreno standard, e nel DMEM anche la biotina e la vitamina B12, che mancano. In RPMI 1640 la crescita è limitata dal pantotenato (0,52 µM), come in HPLM (sezione 15): 0,0083 h⁻¹ contro 0,0370 in DMEM con Human-GEM; questo limite dipende dalla cinetica di assorbimento assunta.</li>
+  <li><b>Terreni classici</b>: RPMI 1640 e DMEM ad alto glucosio, i terreni della maggior parte delle linee tumorali (DepMap), alle concentrazioni delle tabelle di formulazione Gibco (11875 e 11965). Il rosso fenolo, il p-amminobenzoato e il nitrato, assenti dai modelli, sono esclusi; gli acidi grassi e le vitamine liposolubili del siero sono aggiunti ai valori del terreno standard, e nel DMEM anche la biotina e la vitamina B12, che mancano. In RPMI 1640 la crescita è limitata dal pantotenato (0,52 µM), come in HPLM (1,05 µM): 0,0083 h⁻¹ contro 0,0370 in DMEM con Human-GEM; questo limite dipende dalla cinetica di assorbimento assunta.</li>
   <li><b>Standard + lipidi del siero (10 % FBS)</b>: il terreno standard più ciò che apporta il 10 % di siero fetale bovino e lo standard non include: L-carnitina (5 µM), colesterolo (0,1 mM, come nelle LDL), palmitato e oleato (20 µM ciascuno). Senza di essi il modello deve produrre carnitina e colesterolo, e i geni della loro sintesi risultano essenziali in tutte le linee cellulari, cosa che gli screening CRISPR di DepMap smentiscono.</li>
   <li><b>I tuoi</b>: modifica, aggiungi o rimuovi componenti, poi «salva…» per conservare il terreno con un nome in questo browser.</li>
   <li><b>Componenti illimitati</b>: acqua, protoni, fosfato e i sali principali non sono mai limitanti.</li>
@@ -680,8 +714,23 @@
 <h3 id="it-screen">Screening dei geni essenziali</h3>
 <p><b>Screening dei geni essenziali</b>, sotto l'elenco dei knockout, spegne uno per uno ogni gene e mostra quali abbassano l'obiettivo. Vengono analizzati solo i geni rilevati nel tipo cellulare scelto le cui reazioni portano flusso nel risultato attuale. Ogni knockout è valutato con le regole GPR come uno normale, con spenti anche i geni spenti dal tipo cellulare, così un isoenzima non rilevato non compensa; i geni che chiudono lo stesso insieme di reazioni condividono un calcolo, e quelli coperti da un isoenzima rilevato non ne richiedono. Ogni calcolo è un FBA (senza pFBA) con lo stesso terreno, flussi misurati e tipo cellulare; i knockout già nell'elenco sono ignorati, e i flussi misurati che un knockout rende impossibili vengono rilassati e segnati con *. In HEK293 con i suoi flussi misurati, 614 geni richiedono 263 programmi lineari (circa 2 minuti e mezzo): 168 sono essenziali e 36 abbassano l'obiettivo, tra cui la sintesi di colesterolo (HMGCR, SQLE, LSS), coenzima A (COASY), nucleotidi (UMPS, RRM1) e acidi grassi (FASN).</p>
 <p><b>Quale obiettivo e quale terreno per l'essenzialità.</b> La biomassa di Human-GEM contiene una riserva di cofattori: vitamine, eme, coenzima Q, carnitina e anche prodotti di degradazione dei retinoidi e delle vitamine D ed E. La cellula ne richiede solo tracce (0,12 % del peso secco), ma l'FBA tratta ciascuno come indispensabile, quindi tutti i geni della loro sintesi o captazione risultano essenziali. Le cellule reali conservano scorte di queste molecole catalitiche che durano più delle 2–3 settimane di uno screening CRISPR, e prendono carnitina e colesterolo dal siero. Per screening da confrontare con dati di knockout usa l'obiettivo <i>Crescita senza la riserva di cofattori</i> e il terreno <i>Standard + lipidi del siero</i>: su 730 linee tumorali di DepMap hanno portato la quota di geni previsti essenziali che lo sono nelle cellule dal 53 % al 72,5 % (MCC 0,33 → 0,38, modello generico, Chronos ≤ −0,5). Il tasso di crescita è lo stesso.</p>
-<p>Con knockout nella lista, i due screening si fanno <b>sopra di essi</b>: il risultato è ciò che diventa essenziale nella cellula perturbata. I geni (e, con <i>Screening dei nutrienti</i>, i componenti del terreno) essenziali lì ma non nella cellula non perturbata sono segnati <b>SL</b> (letale sintetico). <i>Screening dei nutrienti</i> toglie a uno a uno ogni componente del terreno, con lo stesso tipo cellulare, flussi misurati e knockout. Un uso passo a passo è nell'<a href="#it-screen-nutrients">esperimento O</a>.</p>
+<p>Con knockout nella lista, i due screening si fanno <b>sopra di essi</b>: il risultato è ciò che diventa essenziale nella cellula perturbata. I geni (e, con <i>Screening dei nutrienti</i>, i componenti del terreno) essenziali lì ma non nella cellula non perturbata sono segnati <b>SL</b> (letale sintetico). <i>Screening dei nutrienti</i> toglie a uno a uno ogni componente del terreno, con lo stesso tipo cellulare, flussi misurati e knockout. Un uso passo a passo è nel <a href="#it-screen-nutrients">flusso di lavoro qui sotto</a>.</p>
 <p>Il risultato ha due elenchi: <i>essenziali</i> (obiettivo sotto l'1 % di quello non perturbato) e <i>abbassano l'obiettivo</i> (1–95 %). Ogni gene mostra quante reazioni chiude (i nomi passando il mouse); clicca per vederne i dettagli, o su ✂ per aggiungere il knockout. I geni segnati con ↺ non sono rilevati nel tipo cellulare e sono stati riaccesi perché servono a un compito metabolico (<a href="#it-contexts">sezione 6</a>): la loro essenzialità deriva da quel compito, non da dati sulla cellula. Alla fine sono elencati i geni analizzati senza effetto. L'FBA prevede ciò di cui la rete ha bisogno, non ciò che fa un knockout reale: regolazione, quantità di enzima e nutrienti alternativi assenti dal terreno restano fuori dal modello.</p>
+
+<h3 id="it-screen-nutrients">Un flusso di lavoro per cercare dipendenze gene–nutriente e coppie di geni</h3>
+<p>Alcuni geni sono dispensabili e alcuni nutrienti sono dispensabili, ma una cellula priva del gene può avere bisogno del nutriente (la sua sintesi era l'alternativa a prenderlo dal terreno), oppure due geni possono servire insieme (due vie verso lo stesso prodotto). Sono combinazioni <b>letali sintetiche</b>. L'app può cercarle in una linea cellulare e dare un elenco breve di previsioni da verificare in laboratorio. I passi usano i due screening descritti sopra.</p>
+<ol>
+  <li><b>Descrivi le tue cellule.</b> Scegli il <i>Tipo cellulare</i> (una linea cellulare, o il tuo RNA-seq), il <i>Terreno</i> corrispondente alla tua coltura (per esempio RPMI 1640 o DMEM, oppure <i>Standard + lipidi del siero</i> se il terreno contiene siero) e i flussi misurati, se li hai. Per l'essenzialità usa l'obiettivo <i>Crescita senza la riserva di cofattori</i> (<a href="#it-depmap">sezione 4</a>). Premi Simula e controlla che la crescita sia plausibile.</li>
+  <li><b>Linea di base.</b> Premi <i>Screening dei geni essenziali</i> e <i>Screening dei nutrienti</i> senza knockout. I geni e i nutrienti che già fermano la crescita non sono combinazioni: sono essenziali da soli. Conserva gli elenchi.</li>
+  <li><b>Aggiungi la modifica genetica.</b> Aggiungi il knockout (o un knockdown parziale) del gene che ti interessa, o di un gene perso dalla tua linea cellulare, e simula. Se la crescita scende a zero, il gene è essenziale in questa cellula e non c'è nulla da combinare: torna alla linea di base.</li>
+  <li><b>Esegui lo screening sopra.</b> Premi di nuovo <i>Screening dei nutrienti</i>. Lo screening ora si fa con il knockout applicato, e ogni nutriente di cui la cellula non perturbata non ha bisogno ma questa sì è segnato <b>SL</b>; la percentuale grigia è l'obiettivo della cellula non perturbata senza quel nutriente. Fai lo stesso con <i>Screening dei geni essenziali</i> per trovare i geni che diventano essenziali accanto al knockout (di solito isoenzimi o vie parallele).</li>
+  <li><b>Leggi il meccanismo.</b> Salva la simulazione non perturbata come scenario e confrontala con quella del knockout (<a href="#it-compare">sezione 12</a>): la mappa mostra la via verso cui passa la cellula. Poi togli il nutriente dal terreno e confronta di nuovo, o guarda l'intervallo di flusso della reazione coinvolta (FVA, <a href="#it-fva">sezione 7</a>). Una previsione di cui sai spiegare il meccanismo vale più di una di cui non sai.</li>
+  <li><b>Verifica la robustezza.</b> Ripeti con un altro terreno (Plasmax o HPLM invece di DMEM), con e senza i flussi misurati, e nei tipi cellulari che vuoi confrontare (<a href="#it-ctxcompare">confrontare due tipi cellulari</a>). Una dipendenza che resiste a questi cambiamenti è un candidato migliore di una che compare in un solo scenario.</li>
+  <li><b>Confrontala con quanto è noto.</b> Confronta con i geni essenziali di DepMap e con la letteratura sul gene. Una dipendenza prevista dal modello e mai descritta è un'ipotesi; una in accordo con lavori pubblicati è un controllo.</li>
+  <li><b>Portala in laboratorio.</b> Coltiva le cellule con e senza il gene (knockout, o siRNA/CRISPR) nel terreno con e senza il nutriente, in un intervallo di concentrazioni, e verifica se la crescita cala solo dove dice il modello. Aggiungere il prodotto della via mancante dovrebbe ripristinarla.</li>
+</ol>
+<p class="res"><b>Esempio.</b> In <i>Standard + lipidi del siero</i> con l'obiettivo <i>Crescita senza la riserva di cofattori</i>: un knockout di <code>ASNS</code> (asparagina sintetasi) mantiene il 67 % della crescita, ma senza asparagina nel terreno la crescita scende allo 0 %, mentre la cellula non perturbata non ne ha bisogno (100 %). Lo stesso vale per <code>ASS1</code> e l'arginina e per <code>GLUL</code> e la glutamina. Due isoenzimi danno l'altro tipo di risultato: con <code>CDS2</code> spento, lo screening dei geni segna <code>CDS1</code> come SL, perché insieme portano l'unica via verso la CDP-diacilglicerolo.</p>
+<div class="note"><b>Limiti.</b> L'FBA presume che la cellula si riorganizzi perfettamente: una combinazione che non trova può esistere (regolazione, trasporto, tossicità, una funzione fuori dalla rete), e non ogni dipendenza della letteratura compare. Nello stesso scenario, <code>PHGDH</code> senza serina e <code>MTAP</code> senza metionina, proposte nelle cellule tumorali, <i>non</i> sono uscite: il modello trova un'altra via o il nutriente non è limitante lì. Tratta ogni SL come una previsione da verificare, non come un risultato. Se il knockout da solo ferma già la crescita, lo screening dei nutrienti non ha nulla da mostrare, e l'app lo dice.</div>
 
 <h2 id="it-compare">12. Confrontare due situazioni</h2>
 <p>La modalità di confronto mette affiancate due situazioni qualsiasi: due terreni o concentrazioni iniziali, un impulso o un cambio di terreno, un knockout, un tracciante diverso, o un modello modificato rispetto a quello pubblicato.</p>
@@ -757,7 +806,7 @@
 <ol>
   <li><b>Uno SMILES di reazione con mappa atomica</b> che incolli, con ogni copia stechiometrica scritta per esteso. Puoi crearne uno con RXNMapper, già installato per la pre-elaborazione: <code>tools/.venv/bin/python tools/map_reaction.py "substrates&gt;&gt;products"</code>. Funziona in locale. L'applicazione associa ogni molecola dello SMILES a un partecipante tramite lo scheletro, quindi cariche e ordini di legame possono differire.</li>
   <li><b>Regole automatiche</b>: lo stesso composto su entrambi i lati passa intero (trasporto, trasportatori). Una reazione pubblicata fatta degli stessi composti, per esempio una che hai copiato in un altro compartimento, presta la sua mappa.</li>
-  <li><b>Massima sottostruttura comune automatica</b>, lo stesso metodo greedy del ripiego della pre-elaborazione. È veloce ma chimicamente ingenuo. Nell'esempio seguente accoppia cinque atomi di un piruvato con l'acetoino, mentre RXNMapper prende correttamente due carboni da ciascun piruvato. Verificalo, oppure incolla invece uno SMILES mappato.</li>
+  <li><b>Massima sottostruttura comune automatica</b>, lo stesso metodo greedy del ripiego della pre-elaborazione. È veloce ma chimicamente ingenuo. Per l'acetoino formato da due piruvati, per esempio, accoppia cinque atomi di un piruvato con l'acetoino, mentre RXNMapper prende correttamente due carboni da ciascun piruvato. Verificalo, oppure incolla invece uno SMILES mappato.</li>
 </ol>
 <div class="note">Gli scambi che aggiungi sono esenti dalla regola «prodotti non misurati solo in tracce» dei flussi misurati (<a href="#it-measured">sezione 5</a>): li hai aggiunti per usarli. Se il fenotipo misurato deve includere il nuovo prodotto, aggiungilo a «Flussi di scambio misurati» con il suo tasso misurato.</div>
 <p>Le modifiche si salvano con la sessione o da sole (<code>model_edits.json</code>), e l'importazione le riapplica sul modello pubblicato. <code>model_edits_report.csv</code> elenca ogni modifica con i suoi controlli, per una sezione dei metodi.</p>
@@ -774,168 +823,9 @@
   <li>I cicli non si possono disegnare senza che qualche freccia punti verso l'alto; è normale.</li>
 </ul>
 
-<h2 id="it-experiments">15. Esperimenti in silico</h2>
-<p>Ogni esempio dà i passi e ciò che abbiamo ottenuto con Human-GEM, il terreno standard, i flussi misurati NCI-60 e il pFBA attivo (tutto predefinito). I tuoi numeri dovrebbero coincidere da vicino. Con questi valori predefiniti la cellula cresce a 0,0341 h⁻¹, assorbe 0,742 mmol/gDW/h di glucosio e secerne 1,35 di lattato. I nomi dei pulsanti corrispondono all'interfaccia in italiano.</p>
-
-<div class="exp">
-<h3>A. Knockout di un enzima</h3>
-<ol>
-  <li>In «Knockout / knockdown», scrivi <code>ASNS</code> (asparagina sintetasi) e scegli il gene.</li>
-  <li>Imposta «Mostra» su «Solo flusso variato».</li>
-</ol>
-<p class="res"><b>Risultato.</b> La crescita cala solo di poco, da 0,0341 a 0,0333 h⁻¹ (−2 %): le cellule misurate assorbono già asparagina dal terreno, e ciò copre la maggior parte del fabbisogno. Imposta i flussi misurati su «Nessuno» e confronta.</p>
-<p class="res"><b>Confronta con:</b> <code>PDHB</code> (piruvato deidrogenasi): crescita invariata, ma circa 150 reazioni vengono reindirizzate. <code>FASN</code>, <code>HMGCR</code> o <code>CAD</code>: la crescita si ferma, non c'è alternativa. <code>GAPDH</code>: nessun effetto, perché il modello ha un isoenzima (GAPDHS).</p>
-</div>
-
-<div class="exp">
-<h3>B. Knockout di un trasportatore</h3>
-<ol>
-  <li>Fai il knockout del gene <code>SLC2A1</code> (GLUT1). L'elenco mostra 2/7: solo due delle sue sette reazioni dipendono unicamente da esso.</li>
-  <li>Ora toglilo e fai il knockout della reazione <code>MAR05029</code> (trasporto facilitato del glucosio, catalizzato da tutte le isoforme GLUT).</li>
-</ol>
-<p class="res"><b>Risultato.</b> In entrambi i casi la crescita non cambia e l'assorbimento di glucosio prosegue ai 0,742 mmol/gDW/h misurati: il modello ha ancora altre reazioni di trasporto del glucosio, come i simportatori accoppiati al sodio. Per privare davvero la cellula di glucosio, porta la sua concentrazione a 0.</p>
-<p class="res"><b>Lezione.</b> Un modello generico contiene tutti i trasportatori dell'organismo. Una linea cellulare reale ne esprime solo alcuni.</p>
-</div>
-
-<div class="exp">
-<h3>C. Tracciare il <sup>13</sup>C del glucosio e leggere gli isotopologhi</h3>
-<ol>
-  <li>Premi ⚛ accanto al glucosio, clicca «Tutti i C», applica.</li>
-  <li>Cerca <code>pyruvate</code>, poi <code>citrate</code>, e guarda «Isotopologhi» nel pannello destro. Usa le schede dei compartimenti per confrontare citosol e mitocondrio.</li>
-</ol>
-<p class="res"><b>Risultato.</b> Il lattato è 96 % M+3. Il piruvato mitocondriale è circa 52 % M+3 e 41 % M+0: unità intere di tre carboni marcate dal glucosio, diluite da piruvato non marcato prodotto da amminoacidi. Il citrato mitocondriale è circa 49 % M+2 e 38 % M+0; l'M+2 è la firma dell'acetil-CoA marcato che entra nel ciclo di Krebs. Il fumarato è circa 8 % M+2. Il riepilogo mostra che l'87 % del carbonio marcato esce come lattato.</p>
-<p class="res"><b>Variante.</b> Togli la marcatura del glucosio e marca invece la glutammina («Tutti i C»). Il glutammato è 100 % M+5 e il fumarato 86 % M+4 (ciclo di Krebs ossidativo). Il citrato mitocondriale è circa 51 % M+4 e 35 % M+6: l'M+6 viene dalla carbossilazione riduttiva del 2-ossoglutarato M+5 con CO<sub>2</sub> a sua volta marcata dall'ossidazione della glutammina.</p>
-</div>
-
-<div class="exp">
-<h3>D. Tracciare l'azoto</h3>
-<ol>
-  <li>Premi ⚛ accanto alla glutammina, clicca «Tutti gli N», applica.</li>
-  <li>Imposta «Mostra» su «Solo marcati» e passa alla vista cellula.</li>
-</ol>
-<p class="res"><b>Risultato.</b> La marcatura compare in glutammato, aspartato, alanina e nei nucleotidi, mostrando quali vie prendono il loro azoto dalla glutammina. Glutammato e aspartato citosolici sono circa 95 % M+1 e l'alanina 100 % M+1.</p>
-</div>
-
-<div class="exp">
-<h3>E. Guardare il terreno esaurirsi</h3>
-<ol>
-  <li>Passa a «Dinamico». Mantieni 24 h e 0,5 gDW/L.</li>
-  <li>Al termine, trascina il cursore temporale e guarda «Terreno nel tempo» nel riepilogo.</li>
-</ol>
-<p class="res"><b>Risultato.</b> La biomassa raddoppia (0,50 → 1,00 gDW/L). Al tasso di assorbimento misurato il glucosio si esaurisce tra le 9 e le 13 h, glutammina e colina verso le 18 h. Da lì in poi i flussi misurati non si possono più rispettare e vengono rilassati (la barra di stato lo segnala), e la crescita rallenta da 0,0341 a 0,018 h⁻¹ alle 24 h. L'FBA è stato risolto 8 volte.</p>
-<p class="res"><b>Variante.</b> Passa a Plasmax: con la sua glutammina fisiologica (0,65 mM) e la vitamina B12, la crescita si ferma verso le 9 h. Oppure porta la biomassa iniziale a 2 gDW/L per vedere l'esaurimento in poche ore.</p>
-</div>
-
-<div class="exp">
-<h3>F. Massimizzare un antiossidante: il glutatione</h3>
-<ol>
-  <li>In «Obiettivo cellulare», scegli «Massima sintesi di glutatione» (equivale a cercare <code>MAR09351</code>, «Exchange of GSH», e lasciare «Massimizza»).</li>
-  <li>Leggi il valore dell'obiettivo e l'elenco degli assorbimenti.</li>
-  <li>Porta la cistina, poi la cisteina, a 1 mM.</li>
-</ol>
-<p class="res"><b>Risultato.</b> La cellula può esportare al massimo 0,0201 mmol/gDW/h di glutatione: lo zolfo è limitante, perché cisteina, metionina e cistina sono assorbite al massimo. Con cistina 1 mM il massimo sale a 0,0226, e con anche cisteina 1 mM a 0,0250.</p>
-<p class="res"><b>Trappola.</b> Se massimizzi invece la reazione di <em>sintesi</em> (<code>MAR04326</code>), ottieni 6,5 mmol/gDW/h: il modello produce e degrada glutatione in un ciclo, bruciando ATP. Per chiedere «quanto può produrre la cellula», massimizza l'esportazione del prodotto, non una reazione interna.</p>
-<p class="res"><b>Nota.</b> La crescita non è più l'obiettivo, quindi la cellula non cresce in questa simulazione. Lo stesso approccio vale per altri prodotti, per esempio urato o taurina: cerca «Exchange of …».</p>
-</div>
-
-<div class="exp">
-<h3>G. Poco ossigeno</h3>
-<ol>
-  <li>Porta l'O<sub>2</sub> da 0,2 a 0,0003 mM.</li>
-</ol>
-<p class="res"><b>Risultato.</b> La crescita cala da 0,0341 a 0,0209 h⁻¹. L'assorbimento di glucosio sale a 0,95 mmol/gDW/h e la secrezione di lattato a 1,42, il massimo dei loro intervalli misurati: la cellula si appoggia sulla glicolisi per l'ATP. A 0,0001 mM la crescita scende a 0,0098 h⁻¹. Senza alcun ossigeno il modello non può crescere, perché alcuni componenti della biomassa richiedono O<sub>2</sub> per essere prodotti.</p>
-<p class="res"><b>Confronta.</b> Con i flussi misurati disattivati, lo stesso ossigeno basso fa secernere al modello succinato invece di lattato: entrambi smaltiscono l'eccesso di potere riducente, e l'FBA da solo non ha motivo di preferire quello usato dalle cellule reali.</p>
-</div>
-
-<div class="exp">
-<h3>H. Confrontare terreni</h3>
-<ol>
-  <li>Alterna il selettore del terreno tra Standard, Plasmax e HPLM.</li>
-</ol>
-<p class="res"><b>Risultato.</b> Crescita: 0,0341 h⁻¹ in Standard e Plasmax, 0,0152 h⁻¹ in HPLM. Con i flussi misurati attivi, entrambi i terreni danno gli stessi scambi misurati. HPLM è limitato dal pantotenato (1,05 µM, contro 4,2 µM in Plasmax), che serve alla cellula per il CoA: con il pantotenato di Plasmax, anche HPLM cresce a 0,0341. Questo limite dipende dalla cinetica di assorbimento assunta. Con i flussi misurati disattivati, la crescita è 0,0370, 0,0238 e 0,0152 h⁻¹.</p>
-</div>
-
-<div class="exp">
-<h3>I. Togliere la glutammina</h3>
-<ol>
-  <li>Porta la glutammina a 0.</li>
-</ol>
-<p class="res"><b>Risultato.</b> L'assorbimento misurato di glutammina appare barrato in «Flussi di scambio misurati»: non si applica più. La crescita cala da 0,0341 a 0,0295 h⁻¹, e serina e amminoacidi essenziali vengono assorbiti più in fretta. La rete può produrre tutto ciò di cui ha bisogno senza glutammina. Molte cellule in coltura non ci riescono — un promemoria che l'FBA mostra la capacità, non la regolazione.</p>
-</div>
-
-<div class="exp">
-<h3>J. Un impulso di marcatura durante la simulazione</h3>
-<ol>
-  <li>Passa a «Dinamico». In «Eventi programmati», cerca <code>glucose</code>: compare un evento alle 4 h che aggiunge 5,5 mM.</li>
-  <li>Premi ⚛ sull'evento, clicca «Tutti i C», applica. Premi «Simula».</li>
-  <li>Cerca <code>glucose-6-phosphate</code>, sposta il cursore temporale e premi «Mostra nel tempo».</li>
-</ol>
-<p class="res"><b>Risultato.</b> Fino all'ora 4 non c'è marcatura: il pannello mostra l'abbondanza naturale. All'ora 4 il glucosio del terreno salta da 3,9 a 9,4 mM, di cui 5,5 mM marcati. Il glucosio 6-fosfato diventa allora circa 60 % M+6 e 40 % M+0 — molecole interamente marcate o interamente non marcate, mai una miscela — e il piruvato circa 55 % M+3. Più avanti la marcatura si diluisce: circa 30 % M+2 nel citrato mitocondriale e 5 % M+2 nel fumarato due ore dopo l'impulso.</p>
-</div>
-
-<div class="exp">
-<h3>K. Impulso e chase</h3>
-<ol>
-  <li>Mantieni l'impulso dell'esempio J e premi «+ cambia l'intero terreno». Imposta quell'evento alle 12 h e lascia il terreno standard.</li>
-  <li>Simula e segui il glucosio 6-fosfato con «Mostra nel tempo».</li>
-</ol>
-<p class="res"><b>Risultato.</b> La marcatura sale dopo l'ora 4 e viene lavata via dopo l'ora 12: due ore dopo il chase, glucosio 6-fosfato, piruvato, citrato e fumarato tornano tutti a M+0. I pool più lenti conservano la marcatura più a lungo; confrontare la velocità con cui diversi metaboliti la perdono è lo scopo di un chase. La simulazione richiede circa un minuto.</p>
-</div>
-
-<div class="exp">
-<h3>L. Confrontare normossia e ipossia, isotopologo per isotopologo</h3>
-<ol>
-  <li>Marca il glucosio («Tutti i C»). In «Confronta», salva il risultato come <code>Control</code>.</li>
-  <li>Porta l'O<sub>2</sub> a 0,0003 mM e scegli «Control» nell'elenco degli scenari.</li>
-  <li>Leggi il riepilogo, imposta «Mostra» su «Marcatura variata», poi apri <code>citrate</code> e <code>fumarate</code> mitocondriali.</li>
-</ol>
-<p class="res"><b>Risultato.</b> La crescita passa da 0,0341 a 0,0209 h⁻¹ (−39 %), l'assorbimento di glucosio da 0,742 a 0,948 e quello di O<sub>2</sub> da 0,359 a 0,142 mmol/gDW/h. Le barre appaiate mostrano il ciclo di Krebs molto più marcato. Il citrato mitocondriale passa da 48 % M+2 / 5 % M+4 a 41 % M+2, 25 % M+4, 20 % M+5 e 13 % M+6. Il fumarato passa da 88 % a 42 % M+0, con la comparsa di M+2, M+3 e M+4. Il fumarato M+3 è la firma della carbossilazione del piruvato. Il citrato da M+4 a M+6 si forma quando l'ossalacetato marcato incontra acetil-CoA marcato.</p>
-</div>
-
-<div class="exp">
-<h3>M. Aggiungere una via eterologa: l'acetoino</h3>
-<ol>
-  <li>Premi ✎ Modifica modello → + Metabolita → nuovo composto <code>acetoin</code>, compartimento c, SMILES <code>CC(O)C(C)=O</code>, Leggi struttura (C4H8O2), Salva.</li>
-  <li>+ Reazione: substrati 2 <code>pyruvate</code> [c] e 1 <code>H+</code> [c]; prodotti 1 acetoino [c] e 2 <code>CO2</code> [c]; GPR <code>alsS and alsD</code> (acetolattato sintasi e decarbossilasi batteriche, aggregate). Per la mappa atomica, scegli «SMILES di reazione con mappa atomica» e incolla l'output di <code>tools/map_reaction.py</code> (mostrato nel test <code>tools/test_edits.mjs</code>).</li>
-  <li>I controlli del modello dicono ora che l'acetoino è un vicolo cieco. Aggiungi l'acetoino nel compartimento e (+ In un altro compartimento), un trasporto (acetoino [c] ⇌ acetoino [e], reversibile: la sua mappa atomica si trova automaticamente) e uno scambio (acetoino [e] da solo, 0 … 1000).</li>
-  <li>Marca il glucosio. Massimizza il nuovo scambio come obiettivo.</li>
-</ol>
-<p class="res"><b>Risultato.</b> Con la crescita come obiettivo la via non porta flusso: costa carbonio e non dà nulla alla cellula. Massimizzare l'esportazione di acetoino dà 0,98 mmol/gDW/h. L'acetoino è 58 % M+4, 37 % M+2 e 5 % M+0, esattamente ciò che danno due piruvati indipendenti al 76 % M+3 (0,76² = 0,58; 2 × 0,76 × 0,23 = 0,35). La mappa MCS automatica avrebbe mappato solo 3 dei 4 carboni dell'acetoino da un solo piruvato: usa uno SMILES mappato quando le posizioni contano.</p>
-</div>
-
-<div class="exp">
-<h3>N. Togliere un enzima dal modello</h3>
-<ol>
-  <li>Salva come scenario il risultato predefinito con un tracciante di glucosio.</li>
-  <li>In modalità di modifica, rimuovi le quattro reazioni della L-lattato deidrogenasi <code>MAR04280</code>, <code>MAR04281</code>, <code>MAR04388</code> e <code>MAR06018</code> (cercale in «Rimuovi una reazione o un metabolita…»). Confronta con lo scenario.</li>
-</ol>
-<p class="res"><b>Risultato.</b> La crescita non cambia, ma la secrezione di lattato scende da 1,35 a 0,94 mmol/gDW/h, il minimo dell'intervallo misurato: l'L-lattato è ancora prodotto da vie minori. La cellula brucia il resto del suo piruvato, quindi l'assorbimento di ossigeno sale da 0,36 a 0,82. Il citrato mitocondriale acquista M+4–M+6 e il fumarato scende da 88 % a 47 % M+0. Un knockout del solo <code>LDHA</code> lascerebbe queste reazioni agli isoenzimi delle loro regole GPR. Rimuovere le reazioni elimina il passo qualunque sia l'enzima che lo catalizza.</p>
-</div>
-
-<h3 id="it-screen-nutrients">O. Un flusso di lavoro per cercare dipendenze gene–nutriente e coppie di geni</h3>
-<p>Alcuni geni sono dispensabili e alcuni nutrienti sono dispensabili, ma una cellula priva del gene può avere bisogno del nutriente (la sua sintesi era l'alternativa a prenderlo dal terreno), oppure due geni possono servire insieme (due vie verso lo stesso prodotto). Sono combinazioni <b>letali sintetiche</b>. L'app può cercarle in una linea cellulare e dare un elenco breve di previsioni da verificare in laboratorio. I passi usano gli screening della <a href="#it-screen">sezione 11</a>.</p>
-<ol>
-  <li><b>Descrivi le tue cellule.</b> Scegli il <i>Tipo cellulare</i> (una linea cellulare, o il tuo RNA-seq), il <i>Terreno</i> corrispondente alla tua coltura (per esempio RPMI 1640 o DMEM, oppure <i>Standard + lipidi del siero</i> se il terreno contiene siero) e i flussi misurati, se li hai. Per l'essenzialità usa l'obiettivo <i>Crescita senza la riserva di cofattori</i> (<a href="#it-depmap">sezione 4</a>). Premi Simula e controlla che la crescita sia plausibile.</li>
-  <li><b>Linea di base.</b> Premi <i>Screening dei geni essenziali</i> e <i>Screening dei nutrienti</i> senza knockout. I geni e i nutrienti che già fermano la crescita non sono combinazioni: sono essenziali da soli. Conserva gli elenchi.</li>
-  <li><b>Aggiungi la modifica genetica.</b> Aggiungi il knockout (o un knockdown parziale) del gene che ti interessa, o di un gene perso dalla tua linea cellulare, e simula. Se la crescita scende a zero, il gene è essenziale in questa cellula e non c'è nulla da combinare: torna alla linea di base.</li>
-  <li><b>Esegui lo screening sopra.</b> Premi di nuovo <i>Screening dei nutrienti</i>. Lo screening ora si fa con il knockout applicato, e ogni nutriente di cui la cellula non perturbata non ha bisogno ma questa sì è segnato <b>SL</b>; la percentuale grigia è l'obiettivo della cellula non perturbata senza quel nutriente. Fai lo stesso con <i>Screening dei geni essenziali</i> per trovare i geni che diventano essenziali accanto al knockout (di solito isoenzimi o vie parallele).</li>
-  <li><b>Leggi il meccanismo.</b> Salva la simulazione non perturbata come scenario e confrontala con quella del knockout (<a href="#it-compare">sezione 12</a>): la mappa mostra la via verso cui passa la cellula. Poi togli il nutriente dal terreno e confronta di nuovo, o guarda l'intervallo di flusso della reazione coinvolta (FVA, <a href="#it-fva">sezione 7</a>). Una previsione di cui sai spiegare il meccanismo vale più di una di cui non sai.</li>
-  <li><b>Verifica la robustezza.</b> Ripeti con un altro terreno (Plasmax o HPLM invece di DMEM), con e senza i flussi misurati, e nei tipi cellulari che vuoi confrontare (<a href="#it-ctxcompare">confrontare due tipi cellulari</a>). Una dipendenza che resiste a questi cambiamenti è un candidato migliore di una che compare in un solo scenario.</li>
-  <li><b>Confrontala con quanto è noto.</b> Confronta con i geni essenziali di DepMap e con la letteratura sul gene. Una dipendenza prevista dal modello e mai descritta è un'ipotesi; una in accordo con lavori pubblicati è un controllo.</li>
-  <li><b>Portala in laboratorio.</b> Coltiva le cellule con e senza il gene (knockout, o siRNA/CRISPR) nel terreno con e senza il nutriente, in un intervallo di concentrazioni, e verifica se la crescita cala solo dove dice il modello. Aggiungere il prodotto della via mancante dovrebbe ripristinarla.</li>
-</ol>
-<p class="res"><b>Esempio.</b> In <i>Standard + lipidi del siero</i> con l'obiettivo <i>Crescita senza la riserva di cofattori</i>: un knockout di <code>ASNS</code> (asparagina sintetasi) mantiene il 67 % della crescita, ma senza asparagina nel terreno la crescita scende allo 0 %, mentre la cellula non perturbata non ne ha bisogno (100 %). Lo stesso vale per <code>ASS1</code> e l'arginina e per <code>GLUL</code> e la glutamina. Due isoenzimi danno l'altro tipo di risultato: con <code>CDS2</code> spento, lo screening dei geni segna <code>CDS1</code> come SL, perché insieme portano l'unica via verso la CDP-diacilglicerolo.</p>
-<div class="note"><b>Limiti.</b> L'FBA presume che la cellula si riorganizzi perfettamente: una combinazione che non trova può esistere (regolazione, trasporto, tossicità, una funzione fuori dalla rete), e non ogni dipendenza della letteratura compare. Nello stesso scenario, <code>PHGDH</code> senza serina e <code>MTAP</code> senza metionina, proposte nelle cellule tumorali, <i>non</i> sono uscite: il modello trova un'altra via o il nutriente non è limitante lì. Tratta ogni SL come una previsione da verificare, non come un risultato. Se il knockout da solo ferma già la crescita, lo screening dei nutrienti non ha nulla da mostrare, e l'app lo dice.</div>
-
-<h3>Altre idee</h3>
-<ul>
-  <li><b>Titolare un knockdown</b>: aggiungi <code>FASN</code> (il suo knockout ferma la crescita) e sposta il cursore da 100 % a 0 % per vedere dove la crescita comincia a calare.</li>
-  <li><b>Misurato contro FBA libero</b>: ripeti un esperimento qualsiasi con «Flussi di scambio misurati» su «Nessuno» e confronta.</li>
-  <li><b>Trovare nutrienti essenziali</b>: premi <i>Screening dei nutrienti</i> per togliere i componenti del terreno uno alla volta e vedere quali fermano la crescita; con un knockout applicato trova i nutrienti di cui ha bisogno solo quella cellula (<a href="#it-screen-nutrients">esperimento O</a>).</li>
-  <li><b>Traccianti posizionali</b>: marca solo il carbonio 1 del glucosio e guarda quanto se ne perde come CO<sub>2</sub> nella via dei pentoso fosfati.</li>
-  <li><b>Fornire un intermedio</b>: inietta citrato citosolico o succinato mitocondriale e guarda che cosa ne fa la cellula.</li>
-  <li><b>Combinare</b>: un tracciante più un knockout mostra come la marcatura viene reindirizzata.</li>
-</ul>
+<h2 id="it-experiments">15. Esempi svolti</h2>
+<p>Il pulsante <b>Esempi</b>, in alto nell'applicazione, apre esempi svolti, ciascuno costruito su un esperimento pubblicato. Un esempio carica il modello, il terreno, il tipo cellulare e i dati dello studio e lo percorre passo per passo: la domanda, dove va ogni dato e in quale formato, una previsione da fare prima di guardare, che cosa dà il modello, come si confronta con le misure e che cosa l'analisi non può mostrare. Insieme coprono la marcatura isotopica, le velocità del terreno esausto, la metabolomica intracellulare, l'RNA-seq e i regolatori, la proteomica, la termodinamica, le colture dinamiche, i knockout e la modifica del modello, in cellule umane, lievito, <i>E. coli</i> e <i>Drosophila</i>.</p>
+<p>Le sezioni precedenti spiegano i metodi usati dagli esempi. Per un giro dell'interfaccia stessa, premi <b>Tour guidato</b>.</p>
 
 <h2 id="it-download">16. Scaricare i risultati</h2>
 <p>«Scarica» apre un elenco di tutto ciò che il risultato attuale può fornire. Spunta ciò che vuoi; ricevi un unico <code>.zip</code> con un <code>README.txt</code> che descrive ogni file. Le tabelle sono CSV (si aprono con qualsiasi foglio di calcolo), i grafici sono SVG (vettoriali, modificabili) e la mappa è un PNG di ciò che è sullo schermo.</p>
@@ -969,7 +859,7 @@
 <h2 id="it-limits">17. Limiti</h2>
 <ul>
   <li><b>Niente cinetica né regolazione.</b> Le concentrazioni fissano solo i limiti di assorbimento. Livelli enzimatici, allosteria e segnalazione sono assenti.</li>
-  <li><b>Una cellula generica.</b> Human-GEM contiene ogni reazione nota in qualsiasi tessuto umano. Un tipo cellulare specifico ne esprime un sottoinsieme; l'applicazione non costruisce ancora modelli tessuto-specifici.</li>
+  <li><b>Una cellula generica.</b> Human-GEM contiene ogni reazione nota in qualsiasi tessuto umano. Un tipo cellulare specifico ne esprime un sottoinsieme. I tipi cellulari (<a href="#it-contexts">sezione 6</a>) spengono gli enzimi il cui mRNA non è rilevato, ma spesso restano trasportatori ridondanti: il knockout di GLUT1 (<code>SLC2A1</code>) lascia invariata la captazione di glucosio, perché il modello conserva altri trasportatori del glucosio, come i simportatori accoppiati al sodio.</li>
   <li><b>Ottimi alternativi.</b> Più schemi di flusso possono dare la stessa crescita. Il pFBA ne sceglie uno; piccole «variazioni» dopo un knockout possono essere un'alternativa ugualmente buona e non un effetto reale.</li>
   <li><b>I flussi misurati sono un fenotipo medio.</b> Sono la mediana di 59 linee tumorali in RPMI-1640, convertita con una massa cellulare media. Non sono il fenotipo di nessuna linea in particolare, e vengono mantenuti quando cambi terreno.</li>
   <li><b>Le cinetiche di assorbimento sono stime approssimative.</b> Fissano comunque l'assorbimento dei componenti del terreno non misurati, e con i flussi misurati disattivati fissano tutto.</li>
@@ -1101,6 +991,12 @@
   <li>Csete ME, Doyle JC. Bow ties, metabolism and disease. <i>Trends Biotechnol.</i> 2004; 22:446–450 (bow-tie interpretation: conserved core, plug-and-play periphery). <a href="https://doi.org/10.1016/j.tibtech.2004.07.007" target="_blank" rel="noopener">doi:10.1016/j.tibtech.2004.07.007</a></li>
   <li>Minkevich IG, Eroshin VK. Productivity and heat generation of fermentation under oxygen limitation. <i>Folia Microbiol.</i> 1973; 18:376–385 (degree of reduction, original derivation). <a href="https://doi.org/10.1007/BF02875932" target="_blank" rel="noopener">doi:10.1007/BF02875932</a></li>
   <li>Roels JA. Application of macroscopic principles to microbial metabolism. <i>Biotechnol. Bioeng.</i> 1980; 22:2457–2514 (generalized degree of reduction γ, the form used by the orientation index). <a href="https://doi.org/10.1002/bit.260221202" target="_blank" rel="noopener">doi:10.1002/bit.260221202</a></li>
+  <li>Obayashi T, Kodate S, Hibara H, Kagaya Y, Kinoshita K. COXPRESdb v8: an animal gene coexpression database navigating from a global view to detailed investigations. <i>Nucleic Acids Res.</i> 2023; 51:D80–D87 (co-expression networks for human, mouse, rat, zebrafish, fly, worm and yeast; CC BY 4.0). <a href="https://doi.org/10.1093/nar/gkac983" target="_blank" rel="noopener">doi:10.1093/nar/gkac983</a></li>
+  <li>Lamoureux CR, Decker KT, Sastry AV, et al. A multi-scale expression and regulation knowledge base for <i>Escherichia coli</i>. <i>Nucleic Acids Res.</i> 2023; 51:10176–10193 (PRECISE-1K co-expression network and 162 iModulons; MIT). <a href="https://doi.org/10.1093/nar/gkad750" target="_blank" rel="noopener">doi:10.1093/nar/gkad750</a></li>
+  <li>Sastry AV, Gao Y, Szubin R, et al. The <i>Escherichia coli</i> transcriptome mostly consists of independently regulated modules. <i>Nat. Commun.</i> 2019; 10:5536 (iModulon ICA decomposition). <a href="https://doi.org/10.1038/s41467-019-13483-w" target="_blank" rel="noopener">doi:10.1038/s41467-019-13483-w</a></li>
+  <li>Cowen L, Ideker T, Raphael BJ, Sharan R. Network propagation: a universal amplifier of genetic associations. <i>Nat. Rev. Genet.</i> 2017; 18:551–562 (random walk with restart). <a href="https://doi.org/10.1038/nrg.2017.38" target="_blank" rel="noopener">doi:10.1038/nrg.2017.38</a></li>
+  <li>Efron B. Large-scale simultaneous hypothesis testing: the choice of a null hypothesis. <i>J. Am. Stat. Assoc.</i> 2004; 99:96–104 (empirical null rescaling). <a href="https://doi.org/10.1198/016214504000000089" target="_blank" rel="noopener">doi:10.1198/016214504000000089</a></li>
+  <li>Blondel VD, Guillaume JL, Lambiotte R, Lefebvre E. Fast unfolding of communities in large networks. <i>J. Stat. Mech.</i> 2008; P10008; Traag VA, Waltman L, van Eck NJ. From Louvain to Leiden: guaranteeing well-connected communities. <i>Sci. Rep.</i> 2019; 9:5233 (co-expression modules). <a href="https://doi.org/10.1038/s41598-019-41695-z" target="_blank" rel="noopener">doi:10.1038/s41598-019-41695-z</a></li>
 </ul>
 <h2 id="it-cite">20. Citazione e contatti</h2>
 <p>MetfluxLive è in attesa di pubblicazione. Quando l'articolo sarà pubblicato, il suo riferimento comparirà qui.</p>

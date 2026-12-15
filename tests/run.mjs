@@ -20,6 +20,8 @@ const SUITES = [
   "test_contexts.mjs",
   "test_session.mjs",
   "test_regulons.mjs",
+  "test_rescache.mjs",
+  "test_coexpression.mjs",
   "test_proteomics.mjs",
   "test_media_objectives.mjs",
 ];

@@ -15,6 +15,7 @@
 import { fdr, studentTP } from "./metcontrast.js";
 import { REDOX_PAIRS } from "./flows.js";
 import { gprActivity } from "./gpr.js";
+import { geneKey } from "./genekey.js";
 import { classifyBottlenecksMultiLayer } from "./proteomics.js";
 
 const mean = (a) => a.reduce((s, x) => s + x, 0) / a.length;
@@ -22,44 +23,54 @@ const median = (a) => { const s = [...a].sort((x, y) => x - y); const h = s.leng
 
 // ---------------------------------------------------------------- GPR parsing ----
 /**
- * Split a GPR string into top-level `or`-separated isoenzyme clauses and their `and`-subunit genes.
- * Returns Map<geneSymbol, weight> where:
- *   - redundant isoenzymes (`or`) split weight as 1 / nActiveBranches
- *   - complex subunits (`and`) share weight as 1 / sqrt(nSubunits) per active branch
- * When `offGenes` (Set of lowercase gene symbols/ids) is supplied, branches containing an off gene are
- * dropped if at least one active branch remains.
+ * Gene weights of a GPR rule, read as a tree (nested parentheses included). Returns Map<geneSymbol, weight>:
+ *   - alternatives (`or`: isoenzymes) split the weight of their node as 1 / nActiveAlternatives
+ *   - parts (`and`: complex subunits) each get the weight of their node / sqrt(nParts)
+ * For a flat rule ("A or (B and C)") this is the classic 1 / nBranches · 1 / sqrt(nSubunits); for a nested one
+ * ("(A or B) and C") it equals the same rule expanded into its branches (A·C, B·C), without the expansion.
+ * When `offGenes` (Set of lowercase gene symbols/ids) is supplied, an alternative that cannot work with those genes
+ * off is dropped if at least one other can.
  */
 export function gprGeneWeights(gpr, offGenes = null) {
   const weights = new Map();
   if (!gpr || !String(gpr).trim()) return weights;
-  const s = String(gpr).trim();
-  // Split on top-level `or` (outside parentheses)
-  const branches = [];
-  let depth = 0, cur = "";
-  const tokens = s.match(/\(|\)|\band\b|\bor\b|[^\s()]+/gi) || [];
-  for (const tok of tokens) {
-    if (tok === "(") { depth++; cur += " ( "; }
-    else if (tok === ")") { depth = Math.max(0, depth - 1); cur += " ) "; }
-    else if (depth === 0 && tok.toLowerCase() === "or") {
-      if (cur.trim()) branches.push(cur.trim());
-      cur = "";
-    } else cur += " " + tok;
+  const toks = String(gpr).trim().match(/\(|\)|\band\b|\bor\b|[^\s()]+/gi) || [];
+  let pos = 0;
+  const isOp = (t, op) => t !== undefined && t.toLowerCase() === op;
+  // a node of one operator absorbs children of the same operator: "(A and B) and C" is one complex of three
+  const node = (op, kids) => { kids = kids.filter(Boolean).flatMap((k) => (k.op === op ? k.kids : [k])); return kids.length > 1 ? { op, kids } : kids[0] || null; };
+  const parseAtom = () => {
+    const t = toks[pos];
+    if (t === "(") { pos++; const n = parseOr(); if (toks[pos] === ")") pos++; return n; }
+    if (t === ")" || isOp(t, "and") || isOp(t, "or")) { pos++; return null; }
+    pos++; return { gene: t };
+  };
+  const parseAnd = () => {
+    const kids = [parseAtom()];
+    while (isOp(toks[pos], "and")) { pos++; kids.push(parseAtom()); }
+    return node("and", kids);
+  };
+  function parseOr() {
+    const kids = [parseAnd()];
+    while (isOp(toks[pos], "or")) { pos++; kids.push(parseAnd()); }
+    return node("or", kids);
   }
-  if (cur.trim()) branches.push(cur.trim());
-
-  const parsed = branches.map((br) => {
-    const genes = [...new Set((br.match(/[^\s()]+/g) || []).filter((t) => !/^(and|or)$/i.test(t)))];
-    const hasOff = offGenes ? genes.some((g) => offGenes.has(g.toLowerCase())) : false;
-    return { genes, hasOff };
-  }).filter((b) => b.genes.length > 0);
-  if (!parsed.length) return weights;
-
-  const active = parsed.some((b) => !b.hasOff) ? parsed.filter((b) => !b.hasOff) : parsed;
-  const invB = 1 / active.length;
-  for (const br of active) {
-    const subW = invB / Math.sqrt(br.genes.length);
-    for (const g of br.genes) weights.set(g, (weights.get(g) || 0) + subW);
-  }
+  const top = [];
+  while (pos < toks.length) { const at = pos; top.push(parseOr()); if (pos === at || toks[pos] === ")") pos++; } // stray ")" skipped
+  const root = node("or", top);
+  if (!root) return weights;
+  const dead = (n) => (n.gene ? !!offGenes?.has(n.gene.toLowerCase()) : n.op === "and" ? n.kids.some(dead) : n.kids.every(dead));
+  const assign = (n, w) => {
+    if (n.gene) { weights.set(n.gene, (weights.get(n.gene) || 0) + w); return; }
+    if (n.op === "or") {
+      const alive = offGenes ? n.kids.filter((k) => !dead(k)) : n.kids, use = alive.length ? alive : n.kids;
+      for (const k of use) assign(k, w / use.length);
+      return;
+    }
+    const seen = new Set(), parts = n.kids.filter((k) => !k.gene || (!seen.has(k.gene) && seen.add(k.gene)));
+    for (const k of parts) assign(k, w / Math.sqrt(parts.length));
+  };
+  assign(root, 1);
   return weights;
 }
 
@@ -142,19 +153,37 @@ export function reactionToGeneEvidence(model, net, fcByBase, qByBase, opts = {})
  * @param opts { minTargets = 3, metabolicOnly = false }
  * @returns sorted array of { tf, score, r, p, q, nObs, nTotal, coverage, dir, targets }
  */
+/**
+ * Genes known only through dual edges. A dual edge (sign 0, RegulonDB "-+": activated or repressed depending on
+ * conditions) carries no direction, so it takes no part in the signed score, and a gene that has nothing but dual
+ * edges stays out of the regression universe too: the score is the one the signed network alone gives.
+ */
+const DUAL_ONLY = new WeakMap();
+function dualOnlyFlags(regulons) {
+  let f = DUAL_ONLY.get(regulons);
+  if (f) return f;
+  const st = new Uint8Array(regulons.genes.length);   // bit 1: a signed edge, bit 2: a dual edge
+  for (const [, flat] of regulons.tfs) for (let k = 0; k < flat.length; k += 2) st[flat[k]] |= flat[k + 1] !== 0 ? 1 : 2;
+  f = st.map((x) => (x === 2 ? 1 : 0));
+  DUAL_ONLY.set(regulons, f);
+  return f;
+}
+
 export function ulm(regulons, valueByGene, { minTargets = 3, metabolicOnly = false } = {}) {
   if (!regulons?.tfs?.length || !valueByGene?.size) return [];
   const limit = metabolicOnly ? regulons.nMet : regulons.genes.length;
+  const dualOnly = dualOnlyFlags(regulons);
   // Build case-insensitive lookup of supplied gene values
   const valLow = new Map();
   for (const [g, v] of valueByGene) {
-    if (Number.isFinite(v)) valLow.set(String(g).trim().toLowerCase(), v);
+    if (Number.isFinite(v)) valLow.set(geneKey(g), v);
   }
   // Map regulon gene index -> y value (only for genes present in valueByGene)
   const yByIdx = new Map();
   let sumY = 0, sumY2 = 0;
   for (let i = 0; i < limit; i++) {
-    const v = valLow.get(regulons.genes[i].toLowerCase());
+    if (dualOnly[i]) continue;
+    const v = valLow.get(geneKey(regulons.genes[i]));
     if (v !== undefined) {
       yByIdx.set(i, v);
       sumY += v;
@@ -170,11 +199,12 @@ export function ulm(regulons, valueByGene, { minTargets = 3, metabolicOnly = fal
   const df = N - 2;
   const out = [];
   for (const [tf, flat] of regulons.tfs) {
-    let nTotal = 0, nObs = 0, sumX = 0, sumX2 = 0, sumXY = 0;
+    let nTotal = 0, nObs = 0, sumX = 0, sumX2 = 0, sumXY = 0, nDual = 0;
     const targets = [];
     for (let k = 0; k < flat.length; k += 2) {
       const gi = flat[k], w = flat[k + 1];
       if (gi >= limit) continue;
+      if (w === 0) { nDual++; continue; }
       nTotal++;
       const y = yByIdx.get(gi);
       if (y === undefined) continue;
@@ -200,6 +230,7 @@ export function ulm(regulons, valueByGene, { minTargets = 3, metabolicOnly = fal
       universePct: N > 0 ? nObs / N : 0,
       coverage: nTotal > 0 ? nObs / nTotal : 0,
       dir: t >= 0 ? 1 : -1,
+      nDual,
       targets,
     });
   }
@@ -255,7 +286,7 @@ export function parseRnaDiffTable(text) {
     if (!gene || !Number.isFinite(log2fc)) continue;
     const stat = iStat >= 0 && Number.isFinite(Number(c[iStat])) ? Number(c[iStat]) : log2fc;
     const q = iQ >= 0 && Number.isFinite(Number(c[iQ])) ? Number(c[iQ]) : NaN;
-    const key = gene.toLowerCase();
+    const key = geneKey(gene);
     if (!map.has(key)) map.set(key, { gene, log2fc, stat, q });
   }
   return { map, warnings };
@@ -411,7 +442,7 @@ export function inferRegulatorsMultiOmic(model, net, regulons, fcByBase, qByBase
   for (const [k, v] of rnaByGene) {
     const obj = typeof v === "number" ? { gene: k, log2fc: v, stat: v, q: NaN } : { gene: v.gene || k, log2fc: v.log2fc, stat: v.stat ?? v.log2fc, q: v.q ?? NaN };
     if (!Number.isFinite(obj.log2fc)) continue;
-    rnaNorm.set(String(k).trim().toLowerCase(), obj);
+    rnaNorm.set(geneKey(k), obj);
     rnaStatMap.set(obj.gene, Number.isFinite(obj.stat) ? obj.stat : obj.log2fc);
   }
 
@@ -421,7 +452,7 @@ export function inferRegulatorsMultiOmic(model, net, regulons, fcByBase, qByBase
     model.rxns.forEach((r, j) => {
       if (r.removed || !r.g) return;
       for (const g of gprGeneWeights(r.g, opts.offGenes).keys()) {
-        const k = g.toLowerCase();
+        const k = geneKey(g);
         (rxnsByGene.get(k) || rxnsByGene.set(k, []).get(k)).push(j);
       }
     });
@@ -437,7 +468,7 @@ export function inferRegulatorsMultiOmic(model, net, regulons, fcByBase, qByBase
     : { geneScore: new Map(), geneRxns: new Map(), observableGenes: new Set(), rxnScore: new Map() };
   const metTFs = hasMet ? ulm(regulons, evidence.geneScore, { minTargets: minTargetsMet, metabolicOnly: true }) : [];
   const metByTf = new Map(metTFs.map((x) => [x.tf, x]));
-  const metGeneLow = new Map([...evidence.geneScore].map(([g, v]) => [g.toLowerCase(), { gene: g, score: v, rxns: evidence.geneRxns.get(g) || [] }]));
+  const metGeneLow = new Map([...evidence.geneScore].map(([g, v]) => [geneKey(g), { gene: g, score: v, rxns: evidence.geneRxns.get(g) || [] }]));
 
   // Build lookup of metabolic targets per TF from regulons.json
   const metTargetsByTf = new Map();
@@ -464,9 +495,13 @@ export function inferRegulatorsMultiOmic(model, net, regulons, fcByBase, qByBase
     // (meta.signed === false), every reaction is marked 0 (bound, causal TF direction unknown).
     const metRxnDir = new Map();
     const rxnDrivers = new Map();   // rxn -> [{ gene, regSign, expected }], what the sidebar lists
-    const allMetTargets = metTargetsByTf.get(rt.tf) || [];
+    const allMetTargets = (metTargetsByTf.get(rt.tf) || []).filter((x) => !(signed && x.sign === 0));
+    // dual targets (sign 0 in a signed network): no expected direction, so kept apart -- listed, never scored,
+    // drawn or used to attribute a process
+    const dualGenes = signed ? (metTargetsByTf.get(rt.tf) || []).filter((x) => x.sign === 0).map((x) => x.gene) : [];
+    const dualRxns = new Set(dualGenes.flatMap((g) => rxnsByGene.get(geneKey(g)) || []));
     for (const { gene, sign } of allMetTargets) {
-      const k = gene.toLowerCase();
+      const k = geneKey(gene);
       const rxns = rxnsByGene.get(k) || [];
       const effSign = signed ? sign : 0;
       const d = signed ? tfDir * sign : 0;
@@ -525,6 +560,9 @@ export function inferRegulatorsMultiOmic(model, net, regulons, fcByBase, qByBase
       zMet: mt ? mt.score : NaN, pMet: mt ? mt.p : NaN, qMet: mt ? mt.q : NaN, nObsMet: mt ? mt.nObs : 0,
       combinedScore,
       nMetTargets: allMetTargets.length,
+      nDualRna: rt.nDual || 0,
+      dualGenes,
+      dualRxns,
       metGenes,
       metRxns,
       metRxnDir,
@@ -546,7 +584,7 @@ export function inferRegulatorsMultiOmic(model, net, regulons, fcByBase, qByBase
     if (!(t.qRna < 0.1 || Math.abs(t.zRna) >= 2)) continue;
     for (const mg of t.metGenes) {
       if (mg.expected >= 0) continue; // only TFs whose activity predicts enzyme downregulation explain a block
-      const k = mg.gene.toLowerCase();
+      const k = geneKey(mg.gene);
       (topTfByGene.get(k) || topTfByGene.set(k, []).get(k)).push({ tf: t.tf, dir: t.dir, regSign: mg.regSign, zRna: t.zRna });
     }
   }
@@ -612,7 +650,7 @@ export function summarizeRnaOnModel(model, rnaByGene, regResult = null, opts = {
         : { gene: v.gene || k, log2fc: v.log2fc, stat: v.stat ?? v.log2fc, q: v.q ?? NaN };
       if (!Number.isFinite(obj.log2fc)) continue;
       if (Number.isFinite(obj.q)) anyQ = true;
-      rnaNorm.set(String(k).trim().toLowerCase(), obj);
+      rnaNorm.set(geneKey(k), obj);
     }
   }
 
@@ -631,7 +669,7 @@ export function summarizeRnaOnModel(model, rnaByGene, regResult = null, opts = {
       let num = 0, den = 0, minQ = Infinity;
       const genes = [];
       for (const [g, w] of gw) {
-        const info = rnaNorm.get(g.toLowerCase());
+        const info = rnaNorm.get(geneKey(g));
         if (!info) continue;
         num += w * info.log2fc;
         den += w;
@@ -649,14 +687,14 @@ export function summarizeRnaOnModel(model, rnaByGene, regResult = null, opts = {
       if (branches.length >= 2) {
         let bestUp = null, bestDown = null;
         for (const br of branches) {
-          const vals = br.map((g) => ({ g, info: rnaNorm.get(g.toLowerCase()) })).filter((x) => x.info);
+          const vals = br.map((g) => ({ g, info: rnaNorm.get(geneKey(g)) })).filter((x) => x.info);
           if (!vals.length) continue;
           const bFc = mean(vals.map((x) => x.info.log2fc));
           const lead = vals.slice().sort((a, b) => Math.abs(b.info.log2fc) - Math.abs(a.info.log2fc))[0];
           if (bFc >= isoMin && (!bestUp || bFc > bestUp.fc)) bestUp = { fc: bFc, gene: lead.g, q: lead.info.q };
           if (bFc <= -isoMin && (!bestDown || bFc < bestDown.fc)) bestDown = { fc: bFc, gene: lead.g, q: lead.info.q };
         }
-        if (bestUp && bestDown && bestUp.gene.toLowerCase() !== bestDown.gene.toLowerCase()) {
+        if (bestUp && bestDown && geneKey(bestUp.gene) !== geneKey(bestDown.gene)) {
           iso = { rxn: j, id: r.id, name: r.n || r.id, ss: r.ss, up: bestUp, down: bestDown, span: bestUp.fc - bestDown.fc };
           isoRxns.add(j);
           isoSwitches.push(iso);
@@ -705,7 +743,7 @@ export function summarizeRnaOnModel(model, rnaByGene, regResult = null, opts = {
     for (const tf of regResult.tfs.slice(0, 40)) {
       if (!(tf.qRna < 0.05 || Math.abs(tf.zRna) >= 2)) continue;
       for (const mg of tf.metGenes || []) {
-        const k = mg.gene.toLowerCase();
+        const k = geneKey(mg.gene);
         const arr = tfsByGene.get(k) || tfsByGene.set(k, []).get(k);
         if (!arr.some((x) => x.tf === tf.tf)) {
           arr.push({ tf: tf.tf, regSign: mg.regSign, expected: mg.expected, zRna: tf.zRna, qRna: tf.qRna });
@@ -1124,7 +1162,7 @@ export function buildRegulonIndex(model, regulons) {
   if (!regulons?.tfs) return null;
   const signed = regulons.meta?.signed !== false;
   const genes = regulons.genes || [];
-  const byGene = new Map();                       // gene (lowercase) -> [{ tf, sign }]
+  const byGene = new Map();                       // geneKey(gene) -> [{ tf, sign }]
   const genesOfTf = new Map();                    // tf -> [{ gene, sign }]
   for (const [tf, flat] of regulons.tfs) {
     const arr = [];
@@ -1133,7 +1171,7 @@ export function buildRegulonIndex(model, regulons) {
       if (!gene) continue;
       const sign = signed ? flat[k + 1] : 0;
       arr.push({ gene, sign });
-      const key = gene.toLowerCase();
+      const key = geneKey(gene);
       if (!byGene.has(key)) byGene.set(key, []);
       byGene.get(key).push({ tf, sign });
     }
@@ -1144,7 +1182,7 @@ export function buildRegulonIndex(model, regulons) {
   model.rxns.forEach((r, j) => {
     if (!r.g || r.removed) return;
     for (const g of new Set(r.g.match(/[^\s()]+/g).filter((x) => !/^(and|or)$/i.test(x)))) {
-      const key = g.toLowerCase();
+      const key = geneKey(g);
       if (!rxnsOfGene.has(key)) rxnsOfGene.set(key, []);
       rxnsOfGene.get(key).push(j);
     }
@@ -1161,7 +1199,7 @@ export function regulatorsOfReaction(index, model, rxnIdx) {
   if (!index || !r?.g) return [];
   const byTf = new Map();
   for (const g of new Set(r.g.match(/[^\s()]+/g).filter((x) => !/^(and|or)$/i.test(x)))) {
-    for (const { tf, sign } of index.byGene.get(g.toLowerCase()) || []) {
+    for (const { tf, sign } of index.byGene.get(geneKey(g)) || []) {
       if (!byTf.has(tf)) byTf.set(tf, { tf, sign, genes: [] });
       const e = byTf.get(tf);
       if (e.sign !== sign) e.sign = 0;            // it activates one subunit and represses another
@@ -1175,7 +1213,7 @@ export function regulatorsOfReaction(index, model, rxnIdx) {
 
 /** The regulators known to act on one gene. @returns [{ tf, sign }] */
 export function regulatorsOfGene(index, gene) {
-  return (index?.byGene.get(String(gene).toLowerCase()) || []).slice();
+  return (index?.byGene.get(geneKey(gene)) || []).slice();
 }
 
 /**
@@ -1185,7 +1223,7 @@ export function regulatorsOfGene(index, gene) {
 export function regulonReactions(index, tf) {
   const out = { rxns: new Set(), sign: new Map(), drivers: new Map() };
   for (const { gene, sign } of index?.genesOfTf.get(tf) || []) {
-    for (const j of index.rxnsOfGene.get(gene.toLowerCase()) || []) {
+    for (const j of index.rxnsOfGene.get(geneKey(gene)) || []) {
       out.rxns.add(j);
       out.sign.set(j, out.sign.has(j) && out.sign.get(j) !== sign ? 0 : sign);
       if (!out.drivers.has(j)) out.drivers.set(j, []);
@@ -1229,7 +1267,7 @@ export function buildTfCounterfactualPerturbation(model, tfEntry, offGenes = nul
   for (const g of model.genes || []) {
     for (const tok of [g[0], g[1]]) {
       if (!tok) continue;
-      const k = tok.toLowerCase();
+      const k = geneKey(tok);
       const set = tokensByLower.get(k) || tokensByLower.set(k, new Set()).get(k);
       set.add(tok);
     }
@@ -1239,13 +1277,13 @@ export function buildTfCounterfactualPerturbation(model, tfEntry, offGenes = nul
     if (offGenes) {
       for (const og of offGenes) {
         levels.set(og, 0);
-        for (const tok of tokensByLower.get(og.toLowerCase()) || []) levels.set(tok, 0);
+        for (const tok of tokensByLower.get(geneKey(og)) || []) levels.set(tok, 0);
       }
     }
     const usedGenes = [];
     for (const mg of targets) {
       const a = capFn(mg.log2fc);
-      const low = mg.gene.toLowerCase();
+      const low = geneKey(mg.gene);
       const toks = tokensByLower.get(low);
       levels.set(mg.gene, Math.min(levels.get(mg.gene) ?? 1, a));
       if (toks) for (const tok of toks) levels.set(tok, Math.min(levels.get(tok) ?? 1, a));
@@ -1542,8 +1580,8 @@ export function detectContextRnaConflicts(model, rnaMap, offGenesSet, opts = {})
     const syms = r.g.match(/[^\s()]+/g) || [];
     for (const tok of syms) {
       if (/^(and|or)$/i.test(tok)) continue;
-      const k = tok.toLowerCase();
-      if (!offLower.has(k)) continue;
+      const k = geneKey(tok);
+      if (!offLower.has(tok.toLowerCase())) continue;
       let s = rxnsByGene.get(k);
       if (!s) rxnsByGene.set(k, (s = { sym: tok, rxns: new Set() }));
       s.rxns.add(j);
@@ -1552,7 +1590,7 @@ export function detectContextRnaConflicts(model, rnaMap, offGenesSet, opts = {})
   const genes = [];
   const allRxns = new Set();
   for (const [k, info] of rnaMap) {
-    const entry = rxnsByGene.get(String(k).trim().toLowerCase());
+    const entry = rxnsByGene.get(geneKey(k));
     if (!entry) continue;
     const fc = typeof info === "number" ? info : info.log2fc;
     const q = typeof info === "number" ? NaN : info.q;

@@ -5,7 +5,7 @@ import fs from "node:fs";
 import loadHighs from "../vendor/highs/highs.mjs";
 import { FbaProblem } from "../js/core/fba.js";
 import { presetMedium } from "../js/core/medium.js";
-import { Simulator } from "../js/sim.js";
+import { Simulator, timeGrid } from "../js/sim.js";
 import { IsotopologueSampler } from "../js/core/isotopologues.js";
 import { ModelIndex } from "../js/modelindex.js";
 const slug = process.argv[2] || "human-gem";
@@ -63,5 +63,22 @@ await scenario("pulse: 5.5 mM [U-13C]glucose added at 4 h", medium(false), [{ t:
   { times: [4.05, 6, 24], g6p: [[3.9, 0, 0.0001, "no label before the pulse"], [24, 0.4, 0.6, "about half: 5.5 labelled on ~5.4 unlabelled"]] });
 await scenario("chase: labelled medium replaced by unlabelled at 4 h", medium(true), [{ t: 4, type: "medium", items: presetMedium(model) }],
   { times: [3.9, 4.05, 24], g6p: [[3.9, 0.95, 1.001, "labelled before the chase"], [24, 0, 0.02, "label washed out"]] });
+// time resolutions: each finer grid holds the coarser one's log points, starts at 0, ends at T, keeps every event
+// time as a frame (events apply at frame starts) and has no step longer than segment / (points x even multiple), give or
+// take the 5 s within which a point is merged with the one before it
+{
+  const longest = (g) => g.reduce((m, x, i) => (i ? Math.max(m, x - g[i - 1]) : m), 0);
+  for (const [T, ev] of [[3.2, []], [24, [2.5]], [10, [1, 4, 6]]]) {
+    const G = Object.fromEntries(["log", "std", "fine", "vfine"].map((k) => [k, timeGrid(T, ev, 30, k)]));
+    const segMax = Math.max(...[0, ...ev, T].slice(1).map((x, i) => x - [0, ...ev][i]));
+    const per = ev.length ? Math.max(10, Math.min(20, Math.floor(90 / (ev.length + 1)))) : 30;
+    const okEnds = Object.values(G).every((g) => g[0] === 0 && g[g.length - 1] === T && ev.every((e) => g.includes(e)) && g.every((x, i) => !i || x > g[i - 1]));
+    const okSize = G.log.length < G.std.length && G.std.length < G.fine.length && G.fine.length < G.vfine.length;
+    const okStep = [["std", 1], ["fine", 2], ["vfine", 4]].every(([k, m]) => longest(G[k]) <= segMax / (per * m) + 5 / 3600 + 1e-9);
+    const ok = okEnds && okSize && okStep;
+    console.log(`   time grid T=${T} h, events [${ev}]: ${Object.entries(G).map(([k, g]) => `${k} ${g.length - 1}`).join(", ")} points; longest std step ${(60 * longest(G.std)).toFixed(1)} min ${ok ? "ok" : "FAILED"}`);
+    if (!ok) bad++;
+  }
+}
 console.log(bad ? `\nFAILED (${bad})` : "\nOK");
 process.exit(bad ? 1 : 0);

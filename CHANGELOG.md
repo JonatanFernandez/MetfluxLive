@@ -6,6 +6,826 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [Unreleased] — All 20 guided examples rewritten against their source studies
+
+All 20 guided examples have been rewritten so that each reproduces, as faithfully as the public data allow,
+the study it is based on: the same organism, strain, medium, design and data, the paper's own question, and an honest
+account of where the model agrees, where it does not, and why. Every number a text quotes is computed by a script kept
+in the tools repository (MetfluxTools, `tools/validation/*_demo.mjs`) and checked by `tests/test_demos.mjs`; the
+`cite` field of each example (`js/ui/demos.js`) names the paper, the data sets and that script. **Examples 1–20 are all complete.**
+Data provenance and checksums: `tools/DATA_SOURCES.md` §6c and §7.
+
+### Added
+- **Walkthrough director** (`js/ui/director.js`, new; `js/app.js` `demoApi().onStep`): every change a step makes
+  (tab, dialog, pathway, reaction, scenario, time frame…) is first acted out — a pointer travels to the control a user
+  would use, a ring marks the click, a caption names it — and then made through the same function that control calls.
+  The map camera glides into a pathway instead of jumping (`mapview.js` `zoomTowards`, `arrive`, `screenOf`), and
+  long computations show the application's own progress. *Why:* steps used to swap one screen for another with no
+  visible cause, and the texts described in the past tense configuration the reader never saw. The director only shows;
+  it never decides: going back, or with the motion switch off or `prefers-reduced-motion`, it does nothing.
+  A labelled switch («🎬 Animation on/off») replaced an icon (⏸) that read as "playing" when it meant "off".
+  The pointer picks the largest node of a pathway drawn in several compartments (Human-GEM files the ER and
+  peroxisomal pyrophosphatase under *Oxidative phosphorylation*, and the first node was the ER one).
+  **3-phase Intention → Narrated Demonstration → Results flow** (`tour.js`, `director.js` `narrate()`, `app.js` `describeStep`):
+  before moving the pointer on any step that changes the interface, a Pre-Action Intent card declares what we are about
+  to inspect and lists the exact UI actions that will be configured (*Show me how ▶* or *Skip to result*); while the
+  director executes them, a live top Narrator Banner stays visible and highlights each action; once finished, the Result
+  card offers a **↺ Replay** button to re-watch the UI demonstration at any time (29 keys in all 7 languages).
+- **Exact result cache for the worked examples** (`js/core/rescache.js`, new; `js/sim.js`): every solver message is
+  keyed by a 64-bit hash of (network, message); a hit returns, bit for bit, what the solver returned when the cache was
+  recorded, and anything else (another model, edit, medium or bound) is solved live. Each example ships
+  `data/demos/cache/<id>.mfcache`, built by walking it in a browser (`tools/build_demo_cache.mjs`). `?cache=off` solves
+  everything live; `?cache=record|extend` are for the builder. *Why:* several examples took 30–250 s to open on
+  Human-GEM (measured in Firefox: xenoApapDyn 253 s, dynPulse 118 s, xenoApap 105 s), and a step of `ko` froze the
+  screen for 22 s.
+- **Tutorial structure** (`js/ui/tour.js`): chapters (`tour.chap.{q,setup,data,run,read,mech,beyond,design,limits,verdict}`:
+  question → setup → data → run → read → mechanism → beyond → limits → verdict), typed cards
+  (`<div class="tc" data-k="ctx|dec|eq|trap|pred|lab|read">`: scientific context, decision, worked equation, model
+  trap, prediction, how to test it in the lab, how to read it), predictions whose answer is revealed on demand
+  (`<details class="tc" data-k="pred">`), in-card buttons that show an alternative scenario without leaving the step,
+  "your turn" steps (`tryIt`) where the page stays clickable, and a shared glossary (`<dfn data-g="…">` → `gl.*`,
+  25 terms: FBA, pFBA, FVA, MID, NGAM, OUR, gDW, AEC, TPM, GPR, Chronos, MCC, ULM, regulon, HIF, PDK1, Pasteur effect,
+  reductive carboxylation, MDF, shadow price…). *Why:* the same concepts were explained differently in each example, decisions were not
+  justified, and the reader was never asked to predict before seeing.
+- **In-page confirmation** (`askConfirm`, `js/app.js`, `css/app.css`): replaces the native `confirm()` when an example
+  needs another model (the native dialog looked like an error and blocked the page).
+- **Time-course plot for dynamic simulations** (`js/ui/timeplot.js`, committed in e337685 without a changelog entry):
+  reactions, genes (their reactions by GPR) and metabolites (medium concentration, turnover or ¹³C label) against time,
+  one stacked panel per unit (never two scales on one axis), colours fixed per series and checked for colour-vision
+  deficiency in both themes, hover read-out, click to jump to that time, log time axis, CSV export, saved scenarios
+  drawn dashed, state saved in the session; a tutorial step can open it with `plot: {series, log}`.
+- **Limiting steps of the MDF** (`js/core/poolpredict.js`, `js/app.js` pool card): `solveMdf` now returns, with
+  `detail`, the duals of its first LP — the shadow price of each reaction (how much of B* its ΔG′° holds down; they
+  add up to 1) and of each metabolite at a bound — plus each reaction's driving force, the single-reaction outliers
+  (`skipped`) and those dropped as blocking. The MDF card lists the reactions that set B* under the concentrations
+  ("Limiting steps", 7 languages). Without `detail` the result is unchanged. *Why:* in one MDF solution many
+  reactions sit exactly at B* (60 of 286 in example 8) and only the shadow prices say which ones limit it — the
+  quantity Noor *et al.* 2014 use to name bottlenecks; the card showed only the degenerate concentrations.
+
+- **Co-expression network propagation, for all eight models** (`js/core/coexprop.js`, `js/core/coexpr.worker.js`,
+  new; `data/<slug>/coexpression.bin` for the eight models, new; `tests/test_coexpression.mjs`, new, in
+  `tests/run.mjs`; map layer and "moves with" view: see the next entry). Asks of a differential RNA-seq table whether a reaction moves as part of a coordinated programme
+  ("regulatory pressure") and which regulators could be driving it. Sources, chosen after checking licences:
+  COXPRESdb v8.1 for yeast (8,789 samples; Obayashi *et al.*, *NAR* 2023; CC BY 4.0) and PRECISE-1K for *E. coli*
+  (1,035 RNA-seq profiles; Lamoureux *et al.*, *NAR* 2023; MIT). Not used: ARCHS4 (its data licence reads both CC BY
+  and non-commercial), CoCoCoNet (no data licence stated). Method: random walk with restart on the network (Cowen
+  *et al.*, *Nat Rev Genet* 2017) with the gene's own value removed; permutation null for hubs, then an empirical null
+  (Efron 2004), because the permutation treats genes as independent and on real data passes half the genome (example 6:
+  48 % past |z| 1.96, 9 % after the empirical null; shuffled tables 4–7 % on both). Per reaction: GPR-weighted
+  pressure, a version without the reaction's own genes (subunits, operon mates), and candidate regulators = curated
+  regulons concentrated around the reaction (enrichment of the propagated neighbourhood, hub-corrected) read with the
+  regulator's activity in the same data, ranked by the weaker of the two. Why propagation rather than a fixed list of
+  neighbours (the author's question): on held-out regulon targets it scores AUROC 0.78 (yeast) and 0.88 (*E. coli*)
+  against 0.73 and 0.85 for direct-neighbour voting, at a quarter of the size of a 100-neighbour list
+  (`tools/DATA_SOURCES.md` §6d). Tested on two contrasts with a known regulator (MetfluxTools
+  `validation/coexpression_demo.mjs`): ΔarcA vs WT (example 6's table) — the TCA operons and cytochrome *bo₃* are
+  under pressure and ArcA is the first joint candidate for all four (RyhB, whose small regulon sits inside the same
+  operons, leads on association alone); Gcn4 induction in yeast (GSE295279) — of the 15 reactions under most pressure,
+  11 are amino-acid biosynthesis (7 of them arginine: ARG1-8), one ornithine transport (ORT1), plus TMT1
+  (methylates the leucine intermediate 3-isopropylmalate), riboflavin synthase and the mitochondrial GTP/GDP carrier
+  (GGC1); all 15 are direct Gcn4 targets in YEASTRACT+; and the association layer finds Gcn4 with the pathway-specific regulators
+  (Arg80/81, Lys14, Bas1). Gcn4's *activity* was invisible with the yeast regulons of the time (94th); that test
+  exposed the sign rule fixed below (now 4th, t = +6.1, and third joint candidate for the ARG1, HIS4, ARG3 and LYS1
+  reactions after Arg80/Arg81, whose negative activity reads as arginine-repression relieved).
+  *Extended to the six animal models* with COXPRESdb's unified networks (same record and licence): human
+  `Hsa-u.c4-0` (245,698 samples), mouse `Mmu-u.c4-0` (239,840), rat `Rno-u.c3-1` (21,139), zebrafish `Dre-u.c3-1`
+  (11,358), fly `Dme-u.c3-1` (15,610), worm `Cel-u.c3-1` (7,142). Held-out regulon targets: AUROC 0.73–0.76 for the
+  vertebrates and fly, 0.66 for worm, against 0.61–0.65 for direct-neighbour voting (`tools/DATA_SOURCES.md` §6d).
+  85–95 % of each animal model's GPR genes are in its network; the rest are genes COXPRESdb leaves out (rat `Pkm`,
+  human `NPC1L1`…), not mapping failures. Gene names are matched with Greek letters spelled out, because the fly model
+  writes `Gycα99B` where NCBI and COXPRESdb write `Gycalpha99B` (+47 fly genes). **Size, and why a binary:** as
+  JSON the eight networks took 33.6 MB (8.3 MB gzipped, about what they add to a git pack or a release zip). The app
+  now ships `data/<slug>/coexpression.bin` (`decodeCoexpression` in `coexprop.js`): 10.9 MB, 5.8 MB gzipped, 0.19–1.14
+  MB per model over the wire. The packing is lossless — weights (z to 0.01) and diag(K) (to 1e-5) were already
+  rounded in the JSON and fit 16-bit integers exactly; edges stored as per-gene counts and steps in j; the 16-bit
+  values as two byte planes, which gzip 15 % better and read without byte-order handling. `tests/test_coexpression.mjs`
+  §1 checks that each `.bin` decodes to its JSON value for value. Reading it in Node: 22–26 ms instead of 53–121 ms of
+  JSON.parse for the animal networks (load including the in-memory network: human 135 → 104 ms, zebrafish
+  185 → 146 ms). The readable JSON moved, untouched, to MetfluxTools (`tools/coexpression/<slug>.json`), at the
+  author's request: tracked there, out of the app's repository and release zip.
+- **Co-expression in the interface: map layer "Co-expression neighbourhood", the "moves with" view, its gene network and the modules**
+  (`js/app.js`, `js/ui/mapview.js`, `js/core/maplayers.js` `buildCoexprLayerData`, `js/scenes/regulon.js`,
+  `index.html`, `js/i18n.js` en/es). Why: the propagation above answered its questions only in a console; the
+  author asked for visual support of the results on each organism. Five pieces: the first two reuse the map the reader
+  already knows rather than drawing the whole network (17,000 genes is no picture); the third draws only the genes of
+  one neighbourhood; the fourth and fifth cut it into named programmes:
+  1. *Layer* (needs a differential RNA-seq table): each reaction coloured by the z of its co-expression neighbourhood,
+     halo at reaction-level q < 0.05 (BH over the reactions), dashed ring where the reaction's own genes moved
+     against their neighbourhood; pathway nodes take the median. The permutation null runs in a worker right after the
+     RNA-seq analysis (3 s for *E. coli*; for human 18 s with 200 permutations, so the animal networks use 100 — the
+     empirical null rescales z anyway). The reaction card adds the neighbourhood z and up to four regulators that
+     could explain it (regulon concentrated around the reaction *and* active in the data), each a link to its regulon.
+  2. *"Reactions that move with this one"* (reaction card) and *"Reactions in this regulator's co-expression
+     neighbourhood"* (regulon card): no data needed. The seed's genes are propagated and every reaction scored by
+     how much more signal its genes receive than from a random seed (hub-corrected); at most two reactions per enzyme
+     so that one gene with seven reactions does not fill the list; the best 16 drawn as a focused map. For a
+     regulator the list is split: its co-expressed core (known targets) and what moves with the targets without being
+     in the regulon file. Checked against programmes a textbook names (tests §4): *E. coli* SDH → TCA and respiration
+     (the ArcA regulon); yeast ARG1 → the arginine pathway, ORT1, HIS3, LYS20/21 (Gcn4); human and zebrafish HMGCR →
+     sterol synthesis (SREBP2); mouse Cps1 → urea cycle and liver enzymes (Otc, Tat, Pah, Hpd); rat Cyp7a1 → bile acids
+     (Cyp8b1, Slc27a5); worm pck-1 → gluconeogenesis and the glyoxylate shunt (fbp-1, icl-1). From SREBF2, the three
+     non-targets that move most with its regulon are LSS, ACAT2 and DHCR7 — known SREBP2 targets that CollecTRI lacks:
+     the view finds gaps in the regulon files. Wording throughout says "moves with", never "regulated by":
+     co-expression is association.
+  3. *Gene network* (inside both "moves with" lists; `coexprop.js` `geneNeighbourhood`, `forceLayout`; `css/app.css`
+     `.cx-net`): the map shows reactions only, so the genes that explain a neighbourhood without having a reaction —
+     regulators, transporters, lncRNAs — were invisible. Up to 50 genes: the seed genes most central to their own
+     module (at most 20), then the genes the propagation reaches most (≥ 2× a random seed), half of the places kept for
+     genes with a model reaction so the drawing links back to the map. Edges are the file's co-expression links among
+     them, thinned to each gene's three strongest (five left a hairball around HMGCR); force-directed layout
+     (Fruchterman & Reingold, *Softw Pract Exper* 21:1129, 1991), deterministic, with a single-enzyme seed pulled to the
+     centre. Colour = the gene's log2FC in the user's table when one is loaded; diamonds = regulators with a regulon
+     (the regulon file is now also fetched for a reaction seed, 0.1–0.5 MB, worm 2.8 MB); hover shows the gene's links
+     and its reactions on the map; click opens the gene card or the regulon. A regulon too large to enrich anything
+     (yeast Gcn4: 1108 targets, no outside gene reaches 2×) is drawn as its co-expressed core plus what that core
+     pulls in. What it shows (tests §5): around HMGCR the sterol enzymes *and* SREBF2, INSIG1 and PCSK9; around SDH
+     in ΔarcA the nuo, TCA and cyo operons as three groups, with the regulators HcaR and LldR; around the Gcn4 core a
+     serine/one-carbon group (SER2, SER3, GCV1, MTD1) outside the regulon file. Layout of 50 genes: 20–60 ms.
+  4. *Co-expression modules* (`data/<slug>/coexmodules.json`, new, from MetfluxTools
+     `build_coexpression_modules.mjs`; `coexprop.js` `moduleScores`; module card, reaction card, RNA-seq results).
+     Why: everything above starts from a seed (a reaction, a regulator); the author asked for the programmes of the
+     cell itself, and for a reading of a whole experiment at a glance. Each network is cut once, offline, into Louvain
+     communities (Blondel 2008) split into connected parts (Traag 2019): 129–474 modules of ≥ 10 genes covering
+     98–99 % of each network, resolution chosen as the finest that keeps ≥ 95 % of the genes in modules (16 for the
+     microbes, 32 for the animals). Each module is named by the model pathways and curated regulons enriched in it,
+     and its hub genes. Textbook programmes come out unprompted (tests §6): *E. coli* TCA + respiration (ArcA, Cra),
+     enterobactin (Fur), arginine (ArgR), flagella (FlhDC); yeast sterols (Ecm22, Hap1) and ribosome (Ifh1, Sfp1);
+     human cholesterol (SREBF1/2), β-oxidation (PPARA), and a hypoxia module where glycolysis sits with BNIP3,
+     EGLN3, PDK1 and ADM (HIF1A). In the app: the reaction card names the module(s) of its genes; a module card
+     gives its pathways, regulators, hubs and all its genes, and a map of its reactions with the gene network;
+     with an RNA-seq table, the results list the programmes that moved. That test is competitive (the module's genes
+     against random genes, on normal scores of the ranks), rescaled by the empirical null over modules like the
+     per-gene one, BH over modules. Ranks, not the raw statistic: with raw t values a few genes with |t| > 40 decided
+     small modules, and shuffled ΔarcA tables put 2–3 % of modules at q < 0.05; with ranks, 2 of 20 shuffles had one
+     module, 4.8 % past |z| 1.96. ΔarcA: 6 of 129 modules, acetate/alternative carbon (acs, actP; ArcA, CRP, PdhR),
+     TCA + respiration and β-oxidation/lactate (fadBA, lldPRD) up — all ArcA-repressed — and iron uptake down.
+     Against *E. coli*'s iModulons (PRECISE-1K) a median 56 % of an iModulon's genes fall in one module; iModulons are
+     smaller and may overlap, so few match one module closely (`DATA_SOURCES.md` §6d). 0.58 MB gzipped for the eight.
+  5. *iModulons for E. coli* (`data/ecoli-gem/imodulons.json`, new; PRECISE-1K, Lamoureux *et al.* 2023, MIT): at the
+     author's request, as a second module set next to the Louvain modules, because for *E. coli* a published, curated
+     decomposition of the same compendium exists (independent components, each with the authors' regulator and
+     function; Sastry *et al.* 2019 for the method). 162 iModulons (published size, genes of largest weight, signs
+     kept). They appear in the same three places: the reaction card (an "iModulons" row; a gene may be in several),
+     the module card (with the curated regulator linked to its regulon, function, category, variance explained, genes
+     with the sign of their weight) and the RNA-seq results ("iModulons that changed activity"). Scoring: `moduleScores`
+     now takes signed weights (a gene weighted against the rest counts against it) and reports the activity change
+     fitted on the iModulon's own genes. ΔarcA: the ArcA iModulon is the only one at q < 0.05; shuffled tables, 1 in
+     20 runs (tests §7).
+  Checked in Firefox (Playwright): ΔarcA table on *E. coli* (154 reactions at q < 0.05, SDH z +6.0, ArcA first
+  candidate) and a synthetic sterol table on Human-GEM (HMGCR z +19, SREBF2 first), both views and back-navigation,
+  the gene network's hover (links and map reactions) and click (gene card, regulon), the module chip of a reaction,
+  the module list in the RNA-seq results, the module card and its map (*E. coli* and human), the iModulon rows, card
+  and map (*E. coli*), no page errors; the same test in French and Greek shows the translated texts (see below).
+
+### Changed — the examples
+
+**1 · `ko` — First steps & *Sdhb* knockout in mouse kidney cells (Cardaci 2015).** 19 steps (rewritten as a gentle interface introduction).
+- Source: Cardaci S *et al.*, *Nat Cell Biol* 17:1317–1326 (2015), doi:10.1038/ncb3233 (*Sdhb*−/− vs WT immortalized mouse
+  kidney epithelial cells). Numbers: `tools/validation/cardaci_sdhb_demo.mjs` (`tools/validation/cardaci_sdhb_demo.json`).
+- Rebuilt with chapters, typed cards (`ctx/dec/read/trap/lab`), predictions (`pred`), glossary `<dfn>` terms, and an
+  interactive `tryIt` step (`demo.ko.summary`), removing the old numbered titles (which had two "Step 5" entries and
+  jumped from 9 to 11).
+- Corrected numbers against live `Mouse-GEM` (`bgee:UBERON:0004134`): `400` silenced genes (was `403`), `356` blocked
+  reactions; `MFL_biomass_nocof` `0.0370 h⁻¹` vs standard biomass `0.00016 h⁻¹`; MOMA-slack + MDF pools `succinate +0.169`
+  (`Block`), `fumarate −0.122` (`Mixed`), `malate −0.047` (`Mixed`, becoming `Block` once `Clybl` is closed); glucose
+  uptake `−0.038 → −0.110` (`−0.132` with `MAR20111 = 0`), glutamine `−0.096 → −0.021` (`−78 %`); auditing and closing
+  the `Clybl` (`MAR20111`, `0 → +0.065`) shortcut reveals `Pcx` (`MAR04143`, `0 → +0.013`); honest note on conditional
+  screens (`14` essential nutrients in WT, `0` unique to *Sdhb* KO in `defaultSerum`, and double *Sdhb*+*Pcx* KO still
+  growing at `0.0370 h⁻¹` in unconstrained FBA). All 41 keys translated in the 7 languages.
+
+**2 · `trace` — Hypoxic reductive carboxylation in A549 (Metallo 2012).** 16 → 21 steps, 8 precomputed scenarios.
+- Source: Metallo CM *et al.*, *Nature* 481:380–384 (2012), doi:10.1038/nature10602 — A549 in DMEM at 21 % vs 1 % O₂,
+  [U-¹³C₆]glucose and [U-¹³C₅]/[5-¹³C]glutamine, one tracer per culture. Exchange rates: NCI-60 median of Jain M
+  *et al.*, *Science* 336:1040–1044 (2012), doi:10.1126/science.1218595. [1,2-¹³C₂]glucose for the oxidative PPP:
+  Lee WN *et al.*, *Am J Physiol* 274:E843–E851 (1998).
+- Medium: DMEM **without serum lipids**. *Why:* with serum palmitate available FBA imports it, lipogenic acetyl-CoA has
+  no demand, and the paper's question (where does lipogenic carbon come from?) cannot be asked.
+- Hypoxia as the paper's 1 % O₂ (≈10 µM dissolved), not the former 0.5 µM, and one scenario per tracer, as in the
+  experiment. The example now shows that **oxygen alone does not reproduce the paper** (PDH only falls ×5, 0 % reductive
+  carboxylation) and adds the one regulatory fact FBA cannot know, HIF → PDK1 → PDH off (Fig. 3e of the paper, relieved
+  by DCA), imposed as PDH = 0: reductive carboxylation then reaches ~100 % of citrate and 69 % of lipogenic carbon
+  comes from glutamine (paper ~80 %).
+- Corrected: the former text credited **IDH2** with reductive carboxylation; the paper (and the model) use cytosolic
+  **IDH1**. The former "matches Metallo" summary listed agreements the model did not reach; the verdict table now also
+  lists the misses (normoxic glutamine contribution 55 % vs 10–25 %, lower citrate in hypoxia not predicted, 1 % O₂ gas
+  insufficient on its own).
+- Tracer design for G6PD rewritten with its real scores: [1,2-¹³C₂]glucose on ribose-5-phosphate 114σ,
+  [1-¹³C]glucose 73σ, [U-¹³C₆]glucose 6σ; explained why citrate and palmitate score high for every tracer (NADPH
+  rebalancing between the two FVA extremes) and why that is weak evidence. `data/demos/design_trace_g6pd.json` rebuilt.
+- Pool predictions: pyruvate ↑ upstream of the blocked PDH is presented as the testable consensus; rows such as
+  kynurenine or selenide are identified as alternative-optimum noise rather than biology (the former text presented
+  CMP-Neu5Ac/PAPS shifts as findings).
+
+**3 · `exo` — Spent-medium exometabolomics, HEK293 parent vs dAb-Fc producer (Dietmair 2012).** 12 → 20 steps, 7 scenarios.
+- Source: Dietmair S *et al.*, *PLoS ONE* 7:e43394 (2012), doi:10.1371/journal.pone.0043394, CC BY 4.0 — Table 2
+  (exchange rates, triplicate 1.5 L bioreactors per line), Table S1 (514 pg dry mass per cell).
+- The paper publishes rates, not concentrations: the time course (`data/demos/exo_dietmair2012.tsv`, 30/43/51/67 h,
+  three reactors per line) is reconstructed from Table 2 so that it reproduces the published means and SDs exactly
+  (MetfluxTools `validation/dietmair2012_exo.mjs`). *Why:* the former example pasted a two-point 48 h course and
+  claimed it "matched" Table 2.
+- Both lines are modelled (the former example had only one) and the paper's actual finding is the question: same growth
+  (0.028 h⁻¹) and O₂ uptake, ~20 % less glucose and lactate in the producer.
+- The measured **O₂ uptake is held out** of the fit and used to test the model: 0.245 without maintenance vs 0.335
+  measured; maintenance calibrated to 0.55 mmol ATP/gDW/h gives 0.356 / 0.334. The verdict lists what exchange rates
+  cannot settle (pyruvate → lactate split, NADPH sources).
+- DMEM/F12 stands in for the proprietary FreeStyle 293 medium, with linoleate raised to 0.05 mM: as formulated
+  (0.15 µM) the essential fatty acids cap growth at 0.0004 h⁻¹; an "as sold" scenario keeps that trap visible.
+- Corrected: the former text called the result a confirmed "Warburg split (~2/3 of glucose carbon to lactate)" from
+  three metabolites, and gave no cross-check.
+
+**4 · `mtb` — Intracellular metabolomics of the same cultures (Dietmair 2012).** 13 → 16 steps.
+- Source: Dietmair *et al.* 2012, Table S3 (all 52 metabolites, producer and parent, means at ~30, 43, 51, 67 h) checked
+  against their Table 3 and abstract.
+- Same cells, medium, rates and calibrated maintenance as example 3, whose two flux scenarios come along so the
+  concentration changes are read beside the flux changes.
+- Reproduced: AMP up, ATP/GTP/CTP/ADP down, UDP-glucuronate ×0.4 (q < 0.05). **Conclusion reversed:** the former
+  text said the producer "pays a clear energetic cost (ATP/AMP −54 %)"; the adenylate energy charge is 0.92 vs 0.93 and
+  ATP/ADP is stable, which is what the paper says ("no indication that producer cultures compensated for the reduction in
+  glycolytic energy"): a smaller nucleotide economy at the same charge. Automated readouts ("energy depletion",
+  "higher glutaminolysis", bottleneck candidates) are each tested and, where another measurement or the permutation
+  null turns them down, said so.
+- Declared: time-point means are used as replicates, so F16DP and glutamine changes go in the paper's direction but are
+  not significant here.
+
+**5 · `rna` — A cell-type model from RNA-seq: HCT116 (after Opdam 2017).** 16 steps, 4 scenarios.
+- Sources: DepMap Public 26Q3 (CC BY 4.0), HCT116 = ACH-000971, RNA-seq (2,848 of 2,870 Human-GEM genes) and its
+  CRISPR screen (Chronos: Dempster JM *et al.*, *Genome Biol* 22:343, 2021). Question and benchmark: Opdam S *et al.*,
+  *Cell Systems* 4:318–329 (2017), doi:10.1016/j.cels.2017.01.010.
+- Replaced a hand-picked 43-gene table (`RNA_TABLE`, removed from `js/ui/demos.js`). *Why:* with 43 genes almost
+  nothing is switched off, yet the text claimed liver gluconeogenesis was "cleanly silenced".
+- Scenarios: DepMap at 1 TPM, at 5 TPM, the catalogue's HCT 116 (HPA) and the generic model, scored against CRISPR
+  (≤ −0.5): MCC 0.386 vs 0.391 generic; 1 of 16 HCT116-specific dependencies. The negative result is the lesson, with
+  why it does not contradict Opdam (other algorithms, a rank metric).
+- Shown on the way: rescued genes that reveal Human-GEM rule errors (cytochrome c oxidase requiring testis COX7B2;
+  Na⁺/K⁺-ATPase blocked through kidney FXYD2 while ATP1A1 is pan-essential; ATP5MGL); isoforms keeping G6Pase and PEPCK
+  open (G6PC3, PCK2) so only FBPase is cut; the cutoff removing MTHFR (3 TPM) at 5 TPM, −13 % growth.
+
+**6 · `reg` — Which regulator was deleted? ΔarcA from its transcriptome (Iyer 2021).** 15 steps.
+- Source corrected: the study is Iyer MS, Pal A, Srinivasan S, Somvanshi PR, Venkatesh KV, *mSystems* 6:e00001-21
+  (2021), doi:10.1128/mSystems.00001-21 (PMID 33785570), not "Pal 2020". *E. coli* K-12 MG1655 Δfnr/ΔarcA/Δihf vs WT,
+  anaerobic glucose M9, n = 2. Data: NCBI GEO GSE153906 raw counts. Regulons: RegulonDB v14.5.1 (Salgado H *et al.*,
+  *Nucleic Acids Res* 2024).
+- The whole expressed transcriptome (4,186 genes, `data/demos/reg_arca_gse153906.tsv`) replaces a 1-in-10 subsample
+  (`REG_TABLE`, 419 genes, removed). *Why:* across the ten possible 1-in-10 subsamples ArcA ranks first only in 6;
+  the former table happened to be a lucky one. With all genes: ArcA #1, t = −14.46, 208 targets.
+- New content: regulators that rank high only because their targets are ArcA's ("shadows": GlcC, PuuR, AppY, GatR);
+  RyhB as a shadow through the sdh/suc operons, which RegulonDB marks as dual-sign ArcA targets and the app's regulon
+  builder then dropped (now kept apart, unscored: see *Changed — other*) (−10.5 → −1.5 when they are counted); agreement with the paper on NtrC, ArgR and MalT, stronger once
+  ArcA's targets are removed; the paper's PuuR reading discussed; empirical calibration by permutation (max |t| of the
+  null p95 = 7.37).
+- Flux side: the de-repressed TCA genes carry no flux in anaerobic FBA (AKGDH 0, SUCDi 0, while FRD2 runs), but 70 %
+  of induced and 69 % of all expressed model genes carry none, so this does not show the induced genes are unneeded;
+  the slower growth is outside FBA (no protein cost; ArcA has no reaction).
+- Declared deviations: medium m9glcAnaer has 0.4 % glucose (paper 0.2 %); measured rates are Castaño-Cerezo S *et al.*,
+  *Microb Cell Fact* 8:54 (2009) (BW25113, anaerobic) because the paper's Table S1 is behind a bot check.
+
+**7 · `multi` — Two omics of the same cells: ΔarcA Δihf (Iyer 2023).** 14 steps, 2 scenarios.
+- Source: Iyer MS, Pal A, Venkatesh KV, *Microbiol Spectr* 11:e02101-22 (2023), doi:10.1128/spectrum.02101-22
+  (PMID 36749045, PMC10100776). RNA-seq: GEO GSE195954 (WT, FA, FI, AI; n = 2); metabolomics: Metabolomics Workbench
+  ST002076 (21 metabolites, µmol/gDCW, 3 biological × 2 technical replicates).
+- The RNA table (`data/demos/ecoli_arcA_ihf_rnaseq.tsv`, 4,137 genes) is rebuilt with exactly the pipeline of example 6
+  so single and double mutants can be compared (MetfluxTools `validation/multi_ai_demo.mjs`).
+- The design's own controls are now shown, not only told: the same inference on all three double mutants
+  (FA: FNR #4, ArcA #3, IHF #114; FI: IHF #2, FNR #28, ArcA #43; AI: ArcA #3, IHF #8, FNR #112) — five of six
+  deletions found, FNR in FI missed.
+- FliZ, GadE and TorR rank ahead of ArcA in AI and survive removing every ArcA/IHF target (dual links included); they
+  appear in FI and not in FA, so they go with the loss of IHF, through no link RegulonDB lists, and FA's slower growth
+  without them rules out growth rate alone. RyhB, PuuR and (6 of 8 targets) AdiY are shadows.
+- What metabolomics adds: GABA ×6 while the two routes to it move oppositely (puuD +4.5 log2, gadA/gadB ≈ −5.8); only
+  the metabolites decide that the putrescine route won. PuuR's role (the paper's GABA–PuuR link) cannot be separated
+  from ArcA with these data, as all seven measured PuuR targets are ArcA's.
+- Growth: the double mutant's −13 % glucose uptake (from the paper's text) imposed as a 0.87 knockdown of
+  `EX_glc__D_e` gives −13 % growth in FBA against −37 % measured; the rest is the 23 % yield loss FBA cannot produce.
+- Declared: technical replicates inflate n (real n = 3); the paper's PEP, 2-oxoglutarate and citrate are not in the
+  deposited table; the double mutant's rates are only a relative change.
+- Fixed: steps 6 and 7 pointed at the same output; medium and rate steps carried no numbers.
+
+**8 · `pools` — Max-min Driving Force in aerobic *E. coli* (Noor 2014, Bennett 2009).** 8 → 12 steps, 2 scenarios.
+- Sources: Noor E *et al.*, *PLoS Comput Biol* 10:e1003483 (2014), doi:10.1371/journal.pcbi.1003483 (PMC3930492) —
+  the method, its shadow prices, the distributed bottleneck of glycolysis ("any reaction from fructose bisphosphate
+  aldolase to phosphoglycerate mutase") and malate dehydrogenase as the limit of the TCA cycle, lifted by
+  oxaloacetate below 1 µM (their Fig. 2B), channelling or a quinone acceptor. Bennett BD *et al.*, *Nat Chem Biol*
+  5:593–599 (2009), doi:10.1038/nchembio.186 (PMC2754216), Table 1: absolute concentrations in glucose-fed *E. coli*
+  NCM3722 (glutamate 96 mM, FBP 15 mM; lower glycolysis near equilibrium). Reversed β-oxidation as an engineered
+  route: Dellomonaco C *et al.*, *Nature* 476:355–359 (2011). Numbers: MetfluxTools `validation/pools_mdf_demo.mjs`.
+- Old text: B* = 1.53 over 284 reactions with 3 outliers (now 3.30, 286, 2); and ρ = 0.633 "against Bennett /
+  ST002076", which came from MetfluxTools `pool_predict_validate.mjs` comparing an **anaerobic** simulation with the
+  amino acids of ST002076 (example 7's ΔarcA Δihf study, µmol/gDCW) — neither Bennett nor this condition. Removed;
+  the tutorial says where it came from.
+- Found while rewriting: two thirds of the whole-network B* (shadow prices 0.62) is set by **β-oxidation run
+  backwards** (HACD7, ACACT7r, ECOAH7, CTECOAI7): pFBA makes acyl-CoAs through the fad cycle in reverse because it is
+  a few reactions shorter than acetyl-CoA carboxylase + fab, and the MDF then forces acetyl-CoA to 10 mM and CoA to
+  its floor (Bennett: 0.61 and 1.4 mM). On glucose FadR represses fadA/B/E/I/J, so a second scenario,
+  **"FadR regulon off (glucose)"**, sets those five genes to 0: growth −2 % (0.708 → 0.694), acetyl-CoA carboxylase
+  0.055 → 1.67, B* 3.30 → **5.34** over 252 reactions, limited by GAPD and PGK (40 %), FBA and TPI (20 %), PGCD
+  (20 %) and CBMKr (20 %). The tutorial presents this as the thermodynamics auditing the flux solution; carbamate
+  kinase (CBMKr, ybcF instead of CarAB) is named as a second, unfixed pFBA artefact.
+- Noor's findings, reproduced and qualified: glycolysis alone 8.69 kJ/mol, limited by FBA, TPI, GAPD, PGK, PGM and
+  ENO with FBP at its bound (✓). The TCA cycle alone is limited by **aconitase** (9.73) with the app's cofactor
+  windows, which allow NAD⁺/NADH up to 600; with Noor's ratio (10) MDH and fumarase limit (6.68), with Bennett's
+  measured ratio (31) 8.15, and OAA allowed to 10 nM lifts MDH (back to 9.73). New: in the whole network OAA at 10 nM
+  **lowers** B* (5.34 → 4.23) because aspartate is made from OAA, which fits Noor's channelling/quinone alternatives
+  (Mqo exists in iML1515 as MDH2, ΔG′° −59 kJ/mol).
+- Against Bennett: the app's own name matcher resolves 86 of 100 metabolites, 55 non-cofactors take part. Spearman ρ
+  0.50 (permutation p = 0.0005) for the concentrations the card shows (centred on 0.1 mM), −0.08 for the raw LP
+  solution; 0.40 / −0.12 with FadR off. 11 of 12 metabolites "forced high" are measured above the median. Misses
+  are listed (2-oxoglutarate 5–7 µM vs 0.44 mM; DHAP; serine and adenine with the corrected fluxes), and the text
+  says why a correlation is a weak test of the MDF. "arginine" resolves to iML1515's base named `D-arginine`, which
+  is in fact `arg__L` (BiGG id, KEGG C00062 among its xrefs): a naming problem of the model, harmless here.
+- Declared: cofactor windows instead of Noor's fixed ratios; ΔG′° moved one SD (≤ 10 kJ/mol) in the favourable
+  direction (without it B* is 3.88); AIRC3 (PurE, estimated ΔG′° +31 kJ/mol in the direction purine synthesis
+  needs) and E4PD set aside as single-reaction outliers; measured values are whole-cell, another strain.
+
+**9 · `cordero` — Fly gut regeneration under infection (Bellec 2026).** 14 steps, 8 scenarios (replaces the former split 9 + 10).
+- Source: Bellec K *et al.*, *Cell Reports* 45:116895 (2026), doi:10.1016/j.celrep.2026.116895; RNA-seq: NCBI GEO GSE253624
+  (2×2 design: control vs *aub-RNAi*, sucrose vs *Pseudomonas entomophila*, n = 2 per cell, 9,115 expressed genes).
+  Numbers: MetfluxTools `validation/cordero_fly_demo.mjs` (`tools/validation/cordero_fly_demo.json`).
+- Honest audit of thresholded FBA: all four cells give the exact same biomass growth (0.0355 h⁻¹), while the deoxycytidine
+  production objective (`MAR09296`) appears to flip (+31.1 % in control, −22.9 % in *aub-RNAi*) solely because a single
+  low-expression gene, `slgA` (proline dehydrogenase, `MAR08611`), crosses the 1 TPM cutoff on n = 2 replicates (0.5 TPM
+  erases the flip; 5 TPM flattens all four cells; in the continuous 2×2 RNA-seq, `slgA` is log2FC +0.19, q = 0.83).
+- Continuous 2×2 RNA-seq (968 genes at q < 0.05) and unsigned TFLink/JASPAR regulons (16/89 TFs at q < 0.05; `Su(H)` #1,
+  `dl`/NF-κB, `Clk`) carry the real biological signal: nucleotide synthesis (`RnrL +2.58`, `Dhod +1.62`, `r`, `r-l`),
+  pyrimidine breakdown down (`pyd3 −1.88`), PPP (`Pgd +1.26`), and the regenerative cytokine `upd3 (+1.44)`.
+- Fixed: step order (`ctx` before `data`), scenario #8 name shortened to ≤ 40 chars (`Deoxycytidine · aub-RNAi · P. ent.`),
+  and all 30 i18n keys written in the 7 languages with the 42 obsolete `cordero`/`corderoDntp` keys removed.
+
+**10 · `ecoliAce` — What did *E. coli* build to live on acetate? (Schmidt 2016).** 9 → 14 steps, 7 scenarios.
+- Source: Schmidt A *et al.*, *Nat Biotechnol* 34:104–110 (2016), doi:10.1038/nbt.3418 (PMC4888949) — absolute
+  proteome (copies per cell) of BW25113 in 22 conditions, biological triplicates; growth 0.58 h⁻¹ on glucose and
+  0.30 h⁻¹ on acetate; Online Methods medium: M9 + glucose 5 g/L or sodium acetate 3.5 g/L; Mdh ≈ 92,000 copies per
+  cell on acetate (the most abundant of their 41 SRM-quantified proteins); 15–30 % of protein mass in energy
+  production on respiratory substrates. Protein tables as compiled by the Phillips lab (`growth_limits`
+  repository), unchanged in MetfluxTools `validation/proteomics_cases/01_schmidt2016_ecoli_acetate`. Acs/AckA
+  affinities and CRP–cAMP control of `acs`: Wolfe AJ, *Microbiol Mol Biol Rev* 69:12–50 (2005). Numbers: MetfluxTools
+  `validation/schmidt_acetate_demo.mjs` (new).
+- The session (now built by `tools/build_demo_sessions.mjs --only ecoliAce`; before, by the proteomics-case script with
+  one scenario) uses Schmidt's concentrations (27.8 mM glucose, 42.7 mM acetate; 25.7 mM, the trihydrate reading,
+  gives the same growth) and seven scenarios: glucose, acetate, acetate with O₂ v<sub>max</sub> 20, acetate with PFOR
+  left on, ΔaceA with and without PFOR, and Acs only (AckA-Pta blocked).
+- Old claim corrected: "0.306 h⁻¹, remarkably close to the measured 0.30". On acetate the model takes 13.9 of the
+  24.7 mmol/gDW/h of acetate allowed and oxygen sits at its default ceiling (14.9): the growth rate is the oxygen
+  default. A sweep (O₂ v<sub>max</sub> 10/15/20/≥30 → acetate 0.18/0.30/0.42/0.55, glucose 0.54/0.71/0.84/0.92) shows
+  no single value fits both conditions; the tutorial reports the ratio (0.42 vs 0.52 measured) as the only honest
+  comparison. Glucose is overpredicted by 22 % (0.708 vs 0.58).
+- Found while rewriting: **pyruvate:flavodoxin oxidoreductase** (PFOR, `pfo`/`ydbK`, POR5), O₂-sensitive and at
+  40–60 copies per cell, runs backwards in the aerobic pFBA on acetate (acetyl-CoA + CO₂ → pyruvate, 0.90) and lets
+  the model bypass the glyoxylate shunt: ΔaceA keeps 0.299 h⁻¹ (−2 %) with PFOR, 0 without (real aceA mutants do not
+  grow on acetate). Every aerobic scenario now switches PFOR off (`pfo` activity 0), declared in the tutorial; growth
+  on acetate 0.306 → 0.300. With PFOR off, ΔaceB ΔglcB still grows (0.277) through glyoxylate carboligase and the
+  glycerate pathway — presented as a prediction, not as a known artefact.
+- Found: pFBA activates acetate only through AckA-Pta run backwards (14.1); the proteome shows `acs` ×6.4 and `ackA`
+  ×0.46. Forcing Acs costs 30 % of the growth (ATP → AMP, adenylate kinase 12.6) — stoichiometry against affinity and
+  regulation. Isozymes (EutD, TdcD, PurT) keep acetate activation alive in silico when acs, ackA and pta are removed.
+- Isozymes, explained in the Acs step (new "decision" block, 7 languages) and in the example's `cite`: iML1515's GPRs
+  are ACKr "ackA or purT or tdcD", PTAr "pta or eutD", so in silico Δacs ΔackA Δpta still grows at 0.300 h⁻¹ with the
+  same 14.1 of acetate activated. In the cell these stand-ins do not do the job on aerobic acetate: EutD is a genuine
+  phosphotransacetylase (Brinsmade & Escalante-Semerena, *J Bacteriol* 186:1890, 2004, PMC355984; shown in
+  *Salmonella*), but the *eut* operon is induced only by ethanolamine with adenosyl-B12 (Sheppard & Roth, *J Bacteriol*
+  176:1287, 1994, PMC205191) and *E. coli* makes B12 only from supplied cobinamide (Lawrence & Roth, *J Bacteriol*
+  177:6371, 1995, PMC177486); TdcD belongs to the anaerobic, strongly catabolite-repressed *tdc* threonine pathway
+  (Hesslinger C *et al.*, *Mol Microbiol* 27:477, 1998); PurT is a purine enzyme whose acetate kinase reaction is a
+  second activity (Marolewski A *et al.*, *Biochemistry* 33:2531, 1994). In Schmidt's data EutD and TdcD are not
+  detected and PurT falls 3.4-fold on acetate (2,290 → 678 copies per cell). Hence the decision, now stated in the
+  text: the "Acs only" scenario blocks the reactions ACKr and PTAr (all routes at once); the gene knockout ΔackA Δpta
+  ΔeutD gives the same 0.21 h⁻¹. The text adds that a GPR says which proteins can catalyse a reaction, not when their
+  genes are on, and that any rule can be examined in Edit model without changing the model permanently. Numbers:
+  section 5b of `schmidt_acetate_demo.mjs`; checked in `tests/test_demos.mjs`.
+- Found: isocitrate dehydrogenase flux ×7 (0.89 → 6.51) with its protein unchanged (−0.22) while AceK, which
+  phosphorylates Icd, rises ×15 — shown as post-translational control.
+- Found: protein ratios are per cell; the median protein changes −0.6 log2 (ribosomal −1.2) because cells on acetate are
+  smaller. Flux and protein ratios over 331 reactions: Spearman ρ = 0.13 (p = 0.02); same direction in 85 % of large
+  changes, 81 % expected from the two baselines alone.
+- Found: **Apply flux caps (E<sub>B</sub>/E<sub>A</sub>)** in Interpret › Proteomics, used here, caps 241 active reactions and drops
+  growth on acetate from 0.30 to 0.026 h⁻¹ (0.062 if capped against the glucose fluxes). The old text recommended
+  it; the new step explains why not here (per-cell ratios, equal saturation assumed, caps on the cell's own
+  optimum). Note: `buildProteomicsFluxCaps` documents E<sub>B</sub>/E<sub>A</sub> "relative to reference flux refV", but the app
+  passed the current scenario's fluxes and the simulator scaled the scenario's own unperturbed optimum, not
+  condition A's. *Resolved later* (see "Proteomics flux ceilings: which fluxes they scale" below): the reference is now
+  condition A, by default the compared scenario, so in this example the caps follow the glucose fluxes (254 reactions,
+  0.062 h⁻¹); the step was updated after the audit of 2026-12-14 to give both references (254 / 0.062 against glucose,
+  241 / 0.026 against the condition's own fluxes).
+- Also: the case's `pckA` resolves to iML1515's `pck` only through `gene_info.json` aliases (the app passes them; a
+  script must pass `gene_info.genes`). The "30 differential pool shifts, B* = 2.45" claim and the pools step were
+  dropped (example 8 covers the MDF).
+
+**11 · `yeastBasal` — Absolute proteome of a glucose-limited yeast chemostat and the Crabtree effect (Lahtvee 2017, van Hoek 1998).** 9 → 14 steps, 4 scenarios.
+- Sources: Lahtvee P-J *et al.*, *Cell Syst* 4:495–504 (2017), doi:10.1016/j.cels.2017.03.003 (abstract; not in PMC) — the
+  reference condition (CEN.PK113-7D, glucose-limited chemostat, D = 0.1 h⁻¹); its proteome (mg/gDCW, three replicates),
+  exchange rates and total protein (0.42 g/gDW) as redistributed by GECKO (`tutorials/full_ecModel/data/proteomics.tsv`,
+  `fluxData.tsv`); van Hoek P *et al.*, *Appl Environ Microbiol* 64:4226 (1998) via GECKO `vanHoek1998.tsv`; Sánchez BJ
+  *et al.*, *Mol Syst Biol* 13:935 (2017); Bar-Even A *et al.*, *Biochemistry* 50:4402 (2011). Numbers: MetfluxTools
+  `validation/lahtvee_yeast_demo.mjs` (new).
+- Old claims corrected: the example compared batch Verduyn glucose (0.664 h⁻¹) with YNB ethanol (0.134 h⁻¹), for which
+  there are no proteomics data; the table was called nmol/gDW (GECKO documents mg/gDCW; it sums to 203 mg/gDW, 48 % of
+  total protein); the strain was called S288c (cells are CEN.PK113-7D; only the UniProt accessions are S288c); the
+  "28 pool shifts" step was dropped.
+- Now: glucose uptake set to the measured 1.1 → growth 0.090 vs 0.100 (yield 0.453 vs 0.505 g/g), O₂/CO₂ held out
+  (2.58/2.91 vs 2.5/2.7); pinning all eight measured rates ±20 % gives 0.106 because the optimiser takes the top of
+  every window (±5 %: 0.092). Apparent turnover k<sub>app</sub> over 270 reactions: median 1.6 s⁻¹; glycolysis 4–14 s⁻¹;
+  complexes IV/III/ATP synthase 3,500/2,100/1,170 s⁻¹ are artefacts of counting a complex by its scarcest listed
+  subunit (ATP synthase by F1: ~220 s⁻¹). PDC1 (1.9 mg/gDW) and ALD4 (5.2) abundant without flux. ADH1, ADH2, ENO2
+  are absent from the table. Van Hoek series: with O₂ free the model never ferments (D 0.35: 0.72 h⁻¹, O₂ 19.2);
+  with the measured O₂ it makes ethanol (10.8 vs 9.5) — the switch is followed, not predicted (no protein pool).
+- Found: scenario names are cut to 40 characters on import, so a step naming a longer one silently showed nothing.
+  `tests/test_demos.mjs` now checks every `showScenario`/`compareWith` against the session (example 10's
+  "PFOR left on" scenario renamed; example 9 still has one 41-character name).
+
+**12 · `ecoliLb` — What E. coli stops making in LB (Schmidt 2016).** 9 → 13 steps, 1 → 3 scenarios (M9 glucose; LB
+Miller; LB with every amino-acid ceiling ×2 and O₂ free), strain BW25113 and PFOR off as in example 10.
+- Sources: Schmidt A *et al.*, *Nat Biotechnol* 34:104–110 (2016), doi:10.1038/nbt.3418, PMC4888949 — growth
+  1.90 (LB Miller) and 0.58 h⁻¹ (M9 glucose), the LB recipe (yeast extract 5 g/L, tryptone 10 g/L, NaCl 10 g/L) and the
+  authors' reading that amino-acid biosynthesis and energy metabolism "constrain the possible investments in
+  ribosomes"; proteome from the Phillips-lab compilation already used for example 10; Sezonov G *et al.*, *J Bacteriol*
+  189:8746 (2007), abstract — LB's carbon sources are amino acids, not sugars; Scott M *et al.*, *Science* 330:1099
+  (2010) for the growth laws. Numbers: MetfluxTools `validation/schmidt_lb_demo.mjs` (new).
+- Old claims dropped: "70 capped reactions" and "30 pool shifts" (the session no longer applies flux caps or pools).
+- Now: the model grows *slower* in LB (0.662) than on glucose (0.708), measured 1.90 vs 0.58. Twelve amino acids,
+  glucose and O₂ sit at the LB preset's ceilings, which nobody measured; a sweep shows growth is whatever they say
+  (amino acids ×2 with O₂ free: 1.74; ×10: 7.85), so FBA's growth rate in LB is not a test of anything. What the model
+  does predict is *which* pathways LB makes unnecessary: the 125 reactions it switches off have proteins −1.63 log2
+  below the per-cell baseline (+1.66, LB cells are larger), the 208 it keeps +0.03 (permutation p = 0.0005); by pathway
+  ρ = 0.69 (example 10, flux vs protein: 0.13). Histidine (*hisG* 3.6 below baseline, flux 0.07 → 0), lysine vs DAP
+  (*lysA* off and down, *dapA* kept in both), and the amino-acid burning the model chooses (serine deaminase 1.37,
+  aspartase 1.56, D-amino-acid dehydrogenase 0.58, tryptophanase 0.80) against +5.5 to +7.2 for those enzymes.
+  Exceptions shown: *ilvN* rises while BCAA synthesis is off; glycolysis keeps its share at 1/20 of the flux. Ribosomal
+  proteins +0.73 above baseline: the gain FBA cannot see (no protein budget).
+- Checked and dropped from the texts: two statements attributed to Sezonov 2007 (sugars below 100 µM; serine
+  exhausted first) that only the paywalled full text could confirm.
+- The first answer drafted for "why isn't the model faster in LB" (carbon intake capped) was wrong: LB brings more
+  carbon (73 vs 63 C-mmol/gDW/h); the same O₂ ceiling binds both media (O₂ 30: glucose 0.92, LB 0.95).
+
+**14 · `cptacCcrcc` — Kidney cancer turns respiration down (Clark 2019, Hakimi 2016).** 10 → 15 steps, 1 → 3 scenarios
+(kidney; kidney with respiration and PDH capped by the proteome; PDH capped only), Plasmax, HPA kidney context.
+- Sources: Clark DJ *et al.*, *Cell* 179:964–983 (2019), doi:10.1016/j.cell.2019.10.007, **PMC7331093** (the old case
+  README gave PMC6881642) — 110 tumours / 84 NAT; 820 proteins changed (565 down, 255 up); glycolysis up, TCA cycle and
+  OXPHOS down at the protein level and "not observed at the mRNA level". Hakimi AA *et al.*, *Cancer Cell* 29:104–116
+  (2016), doi:10.1016/j.ccell.2015.12.004, PMC4809063 — 138 pairs; G6P/F6P > 2-fold up with 6PG, 3 of 4 lower-glycolysis
+  metabolites down; citrate, cis-aconitate, succinate up, fumarate and malate down; GSH > 4-fold; reductive
+  carboxylation suggested. Numbers: MetfluxTools `validation/clark_ccrcc_demo.mjs` (new).
+- Found: the old session's two scenarios were identical (same medium, context and model), so every flux comparison
+  in the example compared a state with itself. The metabolomics table is a third-party reanalysis of Hakimi's data
+  (GitHub `MultiOmics-Intelligence/lsma-lab-metabolomics-kidney-cancer`), not the paper's own supplement; it agrees
+  except succinate (+0.79 log2 vs "> 2-fold").
+- Now: respiratory complexes fall in the protein but not the mRNA (complex I −1.59 vs −0.28, NDUFS4 −2.18 vs +0.08),
+  reproducing Clark's point. Capping complexes I/III/IV and PDH at 2^(median protein change) of the kidney's flux
+  (0.33/0.40/0.37/0.44, app gene knockdowns; PDH through PDHB because PDHA2 is not off in the kidney context) makes the
+  model take up 18× more glucose (0.024 → 0.45) and release lactate (0.81) at unchanged growth (0.0238); capping PDH
+  alone does nothing (lysine feeds the TCA cycle). IDH1 stays oxidative: the model does not need the reductive
+  carboxylation Hakimi suggests. Phosphosites are read against their protein: LDHA Y10, which the old text called a
+  Warburg activator, rises only with LDHA (−0.26 relative); ACACB S222 (+1.13) is the clear site-level change. The
+  kidney's gluconeogenic enzymes (PCK1, FBP1, ALDOB −2 to −2.6) remind that a growth objective is not kidney
+  physiology.
+- The proteome table (UMich reprocessing, Welch) gives 1,058 changed proteins, not the paper's 820; both are quoted.
+
+**16 · `dynEcoli` — E. coli glucose batch: acetate overflow, switch to acetate, and what dFBA leaves out (Varma &
+Palsson 1994, Enjalbert 2015).** 8 → 13 steps, 0 → 3 scenarios (batch with Varma's ceilings; glyoxylate shunt not
+induced; O₂ ceiling doubled), iML1515, W3110 label, PFOR (*pfo*) off.
+- Sources: Varma A, Palsson BØ, *Appl. Environ. Microbiol.* 60:3724–3731 (1994), doi:10.1128/aem.60.10.3724-3731.1994,
+  PMC201879 — abstract only (scanned article; its batch curves were not digitised): maximal O₂ 15 and glucose
+  10.5 mmol/gDW/h, maintenance 7.6 mmol ATP/gDW/h and 13 mmol ATP/g biomass for W3110; acetate "secretion, accumulation
+  in the culture medium, and reutilization" in aerobic batch. Enjalbert B *et al.*, *J. Bacteriol.* 197:3173–3181
+  (2015), doi:10.1128/JB.00128-15, PMC4560281 — abstract (full text not distributed by PMC): after glucose exhaustion
+  cells consume acetate but do not grow; glyoxylate-shunt genes are induced only after prolonged exposure. The old
+  `cite` gave "BMC Microbiol. 15:23, 2015", which is an unrelated *Ustilago maydis* paper (PMID 25652096). Millard P
+  *et al.*, *eLife* 10:e63661 (2021), abstract: overflow "even when oxygen is abundant". Enjalbert *et al.*,
+  *Sci. Rep.* 7:42135 (2017), cited by its title only (thermodynamic control of Pta–AckA). Crown SB *et al.*,
+  *Metab. Eng.* 28:151 (2015), Table S4 (already in MetfluxTools for example 2): acetate 70.7 (62.3–79.4) and O₂ 142.8
+  (136.2–149.8) per 100 glucose. Numbers: MetfluxTools `validation/varma_dfba_demo.mjs` (new).
+- Found: the old text called the immediate growth on acetate with the shunt on a match to Enjalbert 2015, which reports
+  the opposite. Without PFOR switched off, iML1515 grows on acetate (0.17 h⁻¹) even with isocitrate lyase knocked
+  out, by fixing CO₂ onto acetyl-CoA (POR5 in reverse); it is switched off as in example 12. The frame the old step 4
+  showed after the shift mixed glucose and acetate uptake because of a 0.6 h Euler step (see below).
+- Now: acetate per glucose 0.80 against 0.71 (0.62–0.79) by ¹³C-MFA, O₂ inside the interval; doubling the O₂ ceiling
+  removes all acetate (growth 0.90 h⁻¹), and in steady state acetate starts exactly where respiration reaches the
+  ceiling (glucose 6.99 mmol/gDW/h) — the model's cause, which Millard 2021 contradicts. After glucose, Pta–AckA
+  reverses, the glyoxylate shunt and PEP carboxykinase carry flux, growth 0.19 h⁻¹. With *aceA* off the model consumes
+  acetate only for maintenance (1.10 mmol/gDW/h) and does not grow — Enjalbert's observation before induction. The
+  batch is set to end at 3.2 h, its last feasible frame; run on to 3.5 h it becomes infeasible at 3.27 h (no
+  stationary phase in dFBA). Model growth on glucose (0.70 h⁻¹) is 20 % above Schmidt 2016's 0.58 h⁻¹ (example 10).
+- Each scenario ends at its last feasible frame (3.2, 3.5, 2.05 h) because `compare.save()` does not keep a run whose
+  last frame is infeasible; on import such scenarios were silently dropped (see Known).
+
+### Changed — other
+- **Documentation: the old step-by-step recipes replaced by the worked examples** (`docs.html` en/es,
+  `docs/{fr,de,pt,it,el}.html`; at the author's request). Section 15, "In-silico experiments", held 14 recipes (A–N)
+  and a list of "More ideas" written before the guided examples existed. Why they went:
+  - they repeated what the examples now do with published data and a walkthrough: C and L (¹³C from glucose,
+    normoxia against hypoxia) → example 2; E, J and K (medium running out, labelling pulse, pulse and chase) →
+    examples 15–17; M and N (adding a pathway, removing an enzyme) → example 18; A, B and I (knockouts, no glutamine)
+    → example 1;
+  - their numbers (growth 0.0341 h⁻¹, glucose 0.742 mmol/gDW/h… with every default) were checked by no test and
+    could drift with any change of model, medium or solver, while the examples' numbers are;
+  - nothing in the documentation pointed to the examples.
+
+  What replaced them, in the 7 languages:
+  - Section 15 is now "Worked examples" (anchor `#<lang>-experiments` kept, so sections 16–20 keep their numbers and
+    cross-references): how to open them, what each one walks through, what they cover, and the Walkthrough button for
+    the interface itself. No list of titles, since the examples still being rewritten will change it.
+  - Recipe O, the pipeline for gene–nutrient dependencies and gene pairs, is the only one no example covers and the
+    app links it from both screens (`data-docs="screen-nutrients"`, and example 1): moved unchanged into section 11
+    after "Screening essential genes", its anchor kept, "O." dropped from the title and "the screens of section 11"
+    changed to "the two screens above"; the sentence in section 11 that pointed to "experiment O" now points below.
+  - The four lessons that existed only in the recipes were moved where they apply: B (a generic model keeps every
+    transporter: knocking out GLUT1 leaves glucose uptake unchanged) into Limitations, replacing the stale clause
+    "the app does not yet build tissue-specific models"; G and I (without glutamine the model still grows; in low
+    oxygen without measured fluxes it excretes succinate where cells secrete lactate) as a new item "Capability, not
+    regulation" in "What FBA can and cannot tell you"; M (automatic common-substructure mapping of acetoin) rewritten
+    in section 13 so that it no longer says "in the example below". F's pitfall (maximise the export, not the
+    synthesis reaction) was already in "Choosing the objective".
+  - The medium section's "as in HPLM (section 15)" now gives HPLM's pantothenate (1.05 µM) instead.
+  - The lead line under the title says "the worked examples" instead of "in-silico experiments to try".
+
+  Checked in Firefox for the 7 languages: table of contents, the moved anchor, no broken internal link, no page
+  errors; `test_media_objectives` (every objective documented) and `test_layouts` pass.
+- **Yeast regulons: majority sign instead of "every experiment agrees"** (MetfluxTools `build_yeast_regulons.py`;
+  `data/yeast-gem/regulons.json` rebuilt; `tests/test_regulons.mjs` §5). The old rule kept a YEASTRACT+ edge with
+  direct binding only if every signed expression experiment agreed, which drops the best-studied edges: the dropped
+  ones had a median of 4 experiments, the kept ones 1. Gcn4 kept 106 of its 1,140 direct signed targets and lost ARG1
+  (37 experiments say activates, 1 represses), ARG3, HIS4, HIS3, LYS1, ARG4, ILV2, CPA2, TRP4 and ARO3; the builder's
+  own check "GCN4 → ARG1, HIS4, TRP2, LYS1" printed nothing. Now the sign is the majority when ≥ 80 % of the signed
+  experiments agree (975 conflicting edges resolved), and the rest are kept with sign 0 as dual (4,422; listed, not
+  scored, like RegulonDB's "-+" edges in *E. coli*). Every edge of the old file is still there with the same sign;
+  146 TFs (+HAC1), 984 metabolic genes (was 929; 86.1 % of Yeast-GEM), 16,579 signed + 4,422 dual edges. Effect on a
+  Gcn4 induction (GSE295279): Gcn4's activity 94th → 4th (MetfluxTools `validation/coexpression_demo.json`, `yeast`
+  vs `yeastPreviousRule`). Ignoring the sign altogether ranks it 1st (`yeastUnsignedRegulons`; in those data the
+  targets YEASTRACT+ calls repressed rise too) but would also turn real repressors (Arg80/81 on arginine synthesis)
+  into activators, so the majority rule was chosen (author's decision, 2026-12-12). Independent check: the
+  co-expression network recovers the new regulons better than the old (held-out AUROC 0.761 → 0.783, `tools/DATA_SOURCES.md` §6d). The dual-edge texts
+  (`gene.dual`, `reg.dualStatic`, `reg.dualInferred`, 7 languages) now read "in some conditions or experiments",
+  since a yeast dual edge means split evidence rather than a documented condition. `docs.html` (en/es) and
+  `docs/{fr,de,pt,it,el}.html` ("Data sources and licences" of the regulatory section) and the README summary (en/es)
+  now give the new counts (146 TFs, 984 metabolic targets, 86.1 %, 16,579 signed + 4,422 dual edges) and the rule.
+- Dynamic mode time grid (`js/sim.js`, new exported `timeGrid` and `TIME_RES`) and a **Time resolution** selector in
+  Dynamic parameters (`#dynRes`, `index.html`; 7 keys in the 7 languages). The logarithmic grid (dense after the start
+  and after each event, where label moves fastest) left steps of ~1/5 of the run at its end, so with explicit Euler a
+  nutrient running out there was spread over a whole step: example 16 showed glucose and acetate taken up together
+  for ~0.6 h, and on that grid glucose uptake never quite reaches zero within its 3.2 h. Evenly spaced points are now
+  added to the logarithmic ones; the selector chooses how many:
+  | option | even points per log point | 3.2 h batch: points · longest step · time (example 16, Firefox) |
+  |---|---|---|
+  | Logarithmic only | 0 (identical to the 1.4.x grid) | 30 · 41 min · 10 s |
+  | **Standard** (default) | 1 | 56 · 6.4 min · not timed (served from the example's cache) |
+  | Fine | 2 | 86 · 3.2 min · 48 s |
+  | Very fine | 4 | 146 · 1.6 min · 110 s |
+  A note under the selector gives, for the current duration and events, the number of points, the factor over the
+  logarithmic grid and the longest step. Saved in sessions (`dynamic.res`; older sessions load as Standard), shown in
+  the session summary and comparison, in the report export (`time_resolution`) and in the key of the unperturbed
+  reference run. `tests/test_dynamic.mjs` checks the four grids (ends, event times kept, nesting, longest step).
+  Stored caches of the dynamic examples 15, 17, 18 and 20 were recorded on the old grid and must be rebuilt; their
+  quoted frame times may shift slightly (example 16 is already on the new grid).
+- **RegulonDB dual edges kept, labelled, not scored** (`data/ecoli-gem/regulons.json`, `js/core/reginfer.js`
+  `ulm`/`inferRegulatorsMultiOmic`, `js/app.js` regulator and gene cards, `docs.html` and `docs/*.html` §5 regulators;
+  MetfluxTools `build_regulons.mjs`). RegulonDB v14.5.1 marks 344 links as dual (`-+`: the factor activates or
+  represses the gene depending on promoter or condition); the builder used to drop them, so ArcA's best-known targets
+  (*sdhCDAB*, *sucABCD*, *focA*, *oppA*: 12 links) were invisible in the app. *Decision (agreed with the author):*
+  keep them with a dual label rather than drop them or guess a sign. The 328 that belong to the 239 kept regulators
+  (202 to metabolic genes) are now stored with sign 0 (`meta.nDualEdges`, `nDualMetEdges`). They take no part in the
+  signed ULM score: edges of weight 0 are skipped, and a gene reached only by dual edges stays out of the regression
+  universe, so every score is the one the signed network gives. The inference keeps them apart (`dualGenes`,
+  `dualRxns`), never among the scored, drawn or process-attributed reactions. The regulator's card names them ("10
+  more target genes are dual…" for ArcA), the static regulon view counts their reactions as "both ways", and a gene's
+  card marks the regulator ± with "activates or represses (dual)". Checked: MetfluxTools `reg_arca_demo.json` and
+  `multi_ai_demo.json` (examples 6 and 7) rebuilt byte-identical after counting ArcA's targets from signed edges
+  only; `tests/test_regulons.mjs` §9 (new) compares ArcA's score and the top 10 with and without the dual edges on a
+  planted signal. Example 6's network step and the limits steps of examples 6 and 7 now say the dual links are listed
+  but not scored (7 languages); 3 new interface keys (`gene.dual`, `reg.dualStatic`, `reg.dualInferred`).
+- **Known model artefacts: audited across the examples, documented, left in the model** (`docs.html` and
+  `docs/*.html` §7, new subsection "Known model artefacts" in the 7 languages; `tests/test_demos.mjs`; MetfluxTools
+  `validation/ecoli_artifact_audit.mjs`). The three pFBA artefacts the rewritten examples met in iML1515 were handled
+  only inside those examples. MetfluxTools now replays every E. coli scenario of the examples (26, in 7 sessions; the
+  dynamic ones frame by frame) and flags: **PFOR backwards** (POR5 < 0, CO₂ fixed onto acetyl-CoA; example 10),
+  **reversed β-oxidation** (HACDn > 0 or ACOADnf < 0, the fad cycle making acyl-CoAs; example 8; the reversed cycle
+  as an engineered route: Dellomonaco C *et al.*, *Nature* 476:355, 2011) and **carbamate kinase forward** (CBMKr > 0,
+  `ybcF` making carbamoyl phosphate with one ATP; CarAB, two ATP, carries nothing in any scenario). Result: of the 25
+  growing scenarios, reversed β-oxidation appears in 24 (not in example 8's FadR-off one) and CBMKr forward in 22 (in
+  the three LB scenarios of example 12 it is idle or runs the other way) — about 0.25 mmol/gDW/h of HACD on glucose, growth −2 % without them. PFOR runs
+  backwards only in the two example 10 scenarios that keep it on to show it, and in example 18's "Adapted" scenario (`editButyrate`).
+  *Decision (agreed with the author):* the bundled model is not changed, since the artefacts belong to the published
+  reconstruction and anyone can check or switch them off for one analysis with a perturbation or with **Edit
+  model** (bounds or gene rule, current session only). The documentation explains the three once, so the examples
+  need not repeat them, and adds that a gene rule says which proteins can catalyse a reaction, not when they are made
+  (example 10's isozymes). `test_demos` fails if the audit is out of date with the sessions, if an artefact appears in
+  a scenario that has not declared it (model-wide: reversed β-oxidation and CBMKr; declared: PFOR in example 10's
+  two scenarios and, pending, example 18's), if a declared exception no longer occurs, or if example 8's FadR-off
+  scenario or a PFOR-off scenario of examples 10, 12 and 16 shows its artefact again.
+- **Proteomics flux ceilings: which fluxes they scale** (`js/app.js` `protCapsPlan`, `js/sim.js` `_capsOf`,
+  `js/core/proteomics.js`). A protein that falls from E<sub>A</sub> to E<sub>B</sub> lowers its enzyme's
+  v<sub>max</sub> by E<sub>B</sub>/E<sub>A</sub> (k<sub>cat</sub> cancels), so the ceiling is
+  |v<sub>B</sub>| ≤ (E<sub>B</sub>/E<sub>A</sub>)·|v<sub>A</sub>| with v<sub>A</sub> the flux **of condition A**. The
+  documentation said so, but the app multiplied the ratios by the run's own unperturbed optimum (they entered as
+  knockdowns, scaled by the internal reference run of condition B): the ceiling then said "at most x % of what the
+  model would do here", a different hypothesis, and its size came from the model rather than from the data. Now:
+  - the proteomics panel asks which fluxes the ratios multiply: a saved steady scenario (condition A; matched by
+    reaction ID if its model edits differ), or "this condition, without the ceilings" (the former behaviour, named as
+    such). Before any choice it takes the compared scenario if it qualifies; the choice is fixed when the ceilings
+    are applied and saved in sessions (`omics.prot.capsRef`; older sessions with ceilings on load as "this
+    condition", so they reproduce);
+  - with a scenario, the ceilings are absolute (`cfg.fluxCaps`, mmol/gDW/h), merged with any knockdown (the tighter
+    wins) in every solver path: steady and dynamic runs, FVA, knockout/medium/regulator screens, MDF and the
+    differential screens (whose unperturbed side drops them); they never reach the unperturbed reference run;
+  - the panel counts the reactions that actually get a ceiling and those left without one because they carry no
+    flux in the reference (nothing to scale), and states that v<sub>A</sub> is not v<sub>max</sub> (same enzyme
+    saturation assumed); the reaction card shows the absolute ceiling and its percentage of A's flux; if the
+    reference scenario disappears, no ceiling is applied and the panel says so;
+  - `buildProteomicsFluxCaps` documentation rewritten to say what it returns (ratios) and what it does not decide.
+  Found while testing on example 10 (acetate, Schmidt's proteome, PFOR off): without ceilings μ = 0.300 h⁻¹ (measured
+  0.30); with ceilings × the glucose scenario's fluxes 254 of the 887 lowered reactions are capped and μ = 0.062;
+  × acetate's own fluxes (the former behaviour) 242 and μ = 0.027. Both fall far below the measured rate, so the
+  ceilings as they stand over-constrain growth on acetate; which of them bind has not been analysed yet. No example
+  applies the ceilings (all sessions have them off), so no example's numbers change. `tests/test_proteomics.mjs`
+  §10 checks the absolute ceilings in steady, knockdown + ceiling, FVA and dynamic runs. Docs (`docs.html` and the 5
+  translations) describe the choice and its three limits. Texts in the 7 languages (11 keys).
+- **Dynamic runs that stop before their horizon** (`js/ui/compare.js`, `js/ui/timeplot.js`, `js/app.js`). When a
+  nutrient runs out, the model can have no feasible solution from some time on; the frames before stay valid. Such a
+  run could not be saved as a scenario (`compare.save()` asked for an optimal last frame) and session import dropped it
+  without a word. Now:
+  - it is saved if at least one step after the start was solved; the scenario line says "stops at t" and its
+    objective is that of its last solved frame;
+  - comparing aligns frames by time only within each run's range: once the compared run has stopped (or was run for
+    fewer hours) there is no reference, and the summary panel says so ("… has no solution from t on; its last solved
+    state is at t′") instead of silently using its last frame;
+  - the time-course plot marks where each run stops (solid line: the run shown; dashed: the compared one) and says so
+    under the plot; the status bar says "The run stops at t … its frames up to t′ are valid" instead of "No solution";
+  - the plot also draws the compared run when its model edits differ, looking its reactions and metabolites up by ID
+    in its own model (before, it drew nothing); and it keeps its series when the scenario shown changes (it used to
+    take the shown scenario's saved plot state, usually closed);
+  - session import says which scenarios had no solution at all and were not kept (`imp.dropped`).
+  Tested in Firefox with example 16's session plus a batch run to 3.5 h (stops at 3.27 h), both ways round and with
+  a model edit on one side. New keys in the 7 languages: `cmp.stopsAt`, `cmp.endedStop`, `cmp.endedHorizon`,
+  `tp.stops`, `imp.dropped`, `status.dynStop`; `tp.cmpDiffers` reworded.
+- Manual "Step N ·" prefixes removed from the rewritten examples (the tour numbers steps itself; `ko` had two "Step 5"
+  and jumped from 9 to 11 — still to fix there).
+- All new texts in the 7 languages (`js/i18n.js`, `js/i18n/*.js`): 211 keys added for examples 2–7, 31 for example 8
+  (28 tutorial and glossary — `gl.mdf`, `gl.shadow` — and 3 interface keys) 24 for example 10, 30 for 11, 28 for 12, 32 for 14 and 28 for 16; 134 obsolete example
+  keys removed.
+  `node tools/check_i18n.mjs` passes; no English placeholders.
+- Interface translated in full in the 7 languages (`js/i18n/{fr,de,pt,it,el}.js`, block `@@begin:coexpr-and-catchup`):
+  fr/de 153 keys, pt 257, it 259, el 258. Of these, 69 are the co-expression texts above (map layer, "moves with",
+  gene network, Louvain modules, iModulons) plus their breadcrumbs and layer labels; the rest are interface texts
+  that had stayed in English since before this work: known regulators and the static regulon legend, the
+  "reactions here" summary, pathways across membranes and the respiratory-chain labels, and, in pt/it/el only, the
+  proteomics and phosphoproteomics panel, the session inspector and the status chips. Terms follow what each file
+  already used (régulon / Regulon / regulão / regulone / ρυθμόνιο; Brazilian Portuguese, as the existing pt file);
+  pathway names, iModulon functions and categories stay in English, since they come from the model and PRECISE-1K.
+  Placeholders and HTML tags checked against English key by key; `check_i18n` gives 100 % for all 7.
+- `tests/test_demos.mjs`: checks the numbers the rewritten examples quote, against the data tables, the sessions and
+  the validation JSON of MetfluxTools (examples 5–8, 10–12, 14 and 16), and accepts a scenario declared without cell type.
+
+### Fixed — after the external audit of 2026-12-14
+
+An outside review of the work in this section found the bugs below; each was checked against the code before it
+was fixed, and each fix has a test (`tests/test_rescache.mjs` is new; sections added to `test_coexpression` §8 and
+`test_layouts` §8). Points of the audit that did not hold on checking are listed at the end.
+
+- **MDF metabolite shadow prices had the wrong sign** (`js/core/poolpredict.js`, `solveMdf`, `detail.boundMets`).
+  Stage 1 minimises −B, so the column duals HiGHS returns are d(−B*)/dx; the price of a metabolite at a bound is
+  their negative (Noor et al. 2014, PLoS Comput Biol 10:e1003483, define it as dB*/d ln c). Only
+  `tools/validation/pools_mdf_demo.json` used them (regenerated; only signs changed); the app does not show them.
+  The test checks the sign against the bound: at an upper bound the price is ≥ 0, at a lower bound ≤ 0.
+- **MDF with every reaction an outlier** returned an empty "optimal" problem; it now returns
+  `{ ok: false, reason: "all_outliers" }`.
+- **Co-expression numerics** (`js/core/coexprop.js`): the propagation stops on a tolerance relative to the seed, not
+  absolute (a table in small units stopped after one step); `neighbourhoodSupport` centres the measured values before
+  the permutations, so a constant table gives z = 0 everywhere instead of noise divided by 1e-12, and takes the exact
+  permutation mean (0) instead of an estimate; the module scores' empirical null may widen the scale but not narrow
+  it (`max(1, MAD·1.4826)`), so with few modules a small MAD no longer inflates every z.
+- **Gene names across sources** (`js/core/genekey.js`, new): one key for every lookup of a gene (lower case, Greek
+  letters spelled out: fly GPR rules write `GCS2α`, tables and NCBI `GCS2alpha`), now used by the regulator analysis
+  (`reginfer.js`: ULM, the RNA-on-model summary, regulon index, counterfactuals, context conflicts) as it already was
+  by the co-expression network. Before, a fly table could not reach the 404 reactions whose rule has a Greek letter.
+- **Yeast tables keyed by ORF** (`YOL058W`) matched almost no regulon gene (YEASTRACT+ and the GPR rules use
+  symbols). `renameLociToSymbols` renames the keys through the co-expression network's locus ↔ symbol table when
+  fewer than half of them are regulon genes (a locus whose symbol is also in the table is left alone). Test: an ORF
+  table goes from < 5 % to > 95 % of its keys in the regulons, and ULM scores more regulators.
+- **GPR weights on nested rules** (`reginfer.js`, `gprGeneWeights`): the rule was split only at top-level `or`, so
+  `(A or B) and C` (206 mouse reactions, 392 worm, 153 fly, 257 zebrafish, 17 human) gave A, B and C one weight each
+  as one complex. It is now read as a tree: alternatives share their node's weight, parts get it / √n. Flat rules
+  get exactly the weights they had (checked over the eight models: no difference); nested ones get the weights of the
+  rule expanded into its branches, without the expansion (which `parseGprDnf` caps at 64 branches). An alternative
+  that cannot work with the context's genes off is dropped, as before, at any depth.
+- **Stale reference solutions** (`js/sim.js`, `_key`): the key of the cached unperturbed run left out an internal
+  source's minimum (`it.min`) and the content of a cell type's blocked reactions (only their number), so a change to
+  either could silently reuse the reference of another problem, and with it every knockdown cap scaled from it. Both
+  enter the key now; dynamic runs also key the added metabolite's vmax, Km and label.
+- **Dynamic depletion could overshoot** (`sim.js`, `_dynamic`): the solver was re-run only when an uptake exceeded its
+  capacity by 8 %, also when the capacity was what is physically left in the medium; the concentration was then
+  clipped at 0 and up to 8 % of a step's uptake came from nowhere. Uptake above what is left now always re-solves.
+- **Result cache** (`js/core/rescache.js`): −0 and +0 hashed differently (`Math.max(lb, -0)` gives −0), so the same
+  knockout could miss its stored result; both now hash alike. The stored results of examples 2, 4–8, 10–12 and 16
+  were recorded again (`tools/build_demo_cache.mjs`; examples 3 and 14 had no −0 key and are unchanged). A
+  truncated or corrupt `.mfcache` no longer leaves a half-loaded cache (decoded into a new map, installed at the end).
+  Opening a session that is not an example clears the stored results of the last example.
+- **Races when switching organism** (`js/app.js`): `loadRegulons` fixes the organism before its first await and
+  installs nothing if the model changed meanwhile (the previous organism's regulons could be installed for the new
+  one); `loadCoexpr` clears its in-flight promise only if it is still its own; `cxStart` has a sequence number, so a
+  second start while the first waits for the network no longer leaves two workers.
+- **Screens with proteomic ceilings** (`geneScreen`, `nutrientScreen`): the "unperturbed cell" column kept the
+  ceilings while dividing by a reference objective computed without them; it now drops them, as the differential
+  view already did.
+- **Module card** drew the co-expression network twice (`coregListHtml` ignored `withNet` for modules and
+  regulators). The **Apply flux caps** button is disabled when the chosen reference caps nothing.
+- **Example texts**: example 10's step on flux caps gave the old default (241 reactions, 0.026 h⁻¹) — the default
+  reference is now the glucose scenario (254, 0.062); the step gives both. Example 6's opening said the regulator
+  analysis works for three organisms: it covers the eight (signed for *E. coli* and yeast, CollecTRI for the
+  vertebrates, unsigned for fly and worm). Example 6's RyhB step said the network "dropped" ArcA's dual links; they
+  are kept apart and out of the score (as the previous step says). Example 12's PFOR note now points to example 10
+  too. `quick.demos` ("Try 7 worked examples"), `tour.demos.b` ("six analyses") and `tour.model.b` (no yeast, no
+  *E. coli*) were out of date. All in the seven languages.
+- **Chapters**: example 16 used bare chapter keys (`"q"`, `"setup"`…) that `t()` printed as such; `tour.chap.read`
+  ("Reading the labels") named most "read" chapters wrongly: it is now "Reading the results", and the isotope-tracing
+  steps use a new `tour.chap.labels`.
+- **Time-course plot X-axis ticks** (`js/ui/timeplot.js`): `timeTicks()` now uses `geo.T` (the maximum of the shown and
+  compared runs) instead of `F[F.length - 1].t`, so ticks span the full compared horizon when the shown run ends earlier.
+- **UI & walkthrough polish** (`js/ui/tour.js`, `js/ui/director.js`, `js/app.js`, `index.html`, `js/ui/demos.js`):
+  - `tour.js`: single active tour teardown (`activeClose`), cancellation guards on `[data-act]` / `tryIt` / motion replay
+    (no zombie shade on `Escape`), `Enter` no longer hijacked from focused buttons/summaries/glossary terms, `aria-checked`
+    on the `role="switch"` motion toggle, `flex-wrap` on `.tour-nav`, `<dfn>` glossary deduplication + valid `<li>`
+    placement + `aria-expanded` + popover re-placement on toggle, and `visibility: hidden` awareness + inferred mobile
+    sheet opening.
+  - `director.js`: monotonic generation token with instant waiter cancellation so `Escape` never leaves captions or loops
+    running after `moveTo`; topmost `:modal` host; ref-counted `busy()` observer; `visibility: hidden` check.
+  - `app.js` & `index.html`: `data-ptab` attributes on proteomics dialog tabs for director cues; mobile `sheet` callback
+    passed to worked-example tours; `askConfirm` focus restoration, backdrop close, `Escape`/key isolation, and ARIA;
+    synchronous `openCoregViewSync` in `restoreView`, full `viewCardSel` for reaction/TF co-expression maps, deduplicated
+    `cxOpenModule` history, and `CX` cache invalidation in `rebuildModel()`.
+  - Interactive `tryIt` enabled on the 3 rewritten steps that invite user interaction (`demo.trace.idh1`,
+    `demo.trace.designRes`, `demo.exo.gdw`, with prompts in all 7 languages).
+- **Proteomics flux-ceiling edge cases** (`js/core/session.js`, `js/ui/compare.js`, `js/app.js`, `tests/test_session.mjs`):
+  - Replaced the `"self"` sentinel with `PROT_SELF_REF` (`"__self__"`) and prefixed scenario values in `#protCapsRef`
+    (`scen:<name>`), so a scenario literally named `"self"` no longer collides with self-scaling mode (legacy sessions
+    with `capsRef: "self"` still load as self when no scenario is named `"self"`).
+  - Deleting a scenario (`compare.remove`) now notifies `app.js` to refresh the proteomics dialog and sidebar badges,
+    trigger `changed()`, and surface a `⚠` missing-reference warning in the Interpret card and status bar when the
+    deleted scenario was the active ceiling reference.
+  - `diffScenarios()` now includes `capsRef` in its proteomics comparison signature and summary labels.
+  - `rebuildModel()` now re-projects loaded proteomics tables and rebuilds `PROT.caps` after model edits so reaction
+    indices never go stale.
+- **Co-expression, modules & *E. coli* iModulons documentation** (`docs.html` en/es, `docs/{de,el,fr,it,pt}.html`,
+  `tests/test_demos.mjs`): added `<h3 id="<lang>-coexpression">` in all 7 languages covering the five UI views, exact
+  per-organism counts and licences (COXPRESdb v8.1 & PRECISE-1K), held-out AUROC validation and limits, plus the 6
+  primary references (Obayashi 2023, Lamoureux 2023, Sastry 2019, Cowen 2017, Efron 2004, Blondel 2008 / Traag 2019).
+- This changelog: the glossary has 25 terms, not 22; `editButyrate` is example 18, not 19; the docs line in Known
+  now says what is still missing.
+
+Not changed after checking (reported back to the auditor): the `.bin` header needs no `DataView` (the u32 is read
+little-endian byte by byte); the `deg > 0` guard is moot (a node without edges never enters a division); the
+reaction card's network is already collapsed; the time plot already skips non-optimal frames for fluxes, turnover and
+label, its axis already spans the compared run, and μ is read from each frame's objective (the index only names the
+panel); the worker's second fetch of the network is served from the HTTP cache.
+
+### Known, not yet addressed
+- New example to write (author's request, 2026-12-13): the gene–nutrient dependency and gene-pair pipeline
+  (documentation section 11, `#<lang>-screen-nutrients`) as an additional guided example, with a published synthetic
+  lethal or auxotrophy to check it against.
+- The i18n of example 3 to be reviewed by the author.
+- "labelling not converged" status on loading example 2 (not investigated).
+- Paused examples, nothing changed in their files unless stated:
+  - **13 · `ccleKeap1`** (Nusinow *et al.*, *Cell* 2020; Li *et al.*, *Nat. Med.* 2019; DepMap RNA-seq;
+    `tools/validation/ccle_keap1_demo.mjs` → `.json`): replaced the two identical scenarios with 3 distinct scenarios
+    (`NSCLC KEAP1-WT`, `KEAP1-mut · Proteome-capped` with `capsRef = KEAP1-WT` dropping μ `0.00831 → 0.00347 h⁻¹` across
+    140 active caps, and `KEAP1-mut · xCT + ROS stress` tripling `G6PD`/`PGD` `0.0017 → 0.0053` and flipping glutamate to net export);
+    highlights post-translational `NFE2L2` (`+1.58` prot vs `+0.22` mRNA) & `KEAP1` (`−1.05` prot vs `−0.07` mRNA), #1 ULM TF `NFE2L2`
+    (`z = +5.75`), #1 Co-Expression Module #97 (`NQO1/TXNRD1/SRXN1/GCLM`, `z = +15.33`), and honest cohort/FDR caveats. 12 steps in 7 languages.
+  - **15 · `dynPulse`** (synthetic *in silico* KFP `[U-¹³C₆]glucose` pulse–chase benchmark in human A-549 cells;
+    methodology: Yuan, Bennett & Rabinowitz *Nat. Protoc.* 2008 & Buescher *et al.* *Curr. Opin. Biotechnol.* 2015;
+    NCI-60 exchange benchmark: Jain *et al.* *Science* 2012; `tools/validation/dyn_pulse_demo.mjs` → `.json`): removed the
+    old Munger *et al.* misattribution and built 3 optimal, unrelaxed 3 h scenarios (chase at `t = 1 h`) isolating both
+    terms of `t₁/₂ = ln(2)·[M]/v` (`NCI-60 pool 5` vs `Same flux pool 20` vs `Unconstrained pFBA pool 5`), showing
+    fast glycolytic saturation (`t₁/₂(G6P) = 0.3 min`), post-chase gradient inversion (`t = 1.04 h`), and TCA `malate[m]`
+    overshoot (`3.8 %` at `t = 1.60 h`). 11 chaptered steps with stacked Time-Course Plot in all 7 languages.
+  - **18 · `editButyrate`** (Katz, Grajeda-Iglesias, Agranovich *et al.*, *PLOS Genetics* 19:e1010812, 2023; PMID 37347785;
+    `tools/validation/katz_butyrate_demo.mjs` → `.json`): replaced foreign *Clostridium* genes with 3 native *E. coli* K-12
+    Model Editor edits (`FACOAE40` `tesB`, `FA40ACPHi` `acpH`, reversible `BUTCT` `atoA and atoD`), silenced `pfo = 0` in all
+    5 scenarios (removing the pending `PFOR_reverse` exception), verified double-mutation epistasis (`fadR⁻ + atoCᶜ` μ = 0.2574 h⁻¹
+    vs WT / single mutants infeasible), added 2.3 h diauxic glucose→butyrate dFBA (Adapted 0.844 gDW/L vs WT 0.647 and Δ`aceA` 0.663),
+    and highlighted 3 model-derived mechanistic clues beyond the paper (WT LB butyrate via `FA40ACPHi`, RegulonDB `FadR → iclR(+)`
+    relieving `IclR ⊣ aceABK`, and post-butyrate fitness cost via `FadR → acc/fab(+)` + `ACKr/PTAr` acetate recycling). 15 steps in all 7 languages.
+  - **19 · `xenoApap`** & **20 · `xenoApapDyn`** (Ghrayeb *et al.*, *Cell Metabolism* 36:116–129, Jan 2024; PMID 38171331;
+    `tools/validation/ghrayeb_apap_demo.mjs` → `.json`): audited and fixed Human-GEM's unphysiological glycine-factory bypasses
+    (`MAR04788/04791` `AGXT`, `MAR03849/08432` `SARDH`) and futile `SHMT2 ↔ SHMT1` loop so `APAP_GST` is genuinely glycine-limited
+    (`1.000` Healthy → `0.205` MASLD −79.5 % → `0.355` `SHMT2` KO +73 % / `0.401` Glycine rescue +95 %; NAC-only `0.205` +0 %),
+    reproduced dual `[U-¹³C₂]glycine` tracing (`serine[m] M+2` `0 % → 94.6 % → 0 %`; `APAP-GSH[c] M+2` `33.9 % → 94.8 %`) and
+    MOMA-slack vs. ΔMDF `mixed` pools; in Example 20 added stacked Time-Course Plot comparing Overdose (5 mM) vs. Therapeutic (0.5 mM,
+    dashed, `CYP2E1 = 0`), verified ATP drop (`13.72 → 8.95`, −34.8 %), glycine exhaustion (`2.00 → 0.001 mM`), and dynamic
+    `[U-¹³C₆]glucose` → `Acetaminophen glucuronide[c]` (`42.5 %` mean, `99.1 % M+6`). 16 + 13 chaptered steps in all 7 languages.
+  - **17 · `dynYeast`** (van Hoek *et al.* *AEM* 1998; Zampar *et al.* *Mol. Syst. Biol.* 2013; De Deken 1966;
+    `tools/validation/dyn_yeast_demo.mjs` → `.json`): fixed the old `t = 9.35 h` infeasibility crash before the fed-batch
+    pulse by moving the `+10 mM` glucose pulse to `t = 7.5 h` over `9.5 h` (`allOptimal = true`), and added two comparison
+    scenarios: `Sub-critical glucose (pure respiration)` (`0.00 mM` ethanol, yield `0.463 g/g` vs `0.172 g/g` Crabtree) and
+    `ICL1 KO · no glyoxylate shunt` (`μ = 0.000 h⁻¹` on `20.38 mM` ethanol after glucose depletion). 12 chaptered steps with
+    stacked Time-Course Plot in all 7 languages.
+- iML1515 artefacts are now audited and documented (see *Changed — other*), not fixed: reversed β-oxidation and
+  carbamate kinase forward run in most E. coli scenarios; `PFOR_reverse` now occurs only in the two example 10 scenarios
+  that leave PFOR on intentionally.
+- iML1515's base table names `arg__L` "D-arginine".
+- Pure-Node `.mfcache` builder (`tools/build_demo_cache_node.mjs`): verified 100 % hash parity (0 misses) against
+  Playwright-recorded caches (`ecoliAce`, `yeastBasal`, `cptacCcrcc`, `pools`) and regenerated all 8 missing/stale caches
+  (`dynPulse`, `dynYeast`, `editButyrate`, `xenoApap`, `xenoApapDyn`, `ccleKeap1`, `ko`, `cordero`), so all 20 examples
+  ship fresh, verified `.mfcache` files.
+- `CHANGELOG.md` has no entries for 1.4.1 and 1.4.2 (commits 8bdad60 and 5616b5e).
+
+
 ## [1.4] - 2026-12-07
 
 ### Added

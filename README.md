@@ -88,7 +88,7 @@ because it uses ES modules, a Web Worker and WebAssembly). No internet connectio
   et al. 2022) against regulons bundled for **all 8 organisms**: **Human-GEM** (917 TFs, CollecTRI via OmniPath, CC BY-SA 4.0),
   **Mouse-GEM** (838 TFs, CollecTRI orthology, CC BY-SA 4.0), **Rat-GEM** (407 TFs, 45.4 % coverage, CollecTRI + RGD curated orthology),
   **Zebrafish-GEM** (393 TFs, 42.1 %, CollecTRI + ZFIN curated orthology, CC BY 4.0), **E. coli iML1515** (239 TFs, RegulonDB v14.5.1, academic licence),
-  **Yeast-GEM** (145 TFs, 81.3 %, YEASTRACT+ Direct signed), **Fruitfly-GEM** (89 TFs, 66.5 %, TFLink v1.0 + JASPAR 2024, unsigned) and
+  **Yeast-GEM** (146 TFs, 86.1 %, YEASTRACT+ Direct, majority sign), **Fruitfly-GEM** (89 TFs, 66.5 %, TFLink v1.0 + JASPAR 2024, unsigned) and
   **Worm-GEM** (463 TFs, 78.2 %, CelEsT v1.1, unsigned weighted, CC0 / CC BY 4.0),
   with automatic warnings for DEG-filtered lists, organism-specific `meta.limitations`, and **catalogue cell-type conflicts** (one-click rescue of induced
   genes or switch to penalty mode). Even from RNA-seq alone, MetfluxLive ranks **testable metabolites for targeted
@@ -214,6 +214,11 @@ from Bgee 15.2 and is CC0. `data/human-gem/regulons.json` and `data/mouse-gem/re
 `data/yeast-gem/regulons.json` from YEASTRACT+ S288c (Coutinho et al. 2026; open academic resource),
 `data/fruitfly-gem/regulons.json` from TFLink v1.0 (Liska et al. 2022; non-commercial) + JASPAR 2024 (CC BY 4.0), and
 `data/worm-gem/regulons.json` from CelEsT v1.1 (Perez 2025; CC0 1.0 / CC BY 4.0).
+The `coexpression.bin` files of the seven eukaryotic models are derived from COXPRESdb v8.1 (Obayashi et al. 2023;
+CC BY 4.0, Zenodo 6861444) and `data/ecoli-gem/coexpression.bin` from PRECISE-1K (Lamoureux et al. 2023; MIT); each
+carries its source and licence in its header, and the readable JSON it packs is kept in MetfluxTools
+(`tools/coexpression/`). The `coexmodules.json` files are derived from those networks and carry the same licence; `data/ecoli-gem/imodulons.json`
+holds the iModulons of PRECISE-1K (MIT).
 The licence is also written inside each file (`meta.license`).
 `data/tasks/metabolicTasks_Essential.txt` is copied unchanged from Human-GEM 2.1.1 (CC BY 4.0, Robinson et al. 2020);
 it is used to build cell types from the user's RNA-seq data in the browser.
@@ -490,7 +495,7 @@ porque usa módulos ES, un Web Worker y WebAssembly). No necesita conexión.
   et al. 2022) frente a regulones incluidos para **los 8 organismos**: **Human-GEM** (917 TFs, CollecTRI vía OmniPath, CC BY-SA 4.0),
   **Mouse-GEM** (838 TFs, ortología CollecTRI, CC BY-SA 4.0), **Rat-GEM** (407 TFs, 45,4 %, CollecTRI + ortología curada RGD),
   **Zebrafish-GEM** (393 TFs, 42,1 %, CollecTRI + ortología curada ZFIN, CC BY 4.0), **E. coli iML1515** (239 TFs, RegulonDB v14.5.1, licencia académica),
-  **Yeast-GEM** (145 TFs, 81,3 %, YEASTRACT+ Direct firmado), **Fruitfly-GEM** (89 TFs, 66,5 %, TFLink v1.0 + JASPAR 2024, sin signo) y
+  **Yeast-GEM** (146 TFs, 86,1 %, YEASTRACT+ Direct, signo por mayoría), **Fruitfly-GEM** (89 TFs, 66,5 %, TFLink v1.0 + JASPAR 2024, sin signo) y
   **Worm-GEM** (463 TFs, 78,2 %, CelEsT v1.1, sin signo ponderado, CC0 / CC BY 4.0),
   con avisos automáticos para tablas filtradas de DEGs, `meta.limitations` por organismo y **conflictos con el tipo celular del catálogo** (rescate en un
   clic o paso a modo penalización). Incluso solo con RNA-seq, MetfluxLive prioriza **metabolitos testables para LC-MS/MS

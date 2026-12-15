@@ -11,6 +11,7 @@ export const MAP_LAYERS = [
   { id: "rnaPools",   group: "omics" },
   { id: "multiomics", group: "omics" },
   { id: "thermoCoh",  group: "omics" },
+  { id: "coexpr",     group: "omics" },
 ];
 
 const clamp1 = (x) => Math.max(-1, Math.min(1, x));
@@ -367,5 +368,46 @@ export function buildThermoCohLayerData(model, groups, thermoCoh) {
     sub: { statusByRxn, detailByRxn },
     global: { statusByG, countsByG },
     counts: { nReversal: thermoCoh.nReversal || 0, nOpposes: thermoCoh.nOpposes || 0, nSupports: thermoCoh.nSupports || 0, total: thermoCoh.rows.length },
+  };
+}
+
+/**
+ * Co-expression neighbourhood layer (js/core/coexprop.js reactionPressure rows): each reaction coloured by the
+ * GPR-weighted zEmp of its genes, i.e. whether its co-expression neighbourhood moved up or down in the user's table
+ * beyond what is usual in that experiment.  Halo: reaction-level q < 0.05.  Dashed ring: `discordant` (its own genes
+ * moved against their neighbourhood).  Pathway nodes take the median z of their reactions.
+ */
+export function buildCoexprLayerData(model, groups, rows) {
+  if (!model || !rows?.length) return null;
+  const zByRxn = new Map(), detailByRxn = new Map(), sigRxns = new Set(), discRxns = new Set();
+  for (const r of rows) {
+    if (!Number.isFinite(r.z)) continue;
+    zByRxn.set(r.rxn, r.z); detailByRxn.set(r.rxn, r);
+    if (r.q < 0.05) sigRxns.add(r.rxn);
+    if (r.discordant) discRxns.add(r.rxn);
+  }
+  const nG = groups?.n || 0;
+  const medZ = new Float64Array(nG).fill(NaN), count = new Int32Array(nG), nSig = new Int32Array(nG), nDisc = new Int32Array(nG);
+  if (nG && groups?.groupOf) {
+    const buckets = Array.from({ length: nG }, () => []);
+    for (const [j, z] of zByRxn) {
+      const g = groups.groupOf[j];
+      if (g < 0 || g >= nG) continue;
+      buckets[g].push(z);
+      if (sigRxns.has(j)) nSig[g]++;
+      if (discRxns.has(j)) nDisc[g]++;
+    }
+    for (let g = 0; g < nG; g++) {
+      const a = buckets[g].sort((x, y) => x - y);
+      if (!a.length) continue;
+      const m = a.length >> 1;
+      medZ[g] = a.length % 2 ? a[m] : 0.5 * (a[m - 1] + a[m]);
+      count[g] = a.length;
+    }
+  }
+  return {
+    sub: { zByRxn, detailByRxn, sigRxns, discRxns },
+    global: { medZ, count, nSig, nDisc },
+    counts: { n: zByRxn.size, nSig: sigRxns.size, nDisc: discRxns.size },
   };
 }

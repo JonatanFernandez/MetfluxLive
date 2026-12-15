@@ -447,10 +447,16 @@ export function findProteomicsRescues(model, parsed, offGenes) {
 }
 
 /**
- * Proposal 2 Form A (differential): relative flux ceilings E_B / E_A relative to reference flux refV.
- * Because v_max,B / v_max,A = (k_cat * E_B) / (k_cat * E_A) = E_B / E_A, k_cat cancels exactly.
- * Only downregulated proteins (log2fc <= -fcMin) on unambiguously measured active reactions are capped;
- * undetected and ambiguousGroup reactions remain unconstrained.
+ * Differential proteomics as flux ceilings: the ratio E_B / E_A of every reaction whose protein fell.
+ * Because v_max,B / v_max,A = (k_cat * E_B) / (k_cat * E_A) = E_B / E_A, k_cat cancels, and with condition A's flux
+ * the ceiling is |v_B| <= (E_B / E_A) |v_A|. This function returns the ratios only; which fluxes they multiply is
+ * chosen by the caller (js/app.js, protCapsPlan): a saved steady run of condition A (absolute ceilings, the formula
+ * as written) or the run's own unperturbed optimum (the ratios then act as knockdowns, like a gene perturbation).
+ * Either way v_A is not v_max,A: the bound assumes the same saturation of the enzyme in both conditions.
+ * Only downregulated proteins (log2fc <= -fcMin, i.e. at least ~22 % down) on unambiguously measured reactions get a
+ * ratio, floored at minFloor; undetected and ambiguousGroup reactions remain unconstrained, and so does any reaction
+ * without flux in the reference (there is nothing to scale).
+ * @param refV fluxes used only to count/list the reactions active in it (`caps`, `details`); `allCaps` has every ratio
  */
 export function buildProteomicsFluxCaps(model, projected, refV = null, opts = {}) {
   const { fcMin = 0.35, minFloor = 0.05 } = opts;

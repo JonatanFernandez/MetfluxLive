@@ -1,5 +1,6 @@
 // MetfluxLive — application shell: state, panels, navigation and simulation control.
-import { Simulator } from "./sim.js";
+import { Simulator, timeGrid, TIME_RES } from "./sim.js";
+import { RESULTS } from "./core/rescache.js";
 import { MEDIA, MEDIA_GROUPS, mediaGroupForSlug, presetMedium, exportMedium, importMedium, uptakeCapacity, kineticsFor } from "./core/medium.js";
 import { MEASURED_SETS, DEFAULT_TOL, measuredPreset, measuredNgam, measuredSetsFor } from "./core/measured.js";
 import { parseExoTable, groupForRates, ratesFromReplicates, growthRate, toGdw, CELL_MASS_PG } from "./core/exodata.js";
@@ -14,12 +15,13 @@ import { parseWideTable, splitByPattern, contrast, normaliseByMedian, metabolite
 import { parseRnaDiffTable, inferRegulatorsMultiOmic, jointFluxTest, regulonRoutes, buildRegulonIndex, regulatorsOfReaction, regulonReactions, regulatorsOfGene, summarizeRnaOnModel, computeMultiOmicDiscrepancies,
   PROCESS_KEYS, rankRegulatorsByProcess, tfProcessProfile, metaboliteRegulators, pathwayRegulators, activeTfsForReaction,
   buildTfCounterfactualPerturbation, evaluateCounterfactualEffect, predictTestableMetabolites,
-  detectContextRnaConflicts, compareRnaMetabolitePredictions } from "./core/reginfer.js";
+  detectContextRnaConflicts, compareRnaMetabolitePredictions, gprGeneWeights } from "./core/reginfer.js";
 import { gprActivity, gprBlockReason, gprGenes } from "./core/gpr.js";
 import { loadContexts, offGenes, blockedReactions, offGenesOf, ContextIndex, taskName, geneOffCounts, isMitoGene } from "./core/contexts.js";
 import { ModelIndex, fmtFlux, fmtTime, escapeHtml as esc } from "./modelindex.js";
 import { MapView, compColor, setCompAliases, enrichColor, deltaColor, energyColor, setMapTheme, revColor, regColors, layerColors, nodeStyle, nodeShapeSvg } from "./ui/mapview.js";
-import { MAP_LAYERS, buildPoolLayerData, buildRnaPoolsLayerData, buildMultiomicsLayerData, buildThermoCohLayerData } from "./core/maplayers.js";
+import { MAP_LAYERS, buildPoolLayerData, buildRnaPoolsLayerData, buildMultiomicsLayerData, buildThermoCohLayerData, buildCoexprLayerData } from "./core/maplayers.js";
+import { decodeCoexpression, loadCoexpression, renameLociToSymbols, reactionPressure, pressureCandidates, tfActivityFromTable, coregulatedReactions, seedFromReaction, seedFromGenes, geneNeighbourhood, forceLayout, geneKey, moduleScores } from "./core/coexprop.js";
 import { fluxChange, FLUX_EPS } from "./core/change.js";
 import { loadLook, applyLook, openLookDialog } from "./ui/look.js";
 import { OBJECTIVES, OBJECTIVE_GROUPS, objectiveIndex, isGrowthRxn } from "./core/objectives.js";
@@ -38,6 +40,7 @@ import { createCompare } from "./ui/compare.js";
 import { createTimePlot } from "./ui/timeplot.js";
 import { renderCtxTable, renderTablePreview, CTT_CSS } from "./ui/ctxtable.js";
 import { startTour, TOUR_STEPS, TOUR_STEPS_MOBILE } from "./ui/tour.js";
+import { createDirector } from "./ui/director.js";
 import { initMobile, isMobile, showSheet, hideSheet } from "./ui/mobile.js";
 import { createDesign } from "./ui/design.js";
 import { loadTracers, tracerLabel } from "./core/tracerlib.js";
@@ -52,7 +55,7 @@ import { buildBaseChem, computePathwayMetabAxis, computeAllPathwayAxes, bowtieGl
 import { RXN_TAGS, classifyReaction, buildReactionTagIndex } from "./core/rxntags.js";
 import { pathwayExternalLinks } from "./core/pathwaylinks.js";
 import { geneExternalLinks, formatGprHtml } from "./core/genelinks.js";
-import { summarizeSessionState, diffScenarios } from "./core/session.js";
+import { summarizeSessionState, diffScenarios, PROT_SELF_REF } from "./core/session.js";
 import { parseProteomicsTable, projectProteomicsToReactions, findProteomicsRescues, buildProteomicsFluxCaps, annotatePhosphosites, parsePhosphoSitePlus, classifyBottlenecksMultiLayer, compareRnaAndProteomics } from "./core/proteomics.js";
 
 const SESSION_FORMAT = "metfluxlive-session";
@@ -83,6 +86,8 @@ const rxnTagIndex = () => (S.model ? (S.rxnTags || (S.rxnTags = buildReactionTag
 const RTAG_GROUP = new Map(RXN_TAGS.map((x) => [x.id, x.group]));
 const RTAG_UI = { activeOnly: false, filter: "" };
 let map, editor, compare, tplot;
+const director = createDirector();
+window.__metfluxDirector = director; // __metfluxDirector.log in the console: what the walkthrough pointer did
 const metIdCache = new WeakMap(); // model -> Map(met id -> index), for the time-course plotter
 const small = (s) => ` <small style="color:var(--muted);font-weight:400">${s}</small>`;
 // dG'm (kJ/mol, low end of the estimate) above which a direction is impossible in any cell
@@ -109,21 +114,42 @@ async function boot() {
     if (q === "dg") { S.quantity = "carbon"; S.layer = "dg"; }
     else if (QUANTITIES.includes(q)) S.quantity = q;
   } catch { /* storage unavailable */ }
-  window.__metflux = { S, get map() { return map; } }; // for diagnostics and automated tests
+  window.__metflux = { S, RESULTS, get map() { return map; }, frame: () => frame(), mid: (m, f = frame()) => sampler(f).mid(m, 4000, 4000) }; // for diagnostics and automated tests (tools/build_demo_cache.mjs)
   map = new MapView($("map"), { onSelect: onMapSelect, onOpen: onMapOpen, onHover: onMapHover, onContext: openCtxMenu, onNav: navGo });
   editor = createEditor({ S, setEdits, gotoReaction, gotoMet, refreshDetails: renderDetails });
-  compare = createCompare({ S, capture, opsKey, load: (sc) => loadScenario(sc), show: showScenario, redraw: () => { applyFrame(); renderDetails(); refreshSidebarBadges(); if (S.poolMode !== "none") runPoolPred(); tplot?.render(); }, mediumName, frame });
+  compare = createCompare({
+    S, capture, opsKey, statusWhy, load: (sc) => loadScenario(sc), show: showScenario,
+    redraw: () => { applyFrame(); renderDetails(); refreshSidebarBadges(); if (S.poolMode !== "none") runPoolPred(); tplot?.render(); },
+    onScenarioRemoved: (sc) => {
+      const hit = PROT.capsRef === sc.name;
+      if (PROT.diff || PROT.basal || PROT.phospho) protRender();
+      refreshSidebarBadges();
+      if (hit && PROT.capsApplied) {
+        changed();
+        setStatus(() => t("prot.capsRefGoneHint", { name: sc.name }), true);
+      }
+    },
+    mediumName, frame,
+  });
   tplot = createTimePlot({
     S, esc, fmtFlux, fmtTime, isGrowthRxn, compName,
     rxnIdx: (id) => S.index?.rxnIndex?.get(id),
     metIdx: (id) => { let L = metIdCache.get(S.model); if (!L) metIdCache.set(S.model, (L = modelLookups(S.model).met)); return L.get(id); },
     turnover: frameTurnover,
-    // the compared scenario, when it is a dynamic run of the same model: its curves are drawn dashed
+    // the compared scenario, when it is a dynamic run of the same model: its curves are drawn dashed. With other model
+    // edits its reactions and metabolites are looked up by ID in its own model (absent ones are simply not drawn).
     compareRun: () => {
       const sc = S.compare ? S.scenarios.find((x) => x.id === S.compare && x.ctx.slug === S.slug) : null;
       if (!sc || !sc.result || sc.result.frames.length < 2) return null;
-      return sc.opsKey === opsKey() ? { name: sc.name, frames: sc.result.frames } : { name: sc.name, differs: true };
+      const end = compare.runEnd(sc);
+      if (sc.opsKey === opsKey()) return { name: sc.name, frames: sc.result.frames, end };
+      const c = sc.ctx, L = modelLookups(c.model);
+      return { name: sc.name, frames: sc.result.frames, end, differs: true, model: c.model,
+        rxnIdx: (id) => c.index.rxnIndex.get(id), metIdx: (id) => L.met.get(id),
+        turnover: (f) => f.turnover || (f.turnover = c.index.turnover(f.v)) };
     },
+    // where the run on screen stops, if it stopped before its horizon
+    shownEnd: () => { const F = S.result?.frames, k = F ? compare.lastOk(F) : -1; return F && F.length > 1 && k < F.length - 1 ? { t: F[Math.max(0, k)].t, stopT: F[F.length - 1].t } : null; },
     shownName: () => S.scenarios.find((x) => x.id === S.shown)?.name ?? t("cmp.now"),
     onSeek: (k) => { stopPlay(); S.frameIdx = k; $("timeSlider").value = k; applyFrame(); renderDetails(); schedulePoolPred(); },
     gotoRxn: (j) => gotoReaction(j),
@@ -276,6 +302,8 @@ function rebuildModel() {
   S.scenes = {}; S.subScenes = new Map(); S.cell = undefined; S.depth = null; S.depthKey = null; S.baseChem = null; S.axisCache = null;
   S.result = null;
   MTB.net = null; MTB.index = null;
+  if (typeof CX !== "undefined") { CX.rows = null; CX.byRxn = null; CX.coreg = null; CX.cand = null; CX.sym = null; }
+  protReprojectForModel();
   renderEditBadge();
 }
 
@@ -331,7 +359,7 @@ function capture() {
     objective: { reaction: M.rxns[S.cfg.objective].id, maximize: S.cfg.maximize, parsimonious: S.cfg.parsimonious,
       secondary: S.cfg.secondary ? { reaction: M.rxns[S.cfg.secondary.rxn].id, maximize: S.cfg.secondary.maximize !== false, keep: S.cfg.secondary.frac } : null },
     pools: { mode: S.poolMode || "both" },
-    dynamic: { hours: +$("dynHours").value || 24, biomass: +$("dynBiomass").value || 0.5, pool: +$("dynPool").value || 0.5 },
+    dynamic: { hours: +$("dynHours").value || 24, biomass: +$("dynBiomass").value || 0.5, pool: +$("dynPool").value || 0.5, res: $("dynRes").value },
     // The omics the Interpret tab holds. The RAW tables are saved rather than the computed results: they are
     // text, they compress, and they let the analysis be recomputed -- which is what makes a saved session
     // reproducible instead of merely restorable. The hand mapping travels with them, since without it the
@@ -354,6 +382,7 @@ function capture() {
         basalTable: PROT.texts.basal || "",
         phosphoTable: PROT.texts.phospho || "",
         capsApplied: !!PROT.capsApplied,
+        capsRef: PROT.capsRef || null,
       } : null,
       // One mapping, not two: both importers read and write metflux.metmap.<slug>. Whatever either of them
       // has in memory is merged, since they are separate Map objects over the same store.
@@ -426,6 +455,7 @@ function applySettings(o, opts = {}) {
   S.poolPred = null;
   if ($("poolMode")) $("poolMode").value = S.poolMode;
   $("dynHours").value = o.dynamic.hours; $("dynBiomass").value = o.dynamic.biomass; $("dynPool").value = o.dynamic.pool;
+  $("dynRes").value = o.dynamic.res in TIME_RES ? o.dynamic.res : "std"; // sessions before the selector: the default
   S.events = [];
   for (const ev of o.events) {
     if (ev.type === "medium") { S.events.push({ type: "medium", t: +ev.t, mediumId: ensureMedium(ev.medium, ev.saved) }); continue; }
@@ -469,6 +499,10 @@ function applySettings(o, opts = {}) {
       PROT.texts.phospho = om.prot.phosphoTable || "";
       PROT.mode = om.prot.mode || "diff";
       PROT.capsApplied = !!om.prot.capsApplied;
+      // sessions saved before PROT_SELF_REF used "self" as the sentinel; preserve a real scenario literally named "self"
+      const rawRef = om.prot.capsRef;
+      const legacySelf = rawRef === "self" && !S.scenarios.some((x) => x.ctx.slug === S.slug && x.name === "self");
+      PROT.capsRef = !rawRef ? (om.prot.capsApplied ? PROT_SELF_REF : null) : legacySelf ? PROT_SELF_REF : rawRef;
       if ($("protText")) $("protText").value = PROT.texts[PROT.mode] || "";
     }
     const mp = om.mapping || {};
@@ -530,7 +564,10 @@ async function showScenario(sc, ask = true) {
   if (ask && !S.shown && S.result && !confirm(t("cmp.loadConfirm", { name: sc.name }))) return false;
   if (JSON.stringify(sc.ops) !== opsKey()) { await loadScenario(sc, false); return true; }
   clearTimeout(autoTimer); S.runSeq++; stopPlay();
+  // the time-course plot stays as it is: switching what is shown is how two runs are compared on it
+  const plot = tplot?.getState();
   applySettings(sc.settings);
+  if (plot) tplot.setState(plot);
   S.result = sc.result; S.frameIdx = Math.min(sc.frameIdx ?? sc.result.frames.length - 1, sc.result.frames.length - 1);
   S.stale = false; S.shown = sc.id; S.sel = null;
   $("runBtn").classList.remove("pending");
@@ -774,6 +811,8 @@ function renderCrumbs() {
       ? t("crumb.membrane", { name: cn.ref })
       : cn.type === "regulon"
       ? t("crumb.regulon", { tf: cn.ref })
+      : cn.type === "coexpr"
+      ? (cn.seedType === "mod" ? t(parseModRef(cn.ref).set === "im" ? "crumb.coexIm" : "crumb.coexMod", { name: modName(parseModRef(cn.ref).set, parseModRef(cn.ref).k) }) : t("crumb.coexpr", { name: cn.seedType === "tf" ? cn.ref : S.model.rxns[cn.ref]?.n || "?" }))
       : cn.type === "pathquery"
       ? `${S.model.bases[PQ.fromBase]?.n || "?"} → ${S.model.bases[PQ.toBase]?.n || "?"}`
       : cn.type === "reroute"
@@ -952,6 +991,11 @@ function viewCardSel() {
   if (S.view.kind === "list") return S.view.grp != null ? { type: "grp", g: S.view.grp } : { type: "sub", ss: S.view.ss };
   if (S.view.kind === "focus" && S.view.center?.type === "membrane") return { type: "membrane", base: S.view.center.ref, ss: S.view.center.ss ?? -1 };
   if (S.view.kind === "focus" && S.view.center?.type === "regulon") return { type: "regulon", tf: S.view.center.ref };
+  if (S.view.kind === "focus" && S.view.center?.type === "coexpr") {
+    if (S.view.center.seedType === "mod") return { type: "cxmod", ...parseModRef(S.view.center.ref) };
+    if (S.view.center.seedType === "rxn") return { type: "rxn", rxn: S.view.center.ref };
+    if (S.view.center.seedType === "tf") return { type: "regulon", tf: S.view.center.ref };
+  }
   if (S.view.kind === "focus" && S.view.center?.type === "pathquery") return { type: "pathquery" };
   if (S.view.kind === "focus" && S.view.center?.type === "reroute") return { type: "reroute" };
   return null;
@@ -988,6 +1032,8 @@ function restoreView(v, cam) {
           || (REG.markedTf === v.center.ref ? REG.markedRxns : null)
           || (REG.index ? regulonReactions(REG.index, v.center.ref).rxns : null);
         if (!rxns?.size || !openRegulonView(rxns, true, v.center.ref, v.center.routeIdx ?? 0)) openGlobal();
+      } else if (v.center?.type === "coexpr") {
+        if (!openCoregViewSync({ type: v.center.seedType, ref: v.center.ref }, true)) openGlobal();
       } else if (v.center?.type === "pathquery") {
         if (PQ.fromBase >= 0 && PQ.toBase >= 0) runPathQuery(true);
         else openGlobal();
@@ -1045,7 +1091,7 @@ function applyGhosts(force = false) {
   // look like a dead end -- the reactions that feed or drain it are exactly what you want to click on
   // next. A metabolite-centred focus scene may not: it has already fanned them out by construction.
   const hosts = S.view.kind === "sub"
-    || (S.view.kind === "focus" && (S.view.center?.type === "regulon" || S.view.center?.type === "membrane" || S.view.center?.type === "pathquery" || S.view.center?.type === "reroute"));
+    || (S.view.kind === "focus" && (S.view.center?.type === "regulon" || S.view.center?.type === "coexpr" || S.view.center?.type === "membrane" || S.view.center?.type === "pathquery" || S.view.center?.type === "reroute"));
   if (hosts && S.sel?.type === "met" && f && base.nodes.some((n) => n.type === 0 && n.ref === S.sel.met)) m = S.sel.met;
   if (m === null) { if (cur.ghostBase) { map.setScene(base, true); map.selected = -1; applyFrame(); } return; }
   if (!force && cur.ghostBase && cur.ghostOf === m && cur.ghostResult === S.result && cur.ghostFrame === S.frameIdx) return;
@@ -1660,8 +1706,118 @@ function demoApi() {
     document.querySelector("dialog.design[open]")?.close();
   };
   // Non-destructive modal & view switcher for tour Back/Next: re-opens dialogs, zooms pathways, or selects hits.
-  const onStep = async (step) => {
+  // Entered forwards, each change is acted out first by the director (js/ui/director.js): the pointer goes to the
+  // control a user would use and clicks it, then the change is made through the same function that control calls.
+  const D = director;
+  const OPENERS = { exo: "#exoOpen", mtb: "#mtbOpen", reg: "#regOpen", rna: "#rnaOpen", prot: "#protOpen" };
+  const tabName = (tk) => t(`tab.${tk}`);
+  const reveal = (el) => {
+    if (!el) return;
+    const sec = el.closest("section.fold"); if (sec?.classList.contains("folded")) { sec.classList.remove("folded"); sec.querySelector("h2")?.setAttribute("aria-expanded", "true"); }
+    const det = el.closest("details"); if (det && !det.open) det.open = true;
+  };
+  const toTask = async (tk) => {
+    if (!tk || $("left")?.dataset.task === tk) return;
+    await D.cue(`#taskTabs button[data-task="${tk}"]`, { label: tabName(tk) });
+    setTask(tk); await settle();
+  };
+  const sectionTask = (sel) => document.querySelector(sel)?.closest("section[data-task]")?.dataset.task || null;
+  const busyRun = (label) => D.busy(async () => { await run(); if (S.poolMode !== "none") await runPoolPred(); }, label);
+  // a pathway can have a node in several compartments (Human-GEM files the ER and peroxisomal pyrophosphatase under
+  // Oxidative phosphorylation): point at the largest one, where the pathway really is
+  const subOf = (ss) => {
+    let best = -1;
+    map.scene?.nodes?.forEach((n, i) => { if (n.type === 2 && n.ss === ss && !n.listOnly && (best < 0 || (n.size || 0) > (map.scene.nodes[best].size || 0))) best = i; });
+    return best;
+  };
+  const nodeAt = (i) => () => (i >= 0 ? map.screenOf(i) : null);
+  const goGlobal = async () => {
+    if (S.view?.kind === "global") return;
+    await D.cue("#crumbs a", { label: $("crumbs")?.querySelector("a")?.textContent || "" });
+    S.sel = null; openGlobal(); renderDetails();
+    if (D.active) { map.arrive(false, 1.6); await D.pause(450); }
+    await settle();
+  };
+  const describeStep = (step, ctx = {}) => {
+    if (!step || step.intro) return [];
+    const out = [];
+    if (step.editMode === true && !S.editMode) out.push(t("tour.act.editOn"));
+    if (step.open) {
+      if (step.open === "editRxn") out.push(t("tour.act.editRxn", { id: step.editId || "" }));
+      else if (step.open === "editMet") out.push(t("tour.act.editMet", { id: step.editId || "" }));
+      else if (step.open === "medcalc") {
+        if (!$(DLG_IDS.medcalc)?.open || step.calcPrefill) out.push(t("tour.act.medcalc", { met: step.calcMet || "" }));
+      } else if (step.open === "design") {
+        if (!document.querySelector("dialog.design[open]")) out.push(t("tour.act.design", { rxn: step.designRxn || "" }));
+      } else if (DLG_IDS[step.open]) {
+        const wasOpen = !!$(DLG_IDS[step.open])?.open;
+        if (!wasOpen || (step.open === "prot" && step.protTab)) {
+          const btn = OPENERS[step.open] ? $(OPENERS[step.open].slice(1)) : null;
+          out.push(t("tour.act.dlg", { name: btn?.textContent?.trim() || step.open }));
+        }
+      }
+    }
+    if (step.exoCond && $("exoDialog")?.open && $("exoCond")?.value !== step.exoCond) out.push(t("tour.act.exoCond", { name: step.exoCond }));
+    if (step.exoCheck && $("exoDialog")?.open && !$("exoFit")?.textContent?.trim()) out.push(t("tour.act.exoCheck"));
+    if (!step.open && ctx.task && $("left")?.dataset.task !== ctx.task) {
+      const tb = document.querySelector(`#taskTabs button[data-task="${ctx.task}"]`);
+      out.push(t("tour.act.tab", { tab: tb?.textContent?.trim() || ctx.task }));
+    }
+    if (step.ensurePerturb && S.model) {
+      const ep = step.ensurePerturb;
+      const ref = ep.type === "rxn" ? S.index?.rxnIndex?.get(ep.id) : ep.id;
+      const ex = ref !== undefined ? S.perturb.find((p) => p.type === ep.type && p.ref === ref) : null;
+      if (ref !== undefined && (!ex || ex.a !== (ep.a ?? 0))) out.push(t("tour.act.pertOn", { id: ep.id }));
+    }
+    if (step.dropPerturb && S.model) {
+      const dp = step.dropPerturb;
+      const ref = dp.type === "rxn" ? S.index?.rxnIndex?.get(dp.id) : dp.id;
+      if (ref !== undefined && S.perturb.some((p) => p.type === dp.type && p.ref === ref)) out.push(t("tour.act.pertOff", { id: dp.id }));
+    }
+    if (step.showScenario) {
+      const sc = S.scenarios.find((x) => x.ctx.slug === S.slug && x.name === step.showScenario);
+      if (sc && S.shown !== sc.id) out.push(t("tour.act.scenario", { name: sc.name }));
+    }
+    if (step.compareWith !== undefined) {
+      const refSc = step.compareWith ? S.scenarios.find((x) => x.ctx.slug === S.slug && x.name === step.compareWith) : null;
+      const wantId = refSc ? refSc.id : null;
+      if (S.compare !== wantId) out.push(refSc ? t("tour.act.compare", { name: refSc.name }) : t("tour.act.compareOff"));
+    }
+    if (step.cmpView && S.cmpView !== step.cmpView) {
+      const b = document.querySelector(`#cmpViews button[data-v="${step.cmpView}"]`);
+      out.push(t("tour.act.cmpView", { v: b?.textContent?.trim() || step.cmpView }));
+    }
+    if (step.layer && S.layer !== step.layer) out.push(t("tour.act.layer", { layer: t(`layer.${step.layer}`) }));
+    if (step.frameTime !== undefined && S.result?.frames?.length > 1) {
+      let best = 0, bestD = Infinity;
+      S.result.frames.forEach((f, idx) => { const d = Math.abs(f.t - step.frameTime); if (d < bestD) { bestD = d; best = idx; } });
+      if (S.frameIdx !== best) out.push(t("tour.act.time", { t: fmtTime(S.result.frames[best].t) }));
+    }
+    if (step.view === "reroute" && S.view?.center?.type !== "reroute") out.push(t("tour.act.reroute"));
+    else if (step.view === "sub" && step.pathway && S.model?.subsystems) {
+      const want = step.pathway.toLowerCase();
+      let ss = S.model.subsystems.findIndex((x) => x.toLowerCase() === want);
+      if (ss < 0) ss = S.model.subsystems.findIndex((x) => x.toLowerCase().includes(want));
+      const here = (S.view?.kind === "sub" || S.view?.kind === "list" || S.view?.kind === "focus") && S.view.ss === ss;
+      if (ss >= 0 && !here) out.push(t("tour.act.pathway", { name: S.model.subsystems[ss] }));
+    } else if (step.view === "global" && S.view?.kind !== "global") out.push(t("tour.act.global"));
+    if (step.plot && (!$("plotDock") || $("plotDock").hidden)) out.push(t("tour.act.plot"));
+    if (step.selectRxn && S.index?.rxnIndex) {
+      const j = S.index.rxnIndex.get(step.selectRxn);
+      if (j !== undefined && !(S.sel?.type === "rxn" && S.sel.rxn === j)) out.push(t("tour.act.rxn", { id: step.selectRxn }));
+    } else if (step.selectMet && S.model?.mets) {
+      const low = String(step.selectMet).toLowerCase();
+      const cand = S.model.mets.map((m, i) => [i, m]).filter(([, m]) => !m.removed && S.model.bases[m.b].n.toLowerCase() === low);
+      const pick = cand.find(([, m]) => m.c === "m") || cand.find(([, m]) => m.c === "c") || cand[0];
+      if (pick && !(S.sel?.type === "met" && S.sel.met === pick[0])) out.push(t("tour.act.met", { name: S.model.bases[pick[1].b].n }));
+    }
+    return out;
+  };
+  const onStep = async (step, ctx = {}) => {
+    const stop = () => !!ctx.cancelled?.();
     if (step.editMode !== undefined && S.editMode !== !!step.editMode) {
+      if (step.editMode) await D.cue("#editBtn", { label: t("dir.editOn") });
+      if (stop()) return;
       S.editMode = !!step.editMode;
       $("editBtn")?.classList.toggle("on", S.editMode);
       editor.render();
@@ -1669,17 +1825,21 @@ function demoApi() {
     }
     if (step.open !== undefined) {
       if (!step.open) { closeAllDialogs(); await settle(); }
-      else if (step.open === "editMet") {
-        for (const [k, id] of Object.entries(DLG_IDS)) if (k !== "editMet" && $(id)?.open) $(id).close();
+      else if (step.open === "editMet" || step.open === "editRxn") {
+        const already = $(DLG_IDS[step.open])?.open;
+        for (const [k, id] of Object.entries(DLG_IDS)) if (k !== step.open && $(id)?.open) $(id).close();
         document.querySelector("dialog.design[open]")?.close();
-        const i = S.edits.findIndex((op) => op.op === "addMet" && (op.id === step.editId || op.name === step.editId));
-        editor.openMetDialog(i >= 0 ? { op: S.edits[i], index: i } : {});
-        await settle();
-      } else if (step.open === "editRxn") {
-        for (const [k, id] of Object.entries(DLG_IDS)) if (k !== "editRxn" && $(id)?.open) $(id).close();
-        document.querySelector("dialog.design[open]")?.close();
-        const i = S.edits.findIndex((op) => (op.op === "addRxn" || op.op === "editRxn") && op.id === step.editId);
-        editor.openRxnDialog(i >= 0 ? { op: S.edits[i], index: i } : {});
+        const isMet = step.open === "editMet";
+        const i = S.edits.findIndex((op) => (isMet ? op.op === "addMet" && (op.id === step.editId || op.name === step.editId) : (op.op === "addRxn" || op.op === "editRxn") && op.id === step.editId));
+        if (!already || D.active) {
+          if (D.active && $(DLG_IDS[step.open])?.open) { $(DLG_IDS[step.open]).close(); await settle(); }
+          await toTask("sim");
+          const row = document.querySelector(`#editList .editrow[data-opid="${CSS.escape(step.editId || "")}"]`);
+          reveal(row);
+          await D.cue(row?.querySelector("button:not([hidden])") || row, { label: `✎ ${step.editId}` });
+        }
+        if (isMet) editor.openMetDialog(i >= 0 ? { op: S.edits[i], index: i } : {});
+        else editor.openRxnDialog(i >= 0 ? { op: S.edits[i], index: i } : {});
         await settle();
       } else if (step.open === "design") {
         for (const id of Object.values(DLG_IDS)) if ($(id)?.open) $(id).close();
@@ -1694,14 +1854,34 @@ function demoApi() {
             } catch { /* fall back to live run */ }
           }
         }
-        await design.openFor({ mode: step.designMode || "B", rxn: rxn ?? null, autoRun: !!step.designAutoRun, preset });
-        await settle();
+        if (!document.querySelector("dialog.design[open]")) { await toTask(sectionTask("#designBtn")); reveal($("designBtn")); await D.cue("#designBtn", { label: $("designBtn")?.textContent?.trim() || "" }); }
+        await D.busy(async () => { await design.openFor({ mode: step.designMode || "B", rxn: rxn ?? null, autoRun: !!step.designAutoRun, preset }); await settle(); });
       } else {
         document.querySelector("dialog.design[open]")?.close();
         const targetId = DLG_IDS[step.open];
         if (targetId) {
           for (const [k, id] of Object.entries(DLG_IDS)) if (k !== step.open && $(id)?.open) $(id).close();
-          if (step.open === "prot" && step.protTab) setProtTab(step.protTab);
+          const wasOpen = $(targetId)?.open;
+          if (!wasOpen) {
+            if (step.open === "medcalc") {
+              await toTask("sim");
+              const want = step.calcMet ? String(step.calcMet).toLowerCase() : null;
+              const it = want && S.model ? S.supplies.find((x) => !x.unlimited && S.model.bases[S.model.mets[x.met].b].n.toLowerCase() === want) : null;
+              const row = it ? document.querySelector(`#secMedium .supply[data-met="${it.met}"]`) : null;
+              reveal(row);
+              await D.cue(row?.querySelector(".calc") || row, { label: t("medcalc.btnTitle") });
+            } else if (OPENERS[step.open]) {
+              await toTask(sectionTask(OPENERS[step.open]));
+              reveal($(OPENERS[step.open].slice(1)));
+              await D.cue(OPENERS[step.open], { label: $(OPENERS[step.open].slice(1))?.textContent?.trim() || "" });
+            }
+          }
+          if (step.open === "prot" && step.protTab) {
+            const tabSel = `#protDialog [data-ptab="${step.protTab}"], #protDialog [data-tab="${step.protTab}"]`;
+            if (wasOpen) await D.cue(tabSel, { label: document.querySelector(tabSel)?.textContent?.trim() || "" });
+            if (stop()) return;
+            setProtTab(step.protTab);
+          }
           if (step.open === "rna" && RNA.kept?.text && (!RNA.table || $("rnaParsed")?.hidden)) {
             readRnaText(RNA.kept.text, RNA.kept.file || "sample.tsv");
           }
@@ -1710,10 +1890,10 @@ function demoApi() {
             const targetIt = want && S.model
               ? S.supplies.find((it) => !it.unlimited && S.model.bases[S.model.mets[it.met].b].n.toLowerCase() === want)
               : null;
-            openMedCalcDialog(targetIt, step.calcPrefill || null);
+            if (!wasOpen || step.calcPrefill) openMedCalcDialog(targetIt, step.calcPrefill || null);
             await settle();
           } else if (step.open === "reg") {
-            if (!$("regDialog")?.open || !$("regMeta")?.textContent?.trim()) await openRegDialog();
+            if (!$("regDialog")?.open || !$("regMeta")?.textContent?.trim()) await D.busy(() => openRegDialog());
             await settle();
           } else {
             const dlg = $(targetId);
@@ -1723,21 +1903,43 @@ function demoApi() {
         }
       }
     }
+    // the medium-data dialog: show another condition of the table, and run its consistency fit, as a user would
+    if (step.exoCond && $("exoDialog")?.open && $("exoCond").value !== step.exoCond
+        && [...$("exoCond").options].some((o) => o.value === step.exoCond)) {
+      await D.cue("#exoCond", { label: step.exoCond });
+      $("exoCond").value = step.exoCond;
+      $("exoCond").onchange();
+      await settle();
+    }
+    if (step.exoCheck && $("exoDialog")?.open && !$("exoCheck").disabled && !$("exoFit").textContent.trim()) {
+      await D.cue("#exoCheck", { label: $("exoCheck").textContent.trim() });
+      await D.busy(() => exoCheck());
+      await settle();
+    }
+    if (stop()) return;
+    // the left-panel tab of the step (dialogs are above it, and choose their own)
+    if (!step.open) await toTask(ctx.task);
+    if (stop()) return;
+    const checkbox = async (id, want) => {
+      const cb = $(id);
+      if (cb && cb.checked !== want) await D.cue(cb.closest("label") || cb, { label: cb.closest("label")?.textContent?.trim() || "" });
+      if (cb) cb.checked = want;
+    };
     if (step.inactive !== undefined && map?.options) {
+      await checkbox("optInactive", !!step.inactive);
       map.options.inactive = !!step.inactive;
-      if ($("optInactive")) $("optInactive").checked = !!step.inactive;
     }
     if (step.blocked !== undefined && map?.options) {
+      await checkbox("optBlocked", !!step.blocked);
       map.options.blocked = !!step.blocked;
-      if ($("optBlocked")) $("optBlocked").checked = !!step.blocked;
     }
     let adaptiveChanged = false;
     if (step.adaptive !== undefined && S.adaptive !== !!step.adaptive) {
+      await checkbox("optAdaptive", !!step.adaptive);
       S.adaptive = !!step.adaptive;
-      if ($("optAdaptive")) $("optAdaptive").checked = S.adaptive;
       adaptiveChanged = true;
     }
-    let pertChanged = false;
+    let pertChanged = false, pertLabel = "";
     if (step.ensurePerturb && S.model) {
       const ep = step.ensurePerturb;
       const ref = ep.type === "rxn" ? S.index?.rxnIndex?.get(ep.id) : ep.id;
@@ -1746,6 +1948,7 @@ function demoApi() {
         const targetA = ep.a ?? 0;
         if (!ex) { S.perturb.push({ type: ep.type, ref, a: targetA }); pertChanged = true; }
         else if (ex.a !== targetA) { ex.a = targetA; pertChanged = true; }
+        pertLabel = t("dir.koOn", { x: ep.id });
       }
     }
     if (step.dropPerturb && S.model) {
@@ -1753,43 +1956,67 @@ function demoApi() {
       const ref = dp.type === "rxn" ? S.index?.rxnIndex?.get(dp.id) : dp.id;
       const before = S.perturb.length;
       if (ref !== undefined) S.perturb = S.perturb.filter((p) => !(p.type === dp.type && p.ref === ref));
-      if (S.perturb.length !== before) pertChanged = true;
+      if (S.perturb.length !== before) { pertChanged = true; pertLabel = t("dir.koOff", { x: dp.id }); }
     }
     if (pertChanged) {
+      await toTask("sim");
+      if (stop()) return;
+      reveal($("perturbList"));
+      await D.cue("#perturbList, #secPerturb", { label: pertLabel });
+      if (stop()) return;
       renderPerturb();
-      await run();
-      if (S.poolMode !== "none") await runPoolPred();
+      await D.cue("#runBtn", { label: t("h.run") });
+      if (stop()) return;
+      await busyRun();
+      if (stop()) return;
     }
     if (step.showScenario) {
       const sc = S.scenarios.find((x) => x.ctx.slug === S.slug && x.name === step.showScenario);
       if (sc && S.shown !== sc.id) {
+        await toTask("cmp");
+        if (stop()) return;
+        if (D.active) { reveal($("cmpPick")?.hidden ? $("scenarioList") : $("cmpShow")); await settle(); }
+        if (stop()) return;
+        await D.cue("#cmpShow, #scenarioList", { label: sc.name });
+        if (stop()) return;
         if (S.compare === sc.id) S.compare = null;
-        await showScenario(sc, false);
-        if (S.poolMode !== "none") await runPoolPred();
+        await D.busy(async () => { await showScenario(sc, false); if (S.poolMode !== "none") await runPoolPred(); });
+        if (stop()) return;
       }
     }
     if (step.compareWith !== undefined) {
       const refSc = step.compareWith ? S.scenarios.find((x) => x.ctx.slug === S.slug && x.name === step.compareWith) : null;
       const wantId = refSc ? refSc.id : null;
       if (S.compare !== wantId) {
+        await toTask("cmp");
+        if (stop()) return;
+        if (D.active) { reveal($("cmpRef")); await settle(); }
+        if (stop()) return;
+        await D.cue("#cmpRef", { label: refSc ? refSc.name : t("cmp.noneOpt") });
+        if (stop()) return;
         compare.setCompare(wantId);
-        if (S.poolMode !== "none") await runPoolPred();
+        if (S.poolMode !== "none") await D.busy(() => runPoolPred());
+        if (stop()) return;
       }
     }
     if (step.grouping && S.grouping !== step.grouping) {
+      await D.cue("#groupSel");
       S.grouping = step.grouping;
       if ($("groupSel")) $("groupSel").value = step.grouping;
       applyFrame();
     }
     if (step.cmpView && S.cmpView !== step.cmpView) {
+      const b = document.querySelector(`#cmpViews button[data-v="${step.cmpView}"]`);
+      await D.cue(b, { label: b?.textContent?.trim() || "" });
       S.cmpView = step.cmpView;
       applyFrame();
     }
-    if (step.layer) {
+    if (step.layer && S.layer !== step.layer) {
+      await D.cue("#layerSel", { label: t(`layer.${step.layer}`) });
+      try { setLayer(step.layer); } catch { /* layer unavailable */ }
+    } else if (step.layer) {
       try { setLayer(step.layer); } catch { /* layer unavailable */ }
     }
-    // a time-course plot for the step: { series: [...], log, open } as stored by tplot.getState()
-    if (step.plot) tplot?.setState({ open: true, ...step.plot });
     let cofChanged = false;
     if (step.includeCofactors !== undefined && RR.includeCofactors !== !!step.includeCofactors) {
       RR.includeCofactors = !!step.includeCofactors;
@@ -1800,43 +2027,85 @@ function demoApi() {
       let best = 0, bestD = Infinity;
       S.result.frames.forEach((f, idx) => { const d = Math.abs(f.t - step.frameTime); if (d < bestD) { bestD = d; best = idx; } });
       if (S.frameIdx !== best) {
-        S.frameIdx = best;
-        if ($("timeSlider")) $("timeSlider").value = best;
-        applyFrame();
+        await D.drag("#timeSlider", best, (k) => {
+          S.frameIdx = k;
+          if ($("timeSlider")) $("timeSlider").value = k;
+          applyFrame();
+        }, { label: fmtTime(S.result.frames[best].t) });
+        if (stop()) return;
         renderDetails();
       }
     }
+    if (stop()) return;
     if (step.view === "reroute") {
-      if (S.view?.center?.type !== "reroute") await openPerturbCompensation(S.perturb[0] || null);
-      else if (adaptiveChanged || pertChanged || cofChanged) { runReroute(true); map.fit(true, false); }
+      if (S.view?.center?.type !== "reroute") {
+        await toTask("sim");
+        reveal($("perturbList"));
+        await D.cue("#perturbList .pert-why", { label: t("rr.compTip") });
+        await D.busy(() => openPerturbCompensation(S.perturb[0] || null));
+        if (D.active) map.arrive(false, 0.5);
+      } else if (adaptiveChanged || pertChanged || cofChanged) { await D.busy(async () => runReroute(true)); map.fit(true, false); }
       if (step.showTable !== undefined && RR.showTable !== step.showTable) {
+        await D.cue("#rrTblDet summary, #rrTblDet");
         RR.showTable = step.showTable;
         renderDetails();
       }
       await settle();
     } else if (step.view === "sub" && step.pathway && S.model?.subsystems) {
       const want = step.pathway.toLowerCase();
-      let ss = S.model.subsystems.findIndex((s) => s.toLowerCase() === want);
-      if (ss < 0) ss = S.model.subsystems.findIndex((s) => s.toLowerCase().includes(want));
-      if (ss >= 0) {
+      let ss = S.model.subsystems.findIndex((x) => x.toLowerCase() === want);
+      if (ss < 0) ss = S.model.subsystems.findIndex((x) => x.toLowerCase().includes(want));
+      const here = (S.view?.kind === "sub" || S.view?.kind === "list" || S.view?.kind === "focus") && S.view.ss === ss;
+      if (ss >= 0 && !here) {
+        if (D.active) {
+          // as a user would: back to the overview, double-click the pathway's group, and the camera goes in
+          if (subOf(ss) < 0) await goGlobal();
+          const i = subOf(ss);
+          if (i >= 0) {
+            map.focusNode(i, Math.max(map.cam.z, (map.homeZoom || 1) * 1.15));
+            await D.pause(380);
+            await D.cue(nodeAt(i), { label: S.model.subsystems[ss], double: true, hold: 60 });
+            map.zoomTowards(i, 3);
+            await D.pause(320);
+          } else {
+            await D.type("#search", S.model.subsystems[ss], { label: t("dir.search") });
+            await D.pause(250);
+            const inp = $("search"); if (inp) { inp.value = ""; inp.dispatchEvent(new Event("input", { bubbles: true })); inp.blur(); }
+          }
+        }
         openSubsystem(ss);
         renderDetails();
-      }
+        if (D.active) { map.arrive(true, 0.4); await D.pause(500); }
+        if (stop()) return;
+      } else if (ss >= 0 && here) renderDetails();
       await settle();
     } else if (step.view === "global" && S.view?.kind !== "global") {
-      S.sel = null;
-      openGlobal();
-      renderDetails();
-      await settle();
+      await goGlobal();
     }
+    if (stop()) return;
+    // the time-course plot for the step: { series: [...], log, open } as stored by tplot.getState()
+    if (step.plot) {
+      if (!$("plotDock") || $("plotDock").hidden) await D.cue("#plotBtn", { label: t("tp.open") });
+      tplot?.setState({ open: true, ...step.plot });
+      await D.pause(300);
+    } else if (step.plot === false && tplot?.getState().open) tplot.setState({ open: false });
     if (step.selectRxn && S.index?.rxnIndex) {
       const j = S.index.rxnIndex.get(step.selectRxn);
-      if (j !== undefined) { gotoReaction(j); await settle(); }
+      if (j !== undefined && !(S.sel?.type === "rxn" && S.sel.rxn === j)) {
+        const i = map.findNode(1, j);
+        if (i >= 0) await D.cue(nodeAt(i), { label: S.model.rxns[j].id });
+        gotoReaction(j); await settle();
+        await D.pause(350);
+      }
     } else if (step.selectMet && S.model?.mets) {
       const low = String(step.selectMet).toLowerCase();
       const cand = S.model.mets.map((m, i) => [i, m]).filter(([, m]) => !m.removed && S.model.bases[m.b].n.toLowerCase() === low);
       const pick = cand.find(([, m]) => m.c === "m") || cand.find(([, m]) => m.c === "c") || cand[0];
       if (pick) {
+        if (!(S.sel?.type === "met" && S.sel.met === pick[0])) {
+          const i = map.findNode(0, pick[0]);
+          if (i >= 0) await D.cue(nodeAt(i), { label: S.model.bases[pick[1].b].n });
+        }
         if (step.scrollDetails) S.detFold.delete("met.results");
         S.sel = { type: "met", met: pick[0] };
         renderDetails();
@@ -1844,7 +2113,7 @@ function demoApi() {
         if (step.scrollDetails) {
           await new Promise((r) => setTimeout(r, 70));
           const el = $("details")?.querySelector(step.scrollDetails);
-          if (el) el.scrollIntoView({ behavior: "instant", block: "nearest" });
+          if (el) el.scrollIntoView({ behavior: D.active ? "smooth" : "instant", block: "nearest" });
           await settle();
         }
       }
@@ -1948,6 +2217,17 @@ function demoApi() {
       if (top) regMarkTf(top.tf);
       await settle();
     },
+    // The stored results of this example (js/core/rescache.js): ?cache=off solves everything live,
+    // ?cache=record keeps what is solved so tools/build_demo_cache.mjs can write the file.
+    loadCache: async (demo) => {
+      const mode = new URLSearchParams(location.search).get("cache");
+      if (mode === "record") { RESULTS.record(); return; }
+      RESULTS.recording = false;
+      if (mode === "off") { RESULTS.clear(); return; }
+      await RESULTS.load(`data/demos/cache/${demo.id}.mfcache`);
+      // ?cache=extend: keep what is stored and add what this walk still has to solve (tools/build_demo_cache.mjs)
+      if (mode === "extend") RESULTS.recording = true;
+    },
     importSessionFile: async (url, onSummaryClose) => {
       const r = await fetch(url);
       if (!r.ok) throw new Error(`${url}: ${r.status}`);
@@ -1956,14 +2236,54 @@ function demoApi() {
     },
     showSummaryThenTour: (demo) => {
       closeAllDialogs();
+      const sheet = isMobile() ? (s) => (s ? showSheet(s, s === "mMore") : hideSheet()) : undefined;
       openSessionSummary({
         isImport: true,
         fileName: `${demo.id}.json`,
-        onClose: () => startTour(demo.steps, { task: setTask, onStep }),
+        onClose: () => startTour(demo.steps, { task: setTask, sheet, onStep, describeStep, director }),
       });
     },
-    tour: (steps) => startTour(steps, { task: setTask, onStep }),
+    tour: (steps) => {
+      const sheet = isMobile() ? (s) => (s ? showSheet(s, s === "mMore") : hideSheet()) : undefined;
+      startTour(steps, { task: setTask, sheet, onStep, describeStep, director });
+    },
   };
+}
+
+/** A question in the page's own style (a native confirm() looks like an error, and blocks the page). */
+function askConfirm(text, okLabel = t("ask.ok"), cancelLabel = t("ask.cancel")) {
+  return new Promise((resolve) => {
+    const prevFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const dlg = document.createElement("dialog");
+    dlg.className = "ask-dlg";
+    dlg.setAttribute("role", "alertdialog");
+    dlg.setAttribute("aria-modal", "true");
+    const p = document.createElement("p");
+    p.id = "askConfirmMsg";
+    p.textContent = text;
+    dlg.setAttribute("aria-describedby", p.id);
+    const row = document.createElement("div"); row.className = "row";
+    const no = document.createElement("button"); no.type = "button"; no.textContent = cancelLabel;
+    const yes = document.createElement("button"); yes.type = "button"; yes.className = "primary"; yes.textContent = okLabel;
+    row.append(no, yes); dlg.append(p, row);
+    document.body.appendChild(dlg);
+    let settled = false;
+    const done = (v) => {
+      if (settled) return;
+      settled = true;
+      if (dlg.open) dlg.close();
+      dlg.remove();
+      if (prevFocus?.isConnected) prevFocus.focus();
+      resolve(v);
+    };
+    no.onclick = () => done(false); yes.onclick = () => done(true);
+    dlg.addEventListener("click", (e) => { if (e.target === dlg) done(false); });
+    dlg.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" || e.key === "Enter" || e.key === "ArrowLeft" || e.key === "ArrowRight") e.stopPropagation();
+    });
+    dlg.addEventListener("cancel", (e) => { e.preventDefault(); done(false); });
+    dlg.showModal(); yes.focus();
+  });
 }
 
 /** The picker: categorized & tagged worked examples, each linked to its corresponding section in docs.html. */
@@ -2021,7 +2341,7 @@ function openDemoDialog() {
         if (!d) return;
         $("demoDialog").close();
         if (d.needs?.model && S.slug !== d.needs.model) {
-          if (!confirm(t("demo.switchModel", { model: d.needs.model }))) return;
+          if (!(await askConfirm(t("demo.switchModel", { model: $("modelSelect")?.querySelector(`option[value="${d.needs.model}"]`)?.textContent || d.needs.model }), t("demo.start")))) return;
         }
         $("demoBtn").disabled = true;
         design.clearTouched?.();
@@ -2752,6 +3072,405 @@ function rnaMapData(kind, force = false) {
   return { medFc, count };
 }
 
+// ---------------------------------------------------------------- co-expression network ----
+// data/<slug>/coexpression.bin (MetfluxTools build_coexpression.py; core/coexprop.js), fetched on first use. Two uses:
+// · the "coexpr" map layer: with a differential RNA-seq table loaded, each reaction is coloured by whether its
+//   co-expression neighbourhood moved (zEmp, empirical null).  The permutation null takes 5-15 s on the animal
+//   networks, so it runs in a worker (core/coexpr.worker.js) right after the RNA-seq analysis;
+// · "co-regulated with": from a reaction or a regulator, the reactions nearest in the network.  Network only, no data
+//   needed.  Co-expression is association, not regulation: the wording says "moves with", never "regulated by".
+const CX = { slug: null, net: null, loading: null, loadingSlug: null, meta: null, src: null, sup: null, rows: null, byRxn: null,
+  busy: false, prog: 0, err: "", worker: null, cand: new Map(), tfAct: null, coreg: null, sym: null, netOpen: true,
+  mods: {}, modsLoading: {}, modScore: {} };
+const cxUrl = (slug) => `data/${slug}/coexpression.bin`;
+const cxReady = () => !!(CX.rows && CX.slug === S.slug && CX.src && CX.src === REG.rnaMap);
+
+async function loadCoexpr() {
+  if (!REG_MODELS.has(S.slug)) return null;
+  if (CX.net && CX.slug === S.slug) return CX.net;
+  if (CX.loading && CX.loadingSlug === S.slug) return CX.loading;
+  const slug = S.slug;
+  CX.loadingSlug = slug;
+  // a load for another organism may finish after this one started: each clears CX.loading only if it is still its own
+  const p = fetch(cxUrl(slug)).then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => {
+    const j = b && decodeCoexpression(b);
+    if (CX.loading === p) CX.loading = null;
+    if (!j || S.slug !== slug) return null;
+    CX.net = loadCoexpression(j); CX.slug = slug; CX.meta = j.meta; CX.coreg = null;
+    return CX.net;
+  }).catch(() => { if (CX.loading === p) CX.loading = null; return null; });
+  CX.loading = p;
+  return p;
+}
+
+function cxReset() {
+  CX.seq = (CX.seq || 0) + 1; // invalidates a cxStart still waiting for the network
+  if (CX.worker) { CX.worker.terminate(); CX.worker = null; }
+  CX.src = null; CX.sup = null; CX.rows = null; CX.byRxn = null; CX.busy = false; CX.prog = 0; CX.err = "";
+  CX.cand = new Map(); CX.tfAct = null; CX.modScore = {};
+  if (S.layer === "coexpr") S.layer = "flux";
+}
+
+/** Neighbourhood support for the loaded RNA-seq table, in a worker; reaction scores on the page when it is back. */
+async function cxStart() {
+  cxReset();
+  const src = REG.rnaMap, slug = S.slug, seq = CX.seq;
+  if (!src) return;
+  CX.busy = true; CX.src = src;
+  const [net] = await Promise.all([loadCoexpr(), loadAllModules()]);
+  if (seq !== CX.seq) return; // another start or a reset came in meanwhile: it owns CX now
+  if (!net || REG.rnaMap !== src || S.slug !== slug) { if (CX.src === src) { CX.busy = false; CX.err = net ? "" : "no network"; } return; }
+  // the module summary needs only the network and the table (no permutations): show it in the results now
+  if (modSetsFor().some((k) => cxModsData(k)) && REG.result && $("regOut") && !$("regOut").hidden) regRender();
+  const w = new Worker(new URL("./core/coexpr.worker.js", import.meta.url), { type: "module" });
+  CX.worker = w;
+  w.onmessage = (ev) => {
+    const m = ev.data;
+    if (CX.worker !== w) return;
+    if (m.type === "progress") { CX.prog = m.i / m.n; syncLayerSel(frame()); return; }
+    w.terminate(); CX.worker = null; CX.busy = false;
+    if (m.type === "error" || REG.rnaMap !== src || S.slug !== slug) { CX.err = m.message || ""; syncLayerSel(frame()); return; }
+    CX.sup = m.sup;
+    CX.rows = reactionPressure(net, S.model, m.sup);
+    CX.byRxn = new Map(CX.rows.map((r) => [r.rxn, r]));
+    applyFrame(); renderDetails();
+  };
+  w.onerror = (e) => { if (CX.worker !== w) return; w.terminate(); CX.worker = null; CX.busy = false; CX.err = String(e.message || "worker"); syncLayerSel(frame()); };
+  const entries = [...src].map(([k, v]) => [k, Number.isFinite(v.stat) ? v.stat : v.log2fc]).filter(([, x]) => Number.isFinite(x));
+  // 100 permutations on the animal networks (> 10 000 genes): half the wait (about 9 s instead of 18 in Firefox for
+  // human); the per-gene sd is then good to about 7 %, and the empirical null rescales z anyway
+  w.postMessage({ url: new URL(cxUrl(slug), location.href).href, entries, nPerm: net.n > 10000 ? 100 : 200 });
+}
+
+function cxTfActivity() {
+  if (!REG.data || !REG.rnaMap) return null;
+  if (CX.tfAct?.src !== REG.rnaMap) CX.tfAct = { src: REG.rnaMap, list: tfActivityFromTable(REG.data, REG.rnaMap) };
+  return CX.tfAct.list;
+}
+
+/** Target genes of a regulator in the regulon file (any sign). */
+function regulonTargetGenes(tf) {
+  const e = REG.data?.tfs?.find(([n]) => n === tf);
+  if (!e) return [];
+  const out = [];
+  for (let k = 0; k < e[1].length; k += 2) out.push(REG.data.genes[e[1][k]]);
+  return out;
+}
+
+const fmtFold = (l2) => { const x = 2 ** l2; return x >= 10 ? Math.round(x).toString() : x.toFixed(1); };
+
+function coregListHtml(c, withNet = true) {
+  const row = (x) => {
+    const r = S.model.rxns[x.rxn];
+    return `<div class="reg-row reg-up" data-regrxn="${x.rxn}" title="${esc(r.id + " · " + (S.model.subsystems[r.ss] || ""))}">`
+      + `<span class="reg-arrow">${x.nSeed ? "●" : "⟡"}</span><span class="nm">${esc(r.n || r.id)}</span><span class="val">×${fmtFold(x.log2e)}</span>`
+      + `<span class="reg-genes">${esc(x.genes.slice(0, 3).map((g) => g.gene).join(", "))}</span></div>`;
+  };
+  const list = (rows) => `<div class="reg-list">${rows.map(row).join("")}</div>`;
+  if (!c.res.rows.length) return `<div class="hint">${esc(t("cx.none"))}</div>`;
+  if (c.seed.type === "rxn") return `<div class="hint" style="margin-top:4px">${t("cx.listHint")}</div>` + list(c.res.rows.slice(0, 8)) + (withNet ? coregNetHtml(c) : "");
+  // a regulon: its co-expressed core (known targets), then what moves with them without being in the regulon file
+  const core = c.res.rows.filter((x) => x.nSeed).slice(0, 6), beyond = c.res.rows.filter((x) => !x.nSeed).slice(0, 5);
+  const mod = c.seed.type === "mod";
+  return `<div class="hint" style="margin-top:4px">${t(mod ? "cx.modCore" : "cx.listCore")}</div>` + list(core)
+    + (beyond.length ? `<div class="hint" style="margin-top:4px">${t(mod ? "cx.modBeyond" : "cx.listBeyond")}</div>` + list(beyond) : "") + (withNet ? coregNetHtml(c) : "");
+}
+const coregFor = (type, ref) => (CX.coreg && CX.coreg.slug === S.slug && CX.coreg.seed.type === type && CX.coreg.seed.ref === ref ? CX.coreg : null);
+
+// Gene network of a "moves with" neighbourhood: the seed genes and the genes the propagation reaches most
+// (coexprop.geneNeighbourhood), drawn by force layout.  Genes without a model reaction (regulators, transporters,
+// lncRNAs) are kept: they are often the explanation (SREBF2, INSIG1 and PCSK9 around HMGCR).
+function cxModelSymbols() {
+  if (CX.sym?.slug === S.slug && CX.sym.net === CX.net) return CX.sym.map;
+  const map = new Map();
+  for (const sym of S.search.geneRxns.keys()) { const i = CX.net.index.get(geneKey(sym)); if (i !== undefined && !map.has(i)) map.set(i, sym); }
+  CX.sym = { slug: S.slug, net: CX.net, map };
+  return map;
+}
+function coregNet(c) {
+  if (c.gnet) return c.gnet;
+  const syms = cxModelSymbols();
+  const g = geneNeighbourhood(CX.net, c.s, { maxNodes: 50, maxSeed: 20, metabolic: new Set(syms.keys()) });
+  const anchor = new Set(g.nodes.length && g.nodes.filter((x) => x.seed).length <= 3 ? g.nodes.map((x, k) => (x.seed ? k : -1)).filter((k) => k >= 0) : []);
+  const { x, y } = forceLayout(g.nodes.length, g.edges, { anchor });
+  g.nodes.forEach((nd, k) => { nd.x = x[k]; nd.y = y[k]; nd.sym = syms.get(nd.i) || null; });
+  return (c.gnet = g);
+}
+function cxGeneFc(nd) {
+  const m = REG.rnaMap;
+  if (!m) return null;
+  for (const k of [nd.gene, CX.net.loci[nd.i], nd.sym]) { const v = k && m.get(String(k).toLowerCase()); if (v && Number.isFinite(v.log2fc)) return v.log2fc; }
+  return NaN;
+}
+function coregNetHtml(c) {
+  const g = coregNet(c);
+  if (g.nodes.length < 3) return "";
+  const W = 300, H = 230, P = 10, X = (nd) => P + nd.x * (W - 2 * P - 40), Y = (nd) => P + nd.y * (H - 2 * P);
+  const tfs = REG.data && REG.slug === S.slug ? new Map(REG.data.tfs.map(([n]) => [geneKey(n), n])) : null;
+  const wMax = Math.max(1e-9, ...g.edges.map((e) => e.w)), hasData = !!REG.rnaMap;
+  const edges = g.edges.map((e, k) => {
+    const a = g.nodes[e.a], b = g.nodes[e.b], r = e.w / wMax;
+    return `<line data-cxe="${e.a} ${e.b}" x1="${X(a).toFixed(1)}" y1="${Y(a).toFixed(1)}" x2="${X(b).toFixed(1)}" y2="${Y(b).toFixed(1)}" stroke-width="${(0.5 + 1.2 * r).toFixed(2)}" stroke-opacity="${(0.18 + 0.4 * r).toFixed(2)}"/>`;
+  }).join("");
+  // labels: seeds first, then metabolic genes, then the rest, each placed right (or left) of its node if free
+  const boxes = [], lab = new Map(), cw = 4.5;
+  const order = g.nodes.map((nd, k) => k).sort((a, b) => (g.nodes[b].seed - g.nodes[a].seed) || (g.nodes[b].metabolic - g.nodes[a].metabolic) || (g.nodes[b].log2e - g.nodes[a].log2e));
+  for (const k of order) {
+    const nd = g.nodes[k], w = cw * nd.gene.length, x = X(nd), y = Y(nd);
+    for (const [bx, anc] of [[x + 6, "start"], [x - 6 - w, "end"]]) {
+      const bb = [bx, y - 4, bx + w, y + 4];
+      if (bb[0] < 0 || bb[2] > W) continue;
+      const hitNode = g.nodes.some((o, m) => m !== k && X(o) > bb[0] - 3 && X(o) < bb[2] + 3 && Y(o) > bb[1] - 3 && Y(o) < bb[3] + 3);
+      if (hitNode || boxes.some((o) => !(bb[2] < o[0] || bb[0] > o[2] || bb[3] < o[1] || bb[1] > o[3]))) continue;
+      boxes.push(bb); lab.set(k, [anc === "start" ? x + 6 : x - 6, anc]); break;
+    }
+  }
+  const nodes = g.nodes.map((nd, k) => {
+    const x = X(nd), y = Y(nd), fc = hasData ? cxGeneFc(nd) : null, tfName = tfs?.get(geneKey(nd.gene)), isTf = !!tfName;
+    const r = nd.seed ? 5 : nd.metabolic ? 4 : 3;
+    const cls = `cxn${nd.seed ? " seed" : ""}${nd.metabolic ? " met" : ""}${isTf ? " tf" : ""}${hasData && !Number.isFinite(fc) ? " nodata" : ""}`;
+    const fill = hasData && Number.isFinite(fc) ? ` style="fill:${deltaColor(Math.max(-1, Math.min(1, fc / 2)))}"` : "";
+    const shape = isTf ? `<rect x="${(x - r).toFixed(1)}" y="${(y - r).toFixed(1)}" width="${2 * r}" height="${2 * r}" transform="rotate(45 ${x.toFixed(1)} ${y.toFixed(1)})"${fill}/>`
+      : `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r}"${fill}/>`;
+    const tip = `${nd.gene}${nd.sym && nd.sym !== nd.gene ? ` (${nd.sym})` : ""} · ${nd.seed ? t("cx.netSeed") : `×${fmtFold(nd.log2e)}`}`
+      + (hasData ? ` · log2FC ${Number.isFinite(fc) ? (fc > 0 ? "+" : "") + fc.toFixed(2) : "—"}` : "")
+      + (isTf ? ` · ${t("reg.clickMarkTf")}` : nd.metabolic ? ` · ${t("cx.netClickGene")}` : ` · ${t("cx.netNoRxn")}`);
+    const l = lab.get(k);
+    return `<g class="${cls}" data-cxg="${k}"${isTf ? ` data-cxtf="${esc(tfName)}"` : ""}><title>${esc(tip)}</title>${shape}${l ? `<text x="${l[0].toFixed(1)}" y="${(y + 3).toFixed(1)}" text-anchor="${l[1]}">${esc(nd.gene)}</text>` : ""}</g>`;
+  }).join("");
+  return `<details class="cx-net"${CX.netOpen === false ? "" : " open"}><summary>${esc(t("cx.netTitle", { n: g.nodes.length }))}</summary>`
+    + `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(t("cx.netTitle", { n: g.nodes.length }))}"><g class="cxe">${edges}</g>${nodes}</svg>`
+    + `<div class="hint">${t(hasData ? "cx.netLegData" : "cx.netLeg")}</div></details>`;
+}
+
+/** Reaction card, properties: the network-only "co-regulated with" button (and its list once computed). */
+function coregKvHtml(j) {
+  if (!REG_MODELS.has(S.slug) || !S.model.rxns[j]?.g) return "";
+  const cur = coregFor("rxn", j);
+  // the gene network spans the card (in the value column its labels would be ~6 px)
+  const netHtml = cur?.res.rows.length ? coregNetHtml(cur) : "";
+  return `<dt>${t("cx.rxnLabel")}</dt><dd><button type="button" class="map-view-btn" data-coreg="${j}" title="${esc(t("cx.btnTip"))}">⟡ ${esc(t("cx.btn"))}</button>${cur ? coregListHtml(cur, false) : ""}</dd>`
+    + (netHtml ? `<dd class="cx-wide">${netHtml}</dd>` : "");
+}
+
+/** Regulon card: the same from the regulator's targets. */
+function coregTfHtml(tf) {
+  if (!REG_MODELS.has(S.slug) || !REG.data) return "";
+  const cur = coregFor("tf", tf);
+  return `<div style="margin:6px 0"><button type="button" class="map-view-btn" data-coreg="tf:${esc(tf)}" title="${esc(t("cx.btnTfTip", { tf }))}">⟡ ${esc(t("cx.btnTf"))}</button>${cur ? coregListHtml(cur) : ""}</div>`;
+}
+
+/** Reaction card, results: pressure of the co-expression neighbourhood and the regulators that could explain it. */
+function cxPressureKvHtml(j) {
+  if (!cxReady()) return "";
+  const row = CX.byRxn.get(j);
+  if (!row) return "";
+  const strong = row.q < 0.05 || Math.abs(row.z) >= 1.96;
+  let cand = CX.cand.get(j);
+  if (cand === undefined && strong && REG.data) {
+    cand = pressureCandidates(CX.net, S.model, REG.data, j, { tfActivity: cxTfActivity() })
+      .filter((c) => Number.isFinite(c.joint) && c.joint > 0).sort((a, b) => b.joint - a.joint).slice(0, 4);
+    CX.cand.set(j, cand);
+  }
+  const chips = (cand || []).map((c) => {
+    const cls = c.supported ? (c.activity > 0 ? " up" : " down") : " known";
+    const tip = `${c.tf} · ${t("cx.candTip", { za: c.zAssoc.toFixed(1), act: (c.activity > 0 ? "+" : "") + c.activity.toFixed(1) })}${c.direct ? " · " + t("cx.candDirect") : ""} — ${t("reg.clickMarkTf")}`;
+    return `<span class="rna-chip${cls}" data-marktf="${esc(c.tf)}" title="${esc(tip)}">${esc(c.tf)}${c.direct ? " ●" : ""}</span>`;
+  }).join("");
+  const z = (row.z > 0 ? "+" : "") + row.z.toFixed(1);
+  return `<dt>${t("cx.pressLabel")}</dt><dd><b>z ${z}</b>${row.q < 0.05 ? ` · q = ${row.q < 1e-4 ? row.q.toExponential(1) : row.q.toFixed(3)}` : ""}`
+    + `${row.discordant ? ` <span class="reg-tag unres">${esc(t("cx.discShort"))}</span>` : ""} ${layerBtnHtml("coexpr")}`
+    + `<div class="hint">${t(row.discordant ? "cx.pressHintDisc" : "cx.pressHint")}</div>`
+    + (chips ? `<div class="tf-line"><span class="tf-lbl">${t("cx.candLbl")}</span><span class="rna-chips">${chips}</span></div>` : "")
+    + `</dd>`;
+}
+
+// Gene modules, two sets.  "cx": co-expression modules (data/<slug>/coexmodules.json, MetfluxTools
+// build_coexpression_modules.mjs), the network cut once, offline, into programmes of genes that move together (Louvain
+// + connected components; 129-474 modules of >= 10 genes), each named by the model subsystems and curated regulons
+// enriched in it.  "im": for E. coli also the iModulons of PRECISE-1K (data/ecoli-gem/imodulons.json; independent
+// components of the same compendium, curated names and regulators, signed gene weights, may overlap).  Uses: the
+// module(s) of a reaction (its card), the module card and map, and a differential table summarised by module
+// (coexprop.moduleScores).  Module refs are "<set>:<index>".
+const MODSETS = { cx: { file: "coexmodules.json" }, im: { file: "imodulons.json", slugs: new Set(["ecoli-gem"]) } };
+const modSetsFor = () => Object.keys(MODSETS).filter((k) => REG_MODELS.has(S.slug) && (!MODSETS[k].slugs || MODSETS[k].slugs.has(S.slug)));
+function loadCxModules(set = "cx") {
+  if (!modSetsFor().includes(set)) return Promise.resolve(null);
+  const cur = CX.mods[set];
+  if (cur?.slug === S.slug) return Promise.resolve(cur.data);
+  if (CX.modsLoading[set]?.slug === S.slug) return CX.modsLoading[set].p;
+  const slug = S.slug;
+  const p = fetch(`data/${slug}/${MODSETS[set].file}`).then((r) => (r.ok ? r.json() : null)).catch(() => null).then((d) => {
+    if (CX.modsLoading[set]?.p === p) CX.modsLoading[set] = null;
+    if (S.slug !== slug) return null;
+    CX.mods[set] = { slug, data: d };   // null data is remembered too: no refetch loop from the cards
+    return d;
+  });
+  CX.modsLoading[set] = { slug, p };
+  return p;
+}
+const loadAllModules = () => Promise.all(modSetsFor().map((k) => loadCxModules(k)));
+const cxModsData = (set = "cx") => (CX.mods[set]?.slug === S.slug ? CX.mods[set].data : null);
+const modRef = (set, k) => `${set}:${k}`;
+const parseModRef = (ref) => { const i = String(ref).indexOf(":"); return i < 0 ? { set: "cx", k: +ref } : { set: ref.slice(0, i), k: +ref.slice(i + 1) }; };
+const modName = (set, k) => (set === "im" ? cxModsData("im")?.modules[k]?.name || `iM${k + 1}` : `M${k + 1}`);
+function modLabel(set, m) {
+  if (set === "im") return m.function || m.category || m.hubs.slice(0, 3).join(", ");
+  if (m.ss.length) return m.ss.slice(0, 2).map((x) => x[0]).join(" · ");
+  if (m.tfs.length) return t("cx.modRegLbl", { tfs: m.tfs.slice(0, 2).map((x) => x[0]).join(", ") });
+  return m.hubs.slice(0, 3).join(", ");
+}
+const shortLbl = (x, n = 40) => (x.length > n ? x.slice(0, n - 1).replace(/[\s·,;]+\S*$/, "") + "…" : x);
+/** Scores of the loaded table per module of a set (null until the network, the set and a table are all there). */
+function cxModScores(set = "cx") {
+  const d = cxModsData(set);
+  if (!d || !REG.rnaMap || !CX.net || CX.slug !== S.slug) return null;
+  const c = CX.modScore[set];
+  if (c?.src !== REG.rnaMap || c.data !== d) CX.modScore[set] = { src: REG.rnaMap, data: d, rows: moduleScores(CX.net, d.modules, REG.rnaMap) };
+  return CX.modScore[set].rows;
+}
+const fmtZ = (z) => (z > 0 ? "+" : "") + z.toFixed(1);
+const fmtQ = (q) => (q < 1e-4 ? q.toExponential(1) : q.toFixed(3));
+const fmtAct = (set, r) => (Number.isFinite(r.meanFc) ? (r.meanFc > 0 ? "+" : "") + r.meanFc.toFixed(set === "im" ? 1 : 2) : "—");
+function modRowHtml(set, d, r) {
+  const m = d.modules[r.mod], up = r.zEmp > 0;
+  const tip = `${modName(set, r.mod)} · ${modLabel(set, m)} — ${t(set === "im" ? "cx.imRowTip" : "cx.modRowTip", { n: m.n, meas: r.nMeas, fc: fmtAct(set, r) })}`;
+  return `<div class="reg-row ${up ? "reg-up" : "reg-down"}" data-cxmod="${modRef(set, r.mod)}" title="${esc(tip)}"><span class="reg-arrow">${up ? "▲" : "▼"}</span>`
+    + `<span class="nm">${esc(modName(set, r.mod))} · ${esc(shortLbl(modLabel(set, m), 60))}</span><span class="val">z ${fmtZ(r.zEmp)}</span>`
+    + `<span class="reg-genes">${esc(m.hubs.slice(0, 4).join(", "))} · ${t("cx.modNGenes", { n: m.n })}</span></div>`;
+}
+/** RNA-seq results (dialog): the programmes that moved, for each set of the model. */
+function cxModRegHtml() {
+  return modSetsFor().map((set) => {
+    const d = cxModsData(set), rows = cxModScores(set);
+    if (!d || !rows) return "";
+    const tested = rows.filter((r) => Number.isFinite(r.zEmp));
+    const sig = tested.filter((r) => r.q < 0.05).sort((a, b) => Math.abs(b.zEmp) - Math.abs(a.zEmp));
+    const up = sig.filter((r) => r.zEmp > 0).slice(0, 8), down = sig.filter((r) => r.zEmp < 0).slice(0, 8);
+    const pre = set === "im" ? "cx.im" : "cx.mod";
+    return `<details class="scr-group" open><summary>${t(pre + "Title", { n: sig.length, total: tested.length })}</summary>`
+      + `<div class="hint">${t(pre + "Hint")}</div>`
+      + (sig.length ? `<div class="reg-list">${[...up, ...down].map((r) => modRowHtml(set, d, r)).join("")}</div>` : `<p class="hint">${t(pre + "None")}</p>`)
+      + `</details>`;
+  }).join("");
+}
+/** Reaction card: the module(s) of its genes, one row per set. */
+function cxModKvHtml(j) {
+  const r = S.model.rxns[j];
+  if (!r?.g) return "";
+  return modSetsFor().map((set) => {
+    const d = cxModsData(set);
+    if (!d) {
+      if (CX.mods[set]?.slug !== S.slug) loadCxModules(set).then((x) => { if (x && S.sel?.type === "rxn" && S.sel.rxn === j) renderDetails(); });
+      return "";
+    }
+    const cnt = new Map();
+    for (const tok of gprGeneWeights(r.g).keys()) for (const k of [].concat(d.gpr[tok] ?? [])) cnt.set(k, (cnt.get(k) || 0) + 1);
+    if (!cnt.size) return "";
+    const sc = cxModScores(set);
+    const chips = [...cnt].sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, 4).map(([k, nG]) => {
+      const m = d.modules[k], row = sc?.[k], sig = row && row.q < 0.05;
+      const cls = sig ? (row.zEmp > 0 ? " up" : " down") : " known";
+      const tip = `${modName(set, k)} · ${modLabel(set, m)} · ${t("cx.modNGenes", { n: m.n })}${cnt.size > 1 ? ` (${t("cx.modOfRxn", { n: nG })})` : ""}`
+        + (row && Number.isFinite(row.zEmp) ? ` · z ${fmtZ(row.zEmp)}${sig ? `, q ${fmtQ(row.q)}` : ""}` : "") + ` — ${t("cx.modClick")}`;
+      const lbl = set === "im" ? modName(set, k) : `${modName(set, k)} · ${shortLbl(modLabel(set, m))}`;
+      return `<span class="rna-chip${cls}" data-cxmod="${modRef(set, k)}" title="${esc(tip)}">${esc(lbl)}</span>`;
+    }).join("");
+    return `<dt>${t(set === "im" ? "cx.imLabel" : "cx.modLabel")}</dt><dd><span class="rna-chips">${chips}</span></dd>`;
+  }).join("");
+}
+/** Module card (either set). */
+function cxModHtml(set, k) {
+  const d = cxModsData(set), m = d?.modules[k], im = set === "im";
+  const kind = t(im ? "cx.imKind" : "cx.modKind");
+  if (!m) return `<div class="kind">${kind}</div><h3>${esc(modName(set, k))}</h3><div class="note">${t("cx.modGone")}</div>`;
+  const row = cxModScores(set)?.[k];
+  const known = (tf) => REG.data?.tfs?.find(([n]) => n.toLowerCase() === tf.toLowerCase())?.[0];
+  const tfChip = (x) => {
+    const kn = known(x[0]);
+    const tip = t("cx.modTfTip", { tf: x[0], k: x[1], fold: x[2], q: x[3] }) + (kn ? " — " + t("reg.clickMarkTf") : "");
+    return `<span class="rna-chip known"${kn ? ` data-marktf="${esc(kn)}"` : ""} title="${esc(tip)}">${esc(x[0])} ×${x[2]}</span>`;
+  };
+  const ss = m.ss.map((x) => `<div>${esc(x[0])} <span class="meta">×${x[2]} · ${t("cx.modNGenes", { n: x[1] })} · q ${x[3]}</span></div>`).join("");
+  const cur = coregFor("mod", modRef(set, k));
+  const gene = (g, r) => {
+    const w = im ? `<span class="meta">${m.w[r] > 0 ? "+" : "−"}</span>` : "";
+    return (S.search.geneRxns.has(g) ? `<span class="linkish" data-go="gene:${esc(g)}">${esc(g)}</span>` : esc(g)) + w;
+  };
+  // iModulon: the curated regulator(s) of PRECISE-1K ("GadX+GadW", "Crp/Fis"), each linked to its regulon if we have it
+  const regChips = im && m.regulator ? m.regulator.split(/[+/,]/).map((x) => x.trim()).filter(Boolean).map((x) => {
+    const kn = known(x);
+    return `<span class="rna-chip known"${kn ? ` data-marktf="${esc(kn)}" title="${esc(t("reg.clickMarkTf"))}"` : ""}>${esc(x)}</span>`;
+  }).join("") : "";
+  const meta = d.meta;
+  return `<div class="kind">${kind}</div><h3>${esc(modName(set, k))}${im ? "" : ` · ${esc(modLabel(set, m))}`}</h3>`
+    + (im && m.function ? `<p style="margin:2px 0 6px">${esc(m.function)}</p>` : "")
+    + `<dl class="kv">`
+    + (im ? `<dt>${t("cx.imCat")}</dt><dd>${esc([m.category, m.system].filter(Boolean).join(" · ") || "—")}${m.singleGene ? ` <span class="reg-tag unres">${t("cx.imSingle")}</span>` : ""}</dd>`
+      + (regChips ? `<dt>${t("cx.imReg")}</dt><dd><span class="rna-chips">${regChips}</span>${m.f1 != null ? ` <span class="meta">F1 ${m.f1}</span>` : ""}</dd>` : "")
+      + `<dt>${t("cx.imVar")}</dt><dd>${(100 * m.expVar).toFixed(1)} %</dd>` : "")
+    + `<dt>${t("cx.modSize")}</dt><dd>${t("cx.modSizeVal", { n: m.n, met: m.nMet, rx: m.nRxns })}</dd>`
+    + (ss ? `<dt>${t("cx.modSs")}</dt><dd>${ss}</dd>` : "")
+    + (m.tfs.length ? `<dt>${t("cx.modTfs")}</dt><dd><span class="rna-chips">${m.tfs.map(tfChip).join("")}</span></dd>` : "")
+    + `<dt>${t(im ? "cx.imHubs" : "cx.modHubs")}</dt><dd>${esc(m.hubs.join(", "))}</dd>`
+    + (row && Number.isFinite(row.zEmp)
+      ? `<dt>${t("cx.modData")}</dt><dd><b>z ${fmtZ(row.zEmp)}</b>${row.q < 0.05 ? ` · q = ${fmtQ(row.q)}` : ""} · ${t(im ? "cx.imDataVal" : "cx.modDataVal", { meas: row.nMeas, fc: fmtAct(set, row) })}<div class="hint">${t(im ? "cx.imDataHint" : "cx.modDataHint")}</div></dd>`
+      : "")
+    + `<dt>${t("cx.rxnLabel")}</dt><dd><button type="button" class="map-view-btn" data-coreg="mod:${modRef(set, k)}" title="${esc(t("cx.modBtnTip"))}">⟡ ${esc(t("cx.modBtn"))}</button>${cur ? coregListHtml(cur, false) : ""}</dd>`
+    + (cur?.res.rows.length ? `<dd class="cx-wide">${coregNetHtml(cur)}</dd>` : "")
+    + `</dl>`
+    + `<details class="scr-group"><summary>${t(im ? "cx.imGenes" : "cx.modGenes", { n: m.n })}</summary><div class="hint" style="line-height:1.7">${m.genes.map(gene).join(", ")}</div></details>`
+    + `<div class="hint">${im ? t("cx.imMethod", { n: d.modules.length }) : t("cx.modMethod", { g: meta.resolution, q: meta.modularity.toFixed(2), n: d.modules.length })}</div>`;
+}
+
+/** Map of the reactions nearest to a seed in the co-expression network (network loaded; returns false otherwise). */
+function openCoregViewSync(seed, skipPush = false) {
+  const net = CX.net && CX.slug === S.slug ? CX.net : null;
+  if (!net) return false;
+  let c = coregFor(seed.type, seed.ref);
+  if (!c) {
+    let s, exclude = null;
+    if (seed.type === "rxn") { s = seedFromReaction(net, S.model, seed.ref); exclude = new Set([seed.ref]); }
+    else if (seed.type === "mod") { const { set, k } = parseModRef(seed.ref); s = seedFromGenes(net, cxModsData(set)?.modules[k]?.genes || []); }
+    else s = seedFromGenes(net, regulonTargetGenes(seed.ref));
+    if (!s.size) return false;
+    const isSet = seed.type !== "rxn";   // a regulon or a module: the seed genes are the programme, their reactions count
+    c = CX.coreg = { slug: S.slug, seed, s, res: coregulatedReactions(net, S.model, s, { exclude, limit: isSet ? 400 : 40, perGeneSet: 2, includeSeed: isSet }) };
+  }
+  // a regulon's (or module's) map: its co-expressed core plus up to 5 partners outside it
+  const rxns = seed.type === "rxn" ? [seed.ref, ...c.res.rows.map((x) => x.rxn)]
+    : [...c.res.rows.filter((x) => x.nSeed).slice(0, 11), ...c.res.rows.filter((x) => !x.nSeed).slice(0, 5)].map((x) => x.rxn);
+  if (rxns.length < 2) return false;
+  const out = buildRegulonScene({ model: S.model, index: S.index, frame: frame(), rnaFc: REG.rnaSummary?.fcByRxn || null, regulonRoutes }, rxns, 16, "given");
+  if (!out.scene) return false;
+  if (!skipPush) navPush();
+  S.view = { kind: "focus", ss: -1, center: { type: "coexpr", ref: seed.ref, seedType: seed.type } };
+  $("listView").hidden = true;
+  map.setScene(out.scene);
+  renderCrumbs();
+  return true;
+}
+let cxModSeq = 0;
+/** Module card plus its map (reactions of the module and their closest partners). */
+async function cxOpenModule(ref) {
+  const my = ++cxModSeq;
+  const { set, k } = parseModRef(ref);
+  descend({ type: "cxmod", set, k });
+  S.sel = { type: "cxmod", set, k };
+  renderDetails();
+  const ok = await openCoregView({ type: "mod", ref: modRef(set, k) }, true);
+  if (my !== cxModSeq) return;
+  if (ok) applyFrame();
+  renderDetails();
+}
+async function openCoregView(seed, skipPush = false, restoring = false) {
+  if (restoring) return openCoregViewSync(seed, true);
+  // the regulon file also for a reaction seed: regulators in its gene network are drawn as such (0.1-0.5 MB; worm 2.8)
+  const [net] = await Promise.all([loadCoexpr(), loadRegulons().catch(() => null), loadAllModules()]);
+  if (!net) return false;
+  return openCoregViewSync(seed, skipPush);
+}
+
 function updateRegButton() {
   const btn = $("regOpen");
   if (!btn) return;
@@ -2767,17 +3486,30 @@ function updateRegButton() {
 async function loadRegulons() {
   if (REG.data && REG.slug === S.slug) return REG.data;
   if (!REG_MODELS.has(S.slug)) return null;
-  const r = await fetch(`data/${S.slug}/regulons.json`);
-  if (!r.ok) return null;
-  REG.data = await r.json();
-  REG.index = buildRegulonIndex(S.model, REG.data);   // usable with no RNA-seq at all
-  REG.slug = S.slug;
-  return REG.data;
+  const slug = S.slug;
+  if (REG.loading?.slug === slug) return REG.loading.p;
+  // the slug is fixed before the first await: a model switched meanwhile must not get the previous organism's regulons
+  const p = (async () => {
+    try {
+      const r = await fetch(`data/${slug}/regulons.json`);
+      if (!r.ok) return null;
+      const data = await r.json();
+      if (S.slug !== slug) return null;
+      REG.data = data;
+      REG.index = buildRegulonIndex(S.model, REG.data);   // usable with no RNA-seq at all
+      REG.slug = slug;
+      return REG.data;
+    } catch { return null; }
+    finally { if (REG.loading?.p === p) REG.loading = null; }
+  })();
+  REG.loading = { slug, p };
+  return p;
 }
 
 function regClear(redraw = true) {
   if (REG.fbaBusy) REG.fbaBusy.stop = true;
   REG.rnaMap = null; REG.result = null; REG.rnaSummary = null; REG.overlay = false;
+  cxReset();
   if (S.layer === "rna" || S.layer === "rnaPools" || S.layer === "multiomics") S.layer = MTB.result ? "mtb" : "flux";
   REG.markedTf = null; REG.markedRxns = null; REG.markedDir = null; REG.joint = null; REG.routes = null; REG.routeIdx = 0;
   REG.sortProc = "ulm"; REG.sortMet = -1; REG.fbaImpact = null; REG.fbaBusy = null;
@@ -2830,6 +3562,15 @@ async function regRun() {
   const data = await loadRegulons();
   if (!data) { status.innerHTML = `<span class="err">${t("reg.noModel")}</span>`; return; }
   status.textContent = "";
+  // a table keyed by loci (yeast ORFs, worm sequence names, fly CG numbers) misses the regulon and GPR symbols: when
+  // fewer than half of its genes are regulon genes, rename the loci through the co-expression network's locus list
+  const regKeys = new Set(data.genes.map(geneKey));
+  let nReg = 0;
+  for (const k of parsed.map.keys()) if (regKeys.has(k)) nReg++;
+  if (nReg < 0.5 * parsed.map.size) {
+    const net = await loadCoexpr();
+    if (net) { const rn = renameLociToSymbols(net, parsed.map); if (rn.nRenamed) parsed.map = rn.map; }
+  }
   const ctx = currentContext();
   const rawOff = ctx && S.base?.model?.genes ? offGenes(ctx, S.base.model.genes) : new Set();
   const effOff = effectiveOffGenes(ctx);
@@ -2868,6 +3609,7 @@ async function regRun() {
   );
   REG.rnaMap = parsed.map;
   REG.result = res;
+  cxStart();   // co-expression neighbourhood layer: permutation null in a worker, ready a few seconds later
   REG.rnaSummary = summarizeRnaOnModel(S.model, parsed.map, res, { offGenes: offSet });
   REG.overlay = true;
   S.layer = MTB.result ? "multiomics" : "rna";
@@ -3279,6 +4021,7 @@ function regRender() {
     + (tfHtml
       ? `<details class="scr-group" open><summary>${listHeading}</summary><div class="scr-list">${tfHtml}</div></details>`
       : `<p class="hint">${t(procEmpty ? "reg.procNone" : "reg.noTfs")}</p>`)
+    + cxModRegHtml()
     + mechHtml;
 
   $("regOut").querySelectorAll("[data-rnaact]").forEach((b) => { b.onclick = () => handleRnaCtxAction(b.dataset.rnaact); });
@@ -3293,6 +4036,7 @@ function regRender() {
     el.onclick = () => { REG.sortProc = el.dataset.regproc; regRender(); };
   });
   $("regOut").querySelectorAll("[data-regmark]").forEach((b) => { b.onclick = () => regMarkTf(b.dataset.regmark); });
+  $("regOut").querySelectorAll("[data-cxmod]").forEach((el) => { el.onclick = () => { $("regDialog").close(); resetTrail(); cxOpenModule(el.dataset.cxmod); }; });
   $("regOut").querySelectorAll("[data-regtest]").forEach((b) => { b.onclick = () => regTestTf(b.dataset.regtest); });
   $("regOut").querySelectorAll("[data-regrxn]").forEach((el) => {
     el.onclick = () => {
@@ -3314,6 +4058,9 @@ function regRender() {
 // --------------------------------------------------------- proteomics ----
 const PROT = {
   mode: "diff",
+  // which fluxes the ceilings scale: "self" (this condition's own unperturbed optimum), the name of a saved steady
+  // scenario (condition A: v_B <= E_B/E_A * v_A), or null (not chosen yet: the compared scenario if any, else "self")
+  capsRef: null,
   texts: { diff: "", basal: "", phospho: "" },
   fileNames: { diff: "", basal: "", phospho: "" },
   diff: null, diffProj: null,
@@ -3352,7 +4099,7 @@ function protClear(redraw = true) {
   PROT.basal = null; PROT.basalProj = null;
   PROT.phospho = null; PROT.phosphoAnn = null; PROT.psp = null;
   const hadCaps = PROT.capsApplied;
-  PROT.capsApplied = false; PROT.caps = null;
+  PROT.capsApplied = false; PROT.caps = null; PROT.capsRef = null;
   if ($("protFile")) $("protFile").value = "";
   if ($("protPspFile")) $("protPspFile").value = "";
   if ($("protPspStatus")) $("protPspStatus").textContent = "";
@@ -3393,6 +4140,22 @@ function protRunMode(mode, text) {
   return parsed;
 }
 
+/** Re-project loaded proteomics tables and flux caps after model edits change reaction indices. */
+function protReprojectForModel() {
+  if (typeof PROT === "undefined" || !S.model) return;
+  if (PROT.texts.diff) {
+    protRunMode("diff", PROT.texts.diff);
+    if (PROT.capsApplied && !PROT.caps?.size) PROT.capsApplied = false;
+  } else {
+    PROT.diff = null; PROT.diffProj = null; PROT.caps = null; PROT.capsApplied = false;
+  }
+  if (PROT.texts.basal) protRunMode("basal", PROT.texts.basal);
+  else { PROT.basal = null; PROT.basalProj = null; }
+  if (PROT.texts.phospho) protRunMode("phospho", PROT.texts.phospho);
+  else { PROT.phospho = null; PROT.phosphoAnn = null; }
+  if ($("protDialog")?.open) protRender();
+}
+
 function protRun() {
   const text = $("protText")?.value?.trim() || "";
   if (!text) { if ($("protStatus")) $("protStatus").textContent = t("prot.errEmpty"); return; }
@@ -3427,6 +4190,7 @@ function protToggleCaps() {
     const built = buildProteomicsFluxCaps(S.model, PROT.diffProj, f?.v || null);
     PROT.caps = built.allCaps;
     PROT.capsApplied = built.allCaps.size > 0;
+    PROT.capsRef = protRefName(); // fix the reference now, so that a later change of the compared scenario does not move it
   } else {
     PROT.capsApplied = false;
   }
@@ -3449,7 +4213,24 @@ function protRender() {
     const built = buildProteomicsFluxCaps(S.model, PROT.diffProj, f?.v || null);
     html += `<p class="hint">${esc(t("prot.projMeta", { res: PROT.diffProj.nResolved, amb: PROT.diffProj.nAmbiguous }))}</p>`;
     if (built.nTotalDown > 0) {
-      html += `<div class="row" style="margin:6px 0"><button type="button" id="protCapsBtn" class="${PROT.capsApplied ? "primary" : ""}">${esc(t(PROT.capsApplied ? "prot.capsRemove" : "prot.capsApply", { n: built.nCapped || built.nTotalDown }))}</button></div>`;
+      // the reference whose fluxes the fold changes scale (see protCapsPlan): a saved steady scenario of condition A, or
+      // this condition's own optimum; the count is of the reactions that will actually get a ceiling
+      const refName = protRefName(), isSelf = refName === PROT_SELF_REF, cands = protRefCandidates();
+      const refSc = isSelf ? null : (cands.find((x) => x.name === refName) || null);
+      const prev = refSc ? protFluxCapsFrom(refSc, built.allCaps) : null;
+      const nCap = isSelf ? built.nCapped || built.nTotalDown : prev ? prev.fluxCaps.length : 0;
+      html += `<div class="row" style="margin:6px 0"><button type="button" id="protCapsBtn" class="${PROT.capsApplied ? "primary" : ""}"${!PROT.capsApplied && nCap === 0 ? " disabled" : ""}>${esc(t(PROT.capsApplied ? "prot.capsRemove" : "prot.capsApply", { n: nCap }))}</button></div>`;
+      const curVal = isSelf ? PROT_SELF_REF : `scen:${refName}`;
+      const opt = (v, label, dis = false) => `<option value="${esc(v)}"${v === curVal ? " selected" : ""}${dis ? " disabled" : ""}>${esc(label)}</option>`;
+      html += `<label class="field"><span class="t" title="${esc(t("prot.capsRefTitle"))}">${esc(t("prot.capsRef"))}</span> <select id="protCapsRef">`
+        + cands.map((x) => opt(`scen:${x.name}`, t("prot.capsRefScen", { name: x.name }))).join("")
+        + (!isSelf && !refSc ? opt(`scen:${refName}`, t("prot.capsRefGone", { name: refName }), true) : "")
+        + opt(PROT_SELF_REF, t("prot.capsRefSelf")) + `</select></label>`;
+      html += `<p class="hint">${isSelf
+        ? esc(t(cands.length ? "prot.capsRefSelfHint" : "prot.capsRefSelfNone"))
+        : refSc
+          ? esc(t("prot.capsRefScenHint", { name: refName, n: prev.fluxCaps.length, z: prev.noFlux + prev.missing, down: built.nTotalDown }))
+          : `<b>${esc(t("prot.capsRefGoneHint", { name: refName }))}</b>`}</p>`;
     }
     const ctx = currentContext();
     if (ctx) {
@@ -3498,6 +4279,13 @@ function protRender() {
 
   out.innerHTML = html;
   $("protCapsBtn")?.addEventListener("click", protToggleCaps);
+  $("protCapsRef")?.addEventListener("change", (ev) => {
+    const v = ev.target.value;
+    PROT.capsRef = v.startsWith("scen:") ? v.slice(5) : PROT_SELF_REF;
+    protRender();
+    if (PROT.capsApplied) changed();
+    refreshSidebarBadges();
+  });
   $("protRescueBtn")?.addEventListener("click", protApplyRescues);
 }
 
@@ -3532,7 +4320,7 @@ async function exoFluxForCondition(cond) {
   if (!rows.length) return null;
   const cfg = {
     ...S.cfg,
-    perturb: [...perturbActivities()],
+    perturb: [...perturbActivities()], fluxCaps: protCapsPlan().fluxCaps,
     measured: { items: rows.map((r) => ({ met: r.met, rate: +r.rate.toPrecision(4) })), tol: S.measured.tol ?? DEFAULT_TOL, ngam: S.measured.ngam, trace: S.measured.trace },
     context: S.ctxBlock ? { id: S.context.id, mode: S.context.mode, block: S.ctxBlock } : undefined,
   };
@@ -4195,6 +4983,9 @@ function onMapHover(node, x, y) {
       const r = LD.thermo.sub.detailByRxn.get(node.ref);
       const lbl = MTB.result?.mode === "abs" ? "ΔG′" : "Δ(ΔG′)";
       html += `<span><b>${esc(t("mtb.thermo." + r.status))}</b> · ${lbl} ${r.ddg > 0 ? "+" : ""}${r.ddg.toFixed(1)} kJ/mol</span>`;
+    } else if (L === "coexpr" && LD?.coexpr?.sub?.detailByRxn?.has(node.ref)) {
+      const r = LD.coexpr.sub.detailByRxn.get(node.ref);
+      html += `<span><b>${esc(t("cx.tipZ", { z: (r.z > 0 ? "+" : "") + r.z.toFixed(1) }))}</b>${r.q < 0.05 ? ` (q=${r.q.toExponential(1)})` : ""}${Number.isFinite(r.own) ? ` · ${esc(t("cx.tipOwn", { z: (r.own > 0 ? "+" : "") + r.own.toFixed(1) }))}` : ""}${r.discordant ? `<br>${esc(t("cx.legDisc"))}` : ""}</span>`;
     } else if (L === "flex" && node.fx) {
       const fx = S.flex?.map?.get(node.ref);
       html += `<span><b>${esc(t("flex.c." + node.fx))}</b>${fx ? ` [${fmtFlux(fx.lo)}, ${fmtFlux(fx.hi)}]` : ""}</span>`;
@@ -4229,6 +5020,9 @@ function onMapHover(node, x, y) {
     } else if (L === "thermoCoh" && LD?.thermo?.global?.statusByG?.[node.ref]) {
       const c = LD.thermo.global.countsByG[node.ref];
       html += `<span><b>${esc(t("mtb.thermo." + LD.thermo.global.statusByG[node.ref]))}</b> (${c.rev ? `${c.rev} rev · ` : ""}${c.opp ? `${c.opp} opp · ` : ""}${c.sup} sup)</span>`;
+    } else if (L === "coexpr" && Number.isFinite(node.cxZ)) {
+      const g = LD?.coexpr?.global;
+      html += `<span><b>${esc(t("layer.coexpr"))}:</b> ${esc(t("cx.tipMed", { z: (node.cxZ > 0 ? "+" : "") + node.cxZ.toFixed(1), n: node.cxN }))}${g?.nSig[node.ref] ? ` · ${g.nSig[node.ref]} q&lt;0.05` : ""}${g?.nDisc[node.ref] ? ` · ${g.nDisc[node.ref]} ${esc(t("cx.discShort"))}` : ""}</span>`;
     } else if (L === "mtb" && Number.isFinite(node.mtbFc)) {
       html += `<span><b>${esc(t("layer.mtb"))}:</b> median log₂FC ${node.mtbFc > 0 ? "+" : ""}${node.mtbFc.toFixed(2)}</span>`;
     } else if (L === "rna" && Number.isFinite(node.rnaFc)) {
@@ -4361,8 +5155,52 @@ function perturbActivities() {
   for (const sym of levels.keys()) for (const j of S.search.geneRxns.get(sym) || []) touched.add(j);
   for (const j of touched) { const a = gprActivity(S.model.rxns[j].g, levels); if (a < 1) out.set(j, a); }
   for (const p of S.perturb) if (p.type === "rxn" && p.a < 1) out.set(p.ref, Math.min(out.get(p.ref) ?? 1, p.a));
-  if (PROT.capsApplied && PROT.caps?.size) for (const [j, a] of PROT.caps) out.set(j, Math.min(out.get(j) ?? 1, a));
+  if (protCapsPlan().mode === "self") for (const [j, a] of PROT.caps) out.set(j, Math.min(out.get(j) ?? 1, a));
   return out;
+}
+
+// ------------------------------------------------ proteomics flux ceilings ----
+// A protein that falls from E_A to E_B lowers the enzyme's v_max in the same proportion (k_cat cancels), so with
+// condition A's flux v_A the ceiling is |v_B| <= (E_B/E_A) |v_A|. Two references are offered:
+//  - a saved steady scenario of condition A (what the formula asks for): absolute ceilings, cfg.fluxCaps;
+//  - "self", this condition's own unperturbed optimum: the ratios act as knockdowns of whatever the model would do
+//    here without them (a different hypothesis, and the only one possible without a run of condition A).
+// Either way the flux of A is not its v_max (saturation may differ between conditions), and a reaction without flux
+// in the reference gets no ceiling: there is nothing to scale.
+
+/** Saved scenarios that can serve as condition A: steady, solved, same organism. */
+function protRefCandidates() {
+  return S.scenarios.filter((x) => x.ctx.slug === S.slug && x.result?.frames?.length === 1 && x.result.frames[0].status === "optimal");
+}
+/** The reference in force: the one chosen, or before any choice the compared scenario when it qualifies, else PROT_SELF_REF. */
+function protRefName() {
+  if (PROT.capsRef) return PROT.capsRef;
+  const sc = compare.current();
+  return sc && protRefCandidates().includes(sc) ? sc.name : PROT_SELF_REF;
+}
+/** Absolute ceilings from the fold changes and scenario sc's fluxes (matched by reaction ID if its edits differ). */
+function protFluxCapsFrom(sc, ratios) {
+  const v = sc.result.frames[0].v, a = compare.alignment(sc), fluxCaps = [];
+  let noFlux = 0, missing = 0;
+  for (const [j, r] of ratios) {
+    const jj = a ? a.rxn[j] : j;
+    if (jj < 0) { missing++; continue; }
+    const vA = Math.abs(v[jj]);
+    if (vA > 1e-9) fluxCaps.push([j, r * vA]); else noFlux++;
+  }
+  return { fluxCaps, noFlux, missing };
+}
+/**
+ * The proteomics ceilings of the next run: mode "off", "self" (ratios merged into the perturbations), "scenario"
+ * (fluxCaps, absolute) or "missing" (the chosen scenario is gone or has no steady solution: nothing applied).
+ */
+function protCapsPlan() {
+  if (!PROT.capsApplied || !PROT.caps?.size) return { mode: "off", fluxCaps: [] };
+  const name = protRefName();
+  if (name === PROT_SELF_REF) return { mode: "self", fluxCaps: [] };
+  const sc = protRefCandidates().find((x) => x.name === name);
+  if (!sc) return { mode: "missing", name, fluxCaps: [] };
+  return { mode: "scenario", name, sc, ...protFluxCapsFrom(sc, PROT.caps) };
 }
 
 /** Status line, bottom right. kind: "busy" (amber, a calculation is running), "done" (green, result ready) or none. */
@@ -4403,13 +5241,13 @@ async function run() {
   const btn = $("runBtn");
   setRunning(true); btn.classList.remove("pending");
   stopPlay();
-  const t0 = performance.now();
+  const t0 = performance.now(), hits0 = RESULTS.stats.hits, miss0 = RESULTS.stats.misses;
   const pert = perturbActivities();
-  const cfg = { ...S.cfg, perturb: [...pert], measured: { items: S.measured.items.map((x) => ({ met: x.met, rate: x.rate })), tol: S.measured.tol, ngam: S.measured.ngam, trace: S.measured.trace },
+  const cfg = { ...S.cfg, perturb: [...pert], fluxCaps: protCapsPlan().fluxCaps, measured: { items: S.measured.items.map((x) => ({ met: x.met, rate: x.rate })), tol: S.measured.tol, ngam: S.measured.ngam, trace: S.measured.trace },
     context: S.ctxBlock ? { id: S.context.id, mode: S.context.mode, block: S.ctxBlock } : undefined };
   const mode = S.mode;
   try {
-    const dyn = { hours: +$("dynHours").value || 24, biomass: +$("dynBiomass").value || 0.5, pool: (+$("dynPool").value || 0.5) / 1000, frames: 30, events: mode === "dynamic" ? resolveEvents() : [] };
+    const dyn = { hours: +$("dynHours").value || 24, biomass: +$("dynBiomass").value || 0.5, pool: (+$("dynPool").value || 0.5) / 1000, frames: 30, res: $("dynRes").value, events: mode === "dynamic" ? resolveEvents() : [] };
     const evList = mode === "dynamic" ? S.events.map((ev) => ({ ...ev })) : [];
     let res;
     if (mode === "steady") {
@@ -4436,8 +5274,13 @@ async function run() {
     S.frameIdx = res.frames.length - 1;
     const last = res.frames[res.frames.length - 1];
     const secs = ((performance.now() - t0) / 1000).toFixed(1);
-    if (last.status !== "optimal") setStatus(() => t("status.nosol", { why: statusWhy(last.status) }), true);
-    else setStatus(() => t("status.done", { mode: mode === "steady" ? t("status.steady") : t("status.dynamic", { n: res.solves }), s: secs }) + (last.converged === false ? t("status.notconv") : "") + (res.frames.some((f) => f.relaxed) ? t("status.relaxed") : ""), false, "done");
+    // said, so nobody takes the speed of a stored example for the speed of a new problem
+    const cached = RESULTS.stats.hits > hits0 && RESULTS.stats.misses === miss0 ? t("status.cached") : "";
+    // a dynamic run that stops partway keeps its earlier frames: say where it stops rather than "no solution"
+    const okUntil = res.frames.length > 2 && last.status !== "optimal" ? compare.lastOk(res.frames) : -1;
+    if (okUntil >= 1) setStatus(() => t("status.dynStop", { t: fmtTime(last.t), last: fmtTime(res.frames[okUntil].t), why: statusWhy(last.status) }), true);
+    else if (last.status !== "optimal") setStatus(() => t("status.nosol", { why: statusWhy(last.status) }), true);
+    else setStatus(() => t("status.done", { mode: mode === "steady" ? t("status.steady") : t("status.dynamic", { n: res.solves }), s: secs }) + (last.converged === false ? t("status.notconv") : "") + (res.frames.some((f) => f.relaxed) ? t("status.relaxed") : "") + cached, false, "done");
     setupTimeline();
     if (S.view?.kind === "focus" && S.view.center?.type === "pathquery" && PQ.fromBase >= 0 && PQ.toBase >= 0) runPathQuery(true);
     else if (S.view?.kind === "focus" && S.view.center?.type === "reroute") runReroute(true);
@@ -4571,7 +5414,7 @@ function layerAvailability(f) {
   const thOk = !!(mtbOk && dgOk && currentThermoCoh(f));
   return {
     flux: true, pools: poolsOk, dg: dgOk, flex: flexOk,
-    mtb: mtbOk, rna: rnaOk, rnaPools: rnaOk, multiomics: multiOk, thermoCoh: thOk,
+    mtb: mtbOk, rna: rnaOk, rnaPools: rnaOk, multiomics: multiOk, thermoCoh: thOk, coexpr: cxReady(),
   };
 }
 
@@ -4585,7 +5428,9 @@ function syncLayerSel(f) {
       if (!opt) continue;
       opt.disabled = !avail[l.id];
       const base = t("layer." + l.id);
-      opt.textContent = avail[l.id] ? base : `${base} (${t("layer.need." + l.id)})`;
+      const need = l.id === "coexpr" && CX.busy ? t("layer.coexprBusy", { p: Math.round(100 * CX.prog) })
+        : l.id === "coexpr" && CX.err ? t("layer.coexprErr") : t("layer.need." + l.id);
+      opt.textContent = avail[l.id] ? base : `${base} (${need})`;
     }
     sel.value = S.layer;
   }
@@ -4639,6 +5484,7 @@ function applyFrame() {
   if (L === "pools" && avail.pools) LD.pools = buildPoolLayerData(S.model, G, poolPredValid(), extC, f?.v || null, f?.ref?.v || null);
   if (L === "rnaPools" && avail.rnaPools) LD.rnaPools = buildRnaPoolsLayerData(S.model, G, currentRnaPools(mf), extC);
   if (L === "thermoCoh" && avail.thermoCoh) LD.thermo = buildThermoCohLayerData(S.model, G, currentThermoCoh(mf));
+  if (L === "coexpr" && avail.coexpr) LD.coexpr = buildCoexprLayerData(S.model, G, CX.rows);
   const mtbSub = (L === "mtb" || L === "multiomics") ? mtbMapData("sub", true) : null;
   const mtbGlob = (L === "mtb" || L === "multiomics") ? mtbMapData("global", true) : null;
   const rnaSub = (L === "rna" || L === "multiomics") ? rnaMapData("sub", true) : null;
@@ -4668,6 +5514,7 @@ function applyFrame() {
       rnaPoolsSub: LD.rnaPools?.sub || null,
       multiSub: LD.multi?.sub || null,
       thermoSub: LD.thermo?.sub || null,
+      coexSub: LD.coexpr?.sub || null,
     } : {});
   } else if (S.view.kind === "global") {
     let gHas = null;
@@ -4689,6 +5536,7 @@ function applyFrame() {
       rnaPoolsGlobal: LD.rnaPools?.global || null,
       multiGlobal: LD.multi?.global || null,
       thermoGlobal: LD.thermo?.global || null,
+      coexGlobal: LD.coexpr?.global || null,
       flexGlobal: flexActive ? { ss: S.flex.ss } : null,
     } : {});
   } else renderListView(mask);
@@ -4794,6 +5642,13 @@ function renderLegend(mode, view = "b") {
       + `<div class="chl">${sub ? dia(lc.warn) : dot(lc.warn)}<span>${t("mtb.thermo.opposes")}</span></div>`
       + `<div class="chl">${sub ? dia(lc.bad) : dot(lc.bad)}<span><b style="color:${lc.bad}">⇄</b> ${t("mtb.thermo.reversalRisk")}</span></div>`
       + `<div class="chnote">${t("layer.leg.skel")}</div>`;
+  } else if (L === "coexpr" && CX.rows) {
+    const c = S.layerData?.coexpr?.counts;
+    h += `<div><b style="color:var(--text)">${t("layer.coexpr")}</b></div>`
+      + ramp([-1, -0.5, 0, 0.5, 1].map((x) => deltaColor(x)), ["z −4", "0", "+4"])
+      + `<div class="chl">${sub ? dia(deltaColor(0.7), "var(--text)") : ring("var(--text)")}<span>${t("cx.legSig")}${c ? ` (${c.nSig})` : ""}</span></div>`
+      + `<div class="chl">${ring(lc.rev, "2.8 2")}<span>${t("cx.legDisc")}${c ? ` (${c.nDisc})` : ""}</span></div>`
+      + `<div class="chnote">${t("cx.legNote")}</div>`;
   } else if (L === "flex" && S.flex) {
     h += `<div><b style="color:var(--text)">${t("layer.flex")}</b> (${Math.round(S.flex.frac * 100)} %)</div>`
       + `<div class="chl">${dia(lc.flexFix)}<span>${t("flex.c.fixed")}</span></div>`
@@ -5392,7 +6247,19 @@ function newEventTime() {
   return last + 4 < T ? last + 4 : +(T / 2).toFixed(2);
 }
 
+// Cost and coarsest detail of the chosen time resolution: the number of time points (computing time grows roughly with
+// it; twice with perturbations, which need an unperturbed reference run on the same grid) and the longest step, over
+// which a nutrient running out is smeared.
+function renderDynRes() {
+  const T = +$("dynHours").value || 24, ev = S.events.map((e) => +e.t).filter((x) => x > 0 && x < T);
+  const g = timeGrid(T, ev, 30, $("dynRes").value), base = timeGrid(T, ev, 30, "log");
+  let step = 0;
+  for (let i = 1; i < g.length; i++) step = Math.max(step, g[i] - g[i - 1]);
+  $("dynResNote").textContent = t("h.dynResNote", { n: g.length - 1, x: ((g.length - 1) / (base.length - 1)).toFixed(1), step: fmtTime(step) });
+}
+
 function renderEvents() {
+  renderDynRes();
   const list = $("eventList"), T = +$("dynHours").value || 24;
   list.textContent = "";
   $("clearEvents").hidden = !S.events.length;
@@ -5477,6 +6344,7 @@ function renderSupplies() {
     const row = document.createElement("div");
     const pinned = measuredOf(it.met)?.rate > 0;
     row.className = "supply" + (!it.unlimited && it.conc !== it.conc0 ? " changed" : "") + (pinned ? " fixed" : "");
+    row.dataset.met = String(it.met);
     const name = document.createElement("div"); name.className = "name";
     name.innerHTML = `${esc(base.n)} <small>[${met.c}]</small>${it.forced && !it.unlimited ? `<span class="forced-tag" title="${esc(t("supply.forcedTitle"))}">PK</span>` : ""}`;
     name.title = `${base.n} — ${compName(met.c)}${S.sim.exchanges.has(it.met) ? "" : t("supply.injection")}${pinned ? t("supply.fixed") : ""}`;
@@ -5941,6 +6809,7 @@ function selLabel(entry) {
     }
     case "gene": return geneSymbol(sel.sym);
     case "regulon": return sel.tf;
+    case "cxmod": return modName(sel.set || "cx", sel.k);
     case "membrane": return sel.base;
     case "pathquery": return `${model.bases[PQ.fromBase]?.n || "?"} → ${model.bases[PQ.toBase]?.n || "?"}`;
     case "reroute": return t(RR.mode === "forward" ? "rr.crumbFwd" : "rr.crumbRev", { name: RR.title || "?" });
@@ -6113,7 +6982,7 @@ async function fluxRange(j) {
   if (S.mode !== "steady") { box.innerHTML = `<div class="note">${t("rxn.fvaSteady")}</div>`; return; }
   box.innerHTML = `<p class="meta">${t("rxn.fvaBusy")}</p>`; setProgress(true);
   const result = S.result, frameIdx = S.frameIdx;
-  const cfg = { ...S.cfg, perturb: [...perturbActivities()], measured: { items: S.measured.items.map((x) => ({ met: x.met, rate: x.rate })), tol: S.measured.tol, ngam: S.measured.ngam, trace: S.measured.trace },
+  const cfg = { ...S.cfg, perturb: [...perturbActivities()], fluxCaps: protCapsPlan().fluxCaps, measured: { items: S.measured.items.map((x) => ({ met: x.met, rate: x.rate })), tol: S.measured.tol, ngam: S.measured.ngam, trace: S.measured.trace },
     context: S.ctxBlock ? { id: S.context.id, mode: S.context.mode, block: S.ctxBlock } : undefined };
   try {
     const r = await S.sim.fluxRange(cfg, S.supplies, j, frame()?.ref?.v, S.flexCycles === false ? null : 0.05).finally(() => setProgress(null));
@@ -6160,7 +7029,7 @@ async function geneScreen() {
     groups.get(key).genes.push(sym);
   }
   const list = [...groups.values()];
-  const cfg = { ...S.cfg, perturb: pert, measured: { items: S.measured.items.map((x) => ({ met: x.met, rate: x.rate })), tol: S.measured.tol, ngam: S.measured.ngam, trace: S.measured.trace },
+  const cfg = { ...S.cfg, perturb: pert, fluxCaps: protCapsPlan().fluxCaps, measured: { items: S.measured.items.map((x) => ({ met: x.met, rate: x.rate })), tol: S.measured.tol, ngam: S.measured.ngam, trace: S.measured.trace },
     context: S.ctxBlock ? { id: S.context.id, mode: S.context.mode, block: S.ctxBlock } : undefined };
   const refV = pert.length ? (pref?.v || f.v) : null;
   S.screening = { stop: false };
@@ -6193,7 +7062,7 @@ async function geneScreen() {
     const wl = [...wtGroups.values()];
     if (wl.length) {
       out.innerHTML = `<p class="meta">${t("scr.wtProgress", { n: wl.length })}</p>`;
-      const wres = await S.sim.screenKnockouts({ ...cfg, perturb: [] }, S.supplies, wl.map((g) => g.rxns), (done, total) => {
+      const wres = await S.sim.screenKnockouts({ ...cfg, perturb: [], fluxCaps: [] }, S.supplies, wl.map((g) => g.rxns), (done, total) => {
         out.innerHTML = `<p class="meta">${t("scr.wtProgress", { n: wl.length })}</p>`; setProgress(done / total); return !S.screening.stop;
       });
       wres.forEach((r, i) => { for (const row of wl[i].rows) row.wt = r.objective / pref.objective; });
@@ -6235,7 +7104,7 @@ async function nutrientScreen() {
   const pert = [...perturbActivities()], pref = "pertRef" in f ? f.pertRef : f.ref;
   const name = (m) => S.model.bases[S.model.mets[m].b].n;
   const mets = S.supplies.filter((it) => !it.unlimited && it.conc > 0).map((it) => it.met);
-  const cfg = { ...S.cfg, perturb: pert, measured: { items: S.measured.items.map((x) => ({ met: x.met, rate: x.rate })), tol: S.measured.tol, ngam: S.measured.ngam, trace: S.measured.trace },
+  const cfg = { ...S.cfg, perturb: pert, fluxCaps: protCapsPlan().fluxCaps, measured: { items: S.measured.items.map((x) => ({ met: x.met, rate: x.rate })), tol: S.measured.tol, ngam: S.measured.ngam, trace: S.measured.trace },
     context: S.ctxBlock ? { id: S.context.id, mode: S.context.mode, block: S.ctxBlock } : undefined };
   const refV = pert.length ? (pref?.v || f.v) : null;
   S.screening = { stop: false };
@@ -6247,7 +7116,7 @@ async function nutrientScreen() {
       out.innerHTML = `<p class="meta">${t("nut.progress", { done, total })}</p>`; setProgress(done / total); return !S.screening.stop;
     }, refV);
     if (pert.length && pref && Math.abs(pref.objective) > 1e-12 && !S.screening.stop) {
-      wt = await S.sim.screenMedium({ ...cfg, perturb: [] }, S.supplies, mets, (done, total) => {
+      wt = await S.sim.screenMedium({ ...cfg, perturb: [], fluxCaps: [] }, S.supplies, mets, (done, total) => {
         out.innerHTML = `<p class="meta">${t("nut.wtProgress", { n: mets.length })}</p>`; setProgress(done / total); return !S.screening.stop;
       });
     }
@@ -6325,7 +7194,7 @@ function stateFromCurrent(f, label) {
   const koGenes = new Set(S.perturb.filter((p) => p.type === "gene" && p.a <= 0).map((p) => p.ref));
   const bgClosed = new Set(pert.filter(([, a]) => a <= 0).map(([j]) => j));
   const cfg = {
-    ...S.cfg, perturb: pert,
+    ...S.cfg, perturb: pert, fluxCaps: protCapsPlan().fluxCaps,
     measured: { items: S.measured.items.map((x) => ({ met: x.met, rate: x.rate })), tol: S.measured.tol, ngam: S.measured.ngam, trace: S.measured.trace },
     context: S.ctxBlock ? { id: S.context.id, mode: S.context.mode, block: S.ctxBlock } : undefined,
   };
@@ -6350,7 +7219,7 @@ function diffPair() {
     if (!pref || pref.status !== "optimal" || !(Math.abs(pref.objective) > 1e-12)) return { error: t("diff.refNoGrowth", { name: esc(t("diff.wt")) }) };
     const lbl = S.perturb.map((p) => (p.type === "gene" ? geneSymbol(p.ref) : S.model.rxns[p.ref].id) + (p.a > 0 ? ` ${Math.round(100 * p.a)} %` : "")).join(", ");
     const B = stateFromCurrent(f, lbl);
-    const A = { ...B, name: t("diff.wt"), cfg: { ...B.cfg, perturb: [] }, koGenes: new Set(), bgClosed: new Set(), f: pref, obj: pref.objective, refV: null };
+    const A = { ...B, name: t("diff.wt"), cfg: { ...B.cfg, perturb: [], fluxCaps: [] }, koGenes: new Set(), bgClosed: new Set(), f: pref, obj: pref.objective, refV: null };
     return { A, B };
   }
   return { error: t("diff.needPair") };
@@ -6692,6 +7561,7 @@ function regulonHtml(tf) {
   if (!body) return `<div class="kind">${t("reg.kind")}</div><h3>${esc(tf)}</h3><div class="note">${t("reg.gone")}</div>`;
   return `<div class="kind">${t("reg.kind")}</div><h3>${esc(tf)}</h3>`
     + scopeCards(REG.markedRxns || [], f)
+    + coregTfHtml(tf)
     + body;
 }
 
@@ -6758,6 +7628,13 @@ function routeName(rxns) {
   return model.rxns[busiest]?.n || "";
 }
 
+/** Dual targets of a regulator (RegulonDB "-+": activated or repressed depending on conditions), named apart. */
+function dualNote(genes, key) {
+  if (!genes.length) return "";
+  const list = genes.slice(0, 8).map((g) => `<i>${esc(g)}</i>`).join(", ") + (genes.length > 8 ? ", …" : "");
+  return `<p class="hint">${t(key, { n: genes.length, genes: list, src: esc(REG.index?.meta?.source || "") })}</p>`;
+}
+
 function regulonSummaryHtml(f) {
   if (!REG.markedTf || !REG.markedRxns?.size) return "";
   // A regulon can be marked without any RNA-seq, straight from the curated network. Then there is no
@@ -6793,7 +7670,8 @@ function regulonSummaryHtml(f) {
       + `<span class="reg-down">&minus; ${t("reg.nRepresses", { n: down })}</span>`
       + (unclear ? `<span class="reg-mixed">&plusmn; ${t("reg.nBoth", { n: unclear })}</span>` : "")
       + `</div>`
-      + `<p class="hint">${t("reg.sumHowStatic", { r: dir.size, src: esc(REG.index?.meta?.source || "") })}</p>`;
+      + `<p class="hint">${t("reg.sumHowStatic", { r: dir.size, src: esc(REG.index?.meta?.source || "") })}</p>`
+      + dualNote(REG.index?.signed ? (REG.index.genesOfTf.get(e.tf) || []).filter((x) => x.sign === 0 && REG.index.rxnsOfGene.has(geneKey(x.gene))).map((x) => x.gene) : [], "reg.dualStatic");
   } else {
     const act = e.zRna >= 0 ? "up" : "down";
     h += `<div class="reg-head"><span class="reg-act ${act}">${t("reg.act." + act)}</span>`
@@ -6803,7 +7681,8 @@ function regulonSummaryHtml(f) {
       + (unclear ? `<span class="reg-mixed">${arrow(0)} ${t("reg.nMixed", { n: unclear })}</span>` : "")
       + `</div>`
       + (f?.v ? tfProfileHtml(e, f, false) : "")
-      + `<p class="hint">${t("reg.sumHow", { n: e.nMetTargets, r: dir.size })}</p>`;
+      + `<p class="hint">${t("reg.sumHow", { n: e.nMetTargets, r: dir.size })}</p>`
+      + dualNote(e.dualGenes || [], "reg.dualInferred");
   }
 
   // Jump to the full general pathway(s) containing the active subroute (or the regulon), keeping this regulon highlighted.
@@ -7162,7 +8041,13 @@ function poolSummaryHtml(f) {
       + p.mdf.rows.slice(0, 12).map((r) =>
           `<tr><td>${metCell(r)}</td><td class="num">${fmtConc(r.cMm)}</td><td>${dirPill(r.log2Dev, "pool.high", "pool.low")}</td></tr>`
         ).join("")
-      + `</tbody></table></details>`;
+      + `</tbody></table>`
+      // the reactions that set B* (shadow prices, Noor et al. 2014): many sit at B* in one solution, few limit it
+      + (p.mdf.limiting?.length ? `<p class="hint" style="margin:8px 0 4px">${t("pool.limHint")}</p>`
+        + `<table class="mo-tbl"><thead><tr><th>${t("pool.thRxn")}</th><th class="num">${t("pool.thPrice")}</th></tr></thead><tbody>`
+        + p.mdf.limiting.map(([j, price]) => `<tr><td><span class="linkish" data-go="rxn:${j}">${esc(S.model.rxns[j]?.id || "")}</span> ${esc(S.model.rxns[j]?.n || "")}</td><td class="num">${Math.round(100 * price)} %</td></tr>`).join("")
+        + `</tbody></table>` : "")
+      + `</details>`;
   } else if ((p.mode === "mdf" || p.mode === "both") && !S.base?.thermo?.rxns) {
     h += `<div class="note">${t("pool.noThermo")}</div>`;
   }
@@ -7384,7 +8269,7 @@ function plainSummaryHtml(f) {
 
 /** The configuration of a steady-state run with everything in the left panel (shared by FVA, scans, design). */
 function runCfg() {
-  return { ...S.cfg, perturb: [...perturbActivities()], measured: { items: S.measured.items.map((x) => ({ met: x.met, rate: x.rate })), tol: S.measured.tol, ngam: S.measured.ngam, trace: S.measured.trace },
+  return { ...S.cfg, perturb: [...perturbActivities()], fluxCaps: protCapsPlan().fluxCaps, measured: { items: S.measured.items.map((x) => ({ met: x.met, rate: x.rate })), tol: S.measured.tol, ngam: S.measured.ngam, trace: S.measured.trace },
     context: S.ctxBlock ? { id: S.context.id, mode: S.context.mode, block: S.ctxBlock } : undefined };
 }
 const design = createDesign({ S, frame: () => frame(), opsKey: () => opsKey(), runCfg, fmtFlux, setProgress: (x) => setProgress(x),
@@ -8047,6 +8932,7 @@ function rxnHtml(j) {
       <dt>${t("rxn.atommap")}</dt><dd>${mapTxt}</dd>
       ${dgPropHtml(j)}
       ${!REG.result ? tfKv : ""}
+      ${coregKvHtml(j)}${cxModKvHtml(j)}
     </dl>`;
 
   // ---- 2. Actions ----
@@ -8077,7 +8963,9 @@ function rxnHtml(j) {
     if (pDiff) {
       if (pDiff.status === "ambiguousGroup") bits.push(`<span class="reg-tag unres">${esc(t("prot.ambigTag"))}</span>`);
       else {
-        const capTxt = PROT.capsApplied && PROT.caps?.has(j) ? ` · <span class="reg-tag tr">${esc(t("prot.capTag", { p: Math.round(100 * PROT.caps.get(j)) }))}</span>` : "";
+        const plan = protCapsPlan(), fc = plan.mode === "scenario" ? plan.fluxCaps.find(([k]) => k === j) : null;
+        const capTxt = plan.mode === "self" && PROT.caps.has(j) ? ` · <span class="reg-tag tr">${esc(t("prot.capTag", { p: Math.round(100 * PROT.caps.get(j)) }))}</span>`
+          : fc ? ` · <span class="reg-tag tr" title="${esc(t("prot.capAbsTitle", { p: Math.round(100 * PROT.caps.get(j)), name: plan.name }))}">${esc(t("prot.capAbs", { v: fmtFlux(fc[1]) }))}</span>` : "";
         bits.push(`<b>${fmtFc(pDiff.log2fc)}</b>${capTxt}`);
       }
     }
@@ -8093,7 +8981,7 @@ function rxnHtml(j) {
     }
     protKv = `<dt>${esc(t("prot.rxnLabel"))}</dt><dd>${bits.join(" · ")}</dd>`;
   }
-  const resKv = `${dgRun}${mtbKv}${rnaKv}${protKv}${REG.result ? tfKv : ""}`;
+  const resKv = `${dgRun}${mtbKv}${rnaKv}${cxPressureKvHtml(j)}${protKv}${REG.result ? tfKv : ""}`;
   const results = `<div class="cards"><div class="card"><div class="lbl">${t("rxn.flux")}${dirTag}</div><div class="big">${fmtFlux(v)}<small>mmol/gDW/h</small></div>${f?.ref ? `<div class="delta">${f.ref.scen ? esc(f.ref.scen.name) : t("rxn.ref")}: ${fmtFlux(f.ref.v[j])}</div>` : ""}</div></div>`
     + revBox
     + note
@@ -8412,7 +9300,7 @@ async function computeFlex(ss) {
   if (!out) return;
   if (S.mode !== "steady" || !f || f.status !== "optimal") { out.innerHTML = `<div class="note">${t("rxn.fvaSteady")}</div>`; return; }
   const frac = S.flexFrac || 1, rxns = S.index.rxnsOfSub[ss].filter((j) => !S.model.rxns[j].removed), result = S.result;
-  const cfg = { ...S.cfg, perturb: [...perturbActivities()], measured: { items: S.measured.items.map((x) => ({ met: x.met, rate: x.rate })), tol: S.measured.tol, ngam: S.measured.ngam, trace: S.measured.trace },
+  const cfg = { ...S.cfg, perturb: [...perturbActivities()], fluxCaps: protCapsPlan().fluxCaps, measured: { items: S.measured.items.map((x) => ({ met: x.met, rate: x.rate })), tol: S.measured.tol, ngam: S.measured.ngam, trace: S.measured.trace },
     context: S.ctxBlock ? { id: S.context.id, mode: S.context.mode, block: S.ctxBlock } : undefined };
   const map = new Map(), t0 = performance.now(), B = 20;
   for (let i = 0; i < rxns.length; i += B) {
@@ -8434,7 +9322,7 @@ async function fvaAlternatives(j) {
   if (!box) return;
   box.innerHTML = `<p class="meta">${t("flex.altBusy")}</p>`; setProgress(true);
   const result = S.result, frameIdx = S.frameIdx;
-  const f = frame(), cfg = { ...S.cfg, perturb: [...perturbActivities()], measured: { items: S.measured.items.map((x) => ({ met: x.met, rate: x.rate })), tol: S.measured.tol, ngam: S.measured.ngam, trace: S.measured.trace },
+  const f = frame(), cfg = { ...S.cfg, perturb: [...perturbActivities()], fluxCaps: protCapsPlan().fluxCaps, measured: { items: S.measured.items.map((x) => ({ met: x.met, rate: x.rate })), tol: S.measured.tol, ngam: S.measured.ngam, trace: S.measured.trace },
     context: S.ctxBlock ? { id: S.context.id, mode: S.context.mode, block: S.ctxBlock } : undefined };
   const r = await S.sim.fluxRanges(cfg, S.supplies, [j], f.ref?.v, { frac: S.flexFrac || 1, solutions: true, cycles: S.flexCycles === false ? null : 0.05 }).finally(() => setProgress(null));
   if (S.result !== result || S.frameIdx !== frameIdx) return;
@@ -8496,16 +9384,16 @@ function geneHtml(ref) {
   let rnaNote = "";
   if (REG.rnaMap) {
     const sym = (g ? g[1] : ref) || ref;
-    const keys = [sym, ref, sym.toLowerCase(), String(ref).toLowerCase()];
+    const keys = [geneKey(sym), geneKey(ref), sym, ref];
     let info = null;
     for (const k of keys) { if (REG.rnaMap.has(k)) { info = REG.rnaMap.get(k); break; } }
     if (!info) {
-      const low = sym.toLowerCase();
-      for (const [k, v] of REG.rnaMap) if (k.toLowerCase() === low) { info = v; break; }
+      const low = geneKey(sym);
+      for (const [k, v] of REG.rnaMap) if (geneKey(k) === low) { info = v; break; }
     }
     if (info && Number.isFinite(info.log2fc)) {
       const qTxt = Number.isFinite(info.q) ? `, q = ${info.q < 1e-4 ? info.q.toExponential(1) : info.q.toFixed(3)}` : "";
-      const tfs = (REG.rnaSummary?.tfsByGene.get(sym.toLowerCase()) || []).slice(0, 5);
+      const tfs = (REG.rnaSummary?.tfsByGene.get(geneKey(sym)) || []).slice(0, 5);
       const tfLine = tfs.length ? `<br>${t("rna.rxnTfs")}: ${tfs.map((x) => `${esc(x.tf)} (${x.expected > 0 ? "&uarr;" : x.expected < 0 ? "&darr;" : "&middot;"})`).join(", ")}` : "";
       rnaNote = `<div class="note"><b>${t("rna.rxnLabel")}:</b> ${fmtFc(info.log2fc)}${qTxt}${tfLine}</div>`;
     }
@@ -8516,7 +9404,8 @@ function geneHtml(ref) {
   const knownTfs = regulatorsOfGene(REG.index, sym).slice(0, 10);
   const tfBlock = knownTfs.length
     ? `<h4>${t("gene.regulators", { n: knownTfs.length })}</h4><div class="rna-chips">`
-      + knownTfs.map((x) => `<span class="rna-chip known" data-marktf="${esc(x.tf)}" title="${esc(`${x.tf} ${x.sign > 0 ? t("gene.activates") : x.sign < 0 ? t("gene.represses") : t("gene.binds")} ${sym} — ${t("reg.clickMarkTf")}`)}">${esc(x.tf)} ${x.sign > 0 ? "+" : x.sign < 0 ? "&minus;" : "&bull;"}</span>`).join("")
+      // sign 0 in a signed network is a dual edge (RegulonDB "-+"); in an unsigned one, binding of unknown effect
+      + knownTfs.map((x) => `<span class="rna-chip known" data-marktf="${esc(x.tf)}" title="${esc(`${x.tf} ${x.sign > 0 ? t("gene.activates") : x.sign < 0 ? t("gene.represses") : REG.index?.signed ? t("gene.dual") : t("gene.binds")} ${sym} — ${t("reg.clickMarkTf")}`)}">${esc(x.tf)} ${x.sign > 0 ? "+" : x.sign < 0 ? "&minus;" : REG.index?.signed ? "&plusmn;" : "&bull;"}</span>`).join("")
       + `</div>` + unlockHint("rna")
     : (REG.index ? "" : "");
   // How many of the bundled cell types have it switched off: a gene off nowhere is housekeeping, a gene off
@@ -8595,6 +9484,7 @@ function renderDetails() {
       : sel.type === "sub" ? subHtml(sel.ss)
       : sel.type === "grp" ? grpHtml(sel.g)
       : sel.type === "regulon" ? regulonHtml(sel.tf)
+      : sel.type === "cxmod" ? cxModHtml(sel.set || "cx", sel.k)
       : sel.type === "membrane" ? membraneHtml(sel.base, sel.ss ?? -1)
       : sel.type === "pathquery" ? pathQueryHtml()
       : sel.type === "reroute" ? rerouteHtml()
@@ -8702,6 +9592,43 @@ function renderDetails() {
       const k = +el.dataset.selrxn;
       if (S.sel?.type === "rxn" && S.sel.rxn === k) return;
       selectDown({ type: "rxn", rxn: k });
+    };
+  });
+  box.querySelectorAll("[data-coreg]").forEach((el) => {
+    el.onclick = async () => {
+      const v = el.dataset.coreg;
+      const seed = v.startsWith("tf:") ? { type: "tf", ref: v.slice(3) } : v.startsWith("mod:") ? { type: "mod", ref: v.slice(4) } : { type: "rxn", ref: +v };
+      el.disabled = true;
+      const ok = await openCoregView(seed);
+      el.disabled = false;
+      if (!ok) { el.textContent = t("cx.none"); return; }
+      applyFrame(); renderDetails();
+    };
+  });
+  box.querySelectorAll("[data-cxmod]").forEach((el) => {
+    el.onclick = () => { map.setExternalHover(null); cxOpenModule(el.dataset.cxmod); };
+  });
+  box.querySelectorAll(".cx-net").forEach((d) => { d.ontoggle = () => { CX.netOpen = d.open; }; });
+  box.querySelectorAll("[data-cxg]").forEach((el) => {
+    const nd = CX.coreg?.gnet?.nodes[+el.dataset.cxg], svg = el.closest("svg");
+    if (!nd || !svg) return;
+    // hover: the gene's edges in the drawing, its reactions on the map; click: gene card, or the regulon of a regulator
+    el.addEventListener("mouseenter", () => {
+      svg.classList.add("hov");
+      svg.querySelectorAll("[data-cxe]").forEach((ln) => ln.classList.toggle("hi", ln.dataset.cxe.split(" ").includes(el.dataset.cxg)));
+      const rx = new Set(nd.sym ? S.search.geneRxns.get(nd.sym) || [] : []), idxs = new Set();
+      map.scene.nodes.forEach((n, i) => { if (n.type === 1 && rx.has(n.ref)) idxs.add(i); });
+      if (idxs.size) map.setExternalHover({ nodes: idxs });
+    });
+    el.addEventListener("mouseleave", () => {
+      svg.classList.remove("hov");
+      svg.querySelectorAll("[data-cxe].hi").forEach((ln) => ln.classList.remove("hi"));
+      map.setExternalHover(null);
+    });
+    el.onclick = () => {
+      map.setExternalHover(null);
+      if (el.dataset.cxtf) { descend({ type: "regulon", tf: el.dataset.cxtf }); regMarkTf(el.dataset.cxtf, true); }
+      else if (nd.sym) selectDown({ type: "gene", sym: nd.sym });
     };
   });
   box.querySelectorAll("[data-regrxn]").forEach((el) => {
@@ -8939,7 +9866,7 @@ function exportContext() {
   return {
     model: S.model, index: S.index, sim: S.sim, structures: S.structures, result: S.result, frame: f,
     supplies: S.supplies, cfg: S.cfg, mode: S.result.frames.length > 1 ? "dynamic" : "steady",
-    dyn: { hours: +$("dynHours").value, biomass_gDW_L: +$("dynBiomass").value, pool_umol_gDW: +$("dynPool").value },
+    dyn: { hours: +$("dynHours").value, biomass_gDW_L: +$("dynBiomass").value, pool_umol_gDW: +$("dynPool").value, time_resolution: $("dynRes").value },
     perturb: S.perturb.map((p) => ({ type: p.type, a: p.a, name: p.type === "gene" ? geneSymbol(p.ref) : S.model.rxns[p.ref].id })),
     pert: S.result.pert || new Map(), mediumName: mediumName(S.mediumId), depth: depths(),
     measured: { set: S.measured.set, edited: S.measured.edited, tolerance: S.measured.tol, atp_maintenance_mmol_gDW_h: S.measured.ngam, exchanges: S.measured.items.map((x) => ({ metabolite: S.index.metName(x.met), direction: x.rate > 0 ? "uptake" : "secretion", rate_mmol_gDW_h: Math.abs(x.rate), applied: !(x.rate > 0) || inMedium(x.met) })) },
@@ -9064,6 +9991,7 @@ async function importSession(o, fileMeta = null) {
   const versionWarn = modelMismatch(o.model);
   const list = o.scenarios || [];
   const isDemo = !!fileMeta?.isDemo;
+  if (!isDemo) RESULTS.clear(); // the stored results of an example serve that example only
   if (!isDemo && !confirm(t("imp.sessionConfirm", { n: list.length }) + (versionWarn ? "\n\n" + versionWarn : ""))) return;
   let clearScenarios = isDemo;
   if (!isDemo && S.scenarios.length) {
@@ -9091,7 +10019,7 @@ async function importSession(o, fileMeta = null) {
   }
   S.compare = null; S.shown = null;
   const importedNameMap = new Map();
-  const importedScenarioIds = [];
+  const importedScenarioIds = [], dropped = [];
   for (let i = 0; i < list.length; i++) {
     const origName = (list[i].name || `Scenario ${i + 1}`).trim().slice(0, 40);
     let finalName = origName;
@@ -9102,9 +10030,9 @@ async function importSession(o, fileMeta = null) {
     }
     setStatus(() => t("imp.scenario", { i: i + 1, n: list.length, name: finalName }));
     await loadScenario({ name: finalName, ops: list[i].model_edits || [], settings: list[i].settings }, false);
-    const saved = S.result ? compare.save(finalName) : null;
+    const saved = S.result ? compare.save(finalName, { quiet: true }) : null;
     importedNameMap.set(origName, finalName);
-    if (saved) importedScenarioIds.push(saved.id);
+    if (saved) importedScenarioIds.push(saved.id); else dropped.push(finalName);
   }
   if (JSON.stringify(ops) !== opsKey()) { S.edits = ops; storeEdits(); rebuildModel(); editor.render(); openGlobal(); }
   const lost = applySettings(o.settings, { restoreView: true });
@@ -9162,7 +10090,9 @@ async function importSession(o, fileMeta = null) {
   renderDetails();
   refreshSidebarBadges();
   const prev = S.statusFn;
-  setStatus(() => prev() + " " + t("imp.done", { n: list.length }) + (lost ? " " + t("imp.lost", { n: lost }) : ""));
+  // a scenario without any solution (a steady state that is infeasible, a run that fails from its first step) cannot be
+  // kept; say which, rather than leaving it out without a word
+  setStatus(() => prev() + " " + t("imp.done", { n: list.length - dropped.length }) + (lost ? " " + t("imp.lost", { n: lost }) : "") + (dropped.length ? " " + t("imp.dropped", { n: dropped.length, names: dropped.join(", ") }) : ""), !!dropped.length);
   openSessionSummary({
     isImport: true,
     fileName: fileMeta?.fileName || null,
@@ -9235,14 +10165,19 @@ function buildSessionSummary(meta = null) {
       markedTf: REG.markedTf || null,
       condA: $("regCondA")?.value || "", condB: $("regCondB")?.value || "",
     } : null,
-    prot: (PROT.diff || PROT.basal || PROT.phospho) ? {
-      nDiff: PROT.diff?.matchedGenes?.size ?? 0,
-      nBasal: PROT.basal?.matchedGenes?.size ?? 0,
-      nPhospho: PROT.phospho?.nRows ?? 0,
-      nKnownSites: PROT.phosphoAnn?.nKnownSign ?? 0,
-      capsApplied: !!PROT.capsApplied,
-      nCapped: PROT.caps?.size ?? 0,
-    } : null,
+    prot: (PROT.diff || PROT.basal || PROT.phospho) ? (() => {
+      const plan = protCapsPlan();
+      return {
+        nDiff: PROT.diff?.matchedGenes?.size ?? 0,
+        nBasal: PROT.basal?.matchedGenes?.size ?? 0,
+        nPhospho: PROT.phospho?.nRows ?? 0,
+        nKnownSites: PROT.phosphoAnn?.nKnownSign ?? 0,
+        capsApplied: !!PROT.capsApplied,
+        nCapped: plan.mode === "scenario" ? plan.fluxCaps.length : plan.mode === "self" ? PROT.caps.size : 0,
+        capsRef: PROT.capsApplied ? protRefName() : null,
+        capsMissing: plan.mode === "missing",
+      };
+    })() : null,
   };
   const modelLabel = $("modelSelect")?.selectedOptions?.[0]?.text || S.slug;
   return summarizeSessionState({
@@ -9371,7 +10306,7 @@ function refreshSidebarBadges() {
 
   const pr = byId.get("prot");
   const prTxt = pr?.changed
-    ? [pr.diff.nDiff ? t("st.prot", { n: pr.diff.nDiff }) : "", pr.diff.nBasal ? t("st.basal") : "", pr.diff.nPhospho ? `P:${pr.diff.nPhospho}` : ""].filter(Boolean).join(" · ") || t("st.loaded")
+    ? [pr.diff.nDiff ? t("st.prot", { n: pr.diff.nDiff }) : "", pr.diff.nBasal ? t("st.basal") : "", pr.diff.nPhospho ? `P:${pr.diff.nPhospho}` : "", pr.diff.capsMissing ? "⚠" : ""].filter(Boolean).join(" · ") || t("st.loaded")
     : "";
   setSecBadge("secProt", "stProt", pr?.changed, prTxt);
 
@@ -9444,7 +10379,11 @@ function refreshSidebarBadges() {
       if (pr.diff.nDiff) pMeta.push(`diff: ${pr.diff.nDiff}`);
       if (pr.diff.nBasal) pMeta.push(`basal: ${pr.diff.nBasal}`);
       if (pr.diff.nPhospho) pMeta.push(`phospho: ${pr.diff.nPhospho}`);
-      if (pr.diff.capsApplied) pMeta.push(`caps: ${pr.diff.nCapped}`);
+      if (pr.diff.capsApplied) {
+        pMeta.push(pr.diff.capsMissing
+          ? `⚠ ${t("prot.capsRefGone", { name: pr.diff.capsRef })}`
+          : `caps: ${pr.diff.nCapped}${pr.diff.capsRef && pr.diff.capsRef !== PROT_SELF_REF ? ` (× ${pr.diff.capsRef})` : ""}`);
+      }
       protCard.innerHTML = `<div class="lc-head"><span class="lc-dot"></span><span>${esc(t("data.protTitle"))}</span></div>`
         + `<div class="lc-meta">${esc(pMeta.join(" · ") || t("st.loaded"))}</div>`
         + `<div class="lc-acts"><button type="button" class="link" data-lc="protOpen">${esc(t("sess.reviewBtn"))}</button><button type="button" class="link" data-lc="protClear">${esc(t("sess.clearBtn"))}</button></div>`;
@@ -9529,7 +10468,7 @@ function renderSessionItemBody(it, opts = {}) {
   }
   if (it.id === "dynamic") {
     const rows = d.events.map((ev) => `<tr><td>t=${ev.t} h</td><td>${esc(ev.type)}</td><td>${esc(ev.label)}${ev.conc != null ? ` (${ev.conc} mM)` : ""}</td></tr>`).join("");
-    return `<div class="sess-row"><span>Mode: <b>${esc(d.mode)}</b> · ${d.hours} h · ${d.biomass} gDW/L · ${d.pool} µmol/gDW</span></div>`
+    return `<div class="sess-row"><span>Mode: <b>${esc(d.mode)}</b> · ${d.hours} h · ${d.biomass} gDW/L · ${d.pool} µmol/gDW${d.res !== "std" ? " · " + esc(t("dynRes." + d.res)) : ""}</span></div>`
       + (rows ? `<div class="sess-tbl-wrap"><table class="sess-tbl"><tbody>${rows}</tbody></table></div>` : "");
   }
   if (it.id === "scenarios") {
@@ -9574,7 +10513,11 @@ function renderSessionItemBody(it, opts = {}) {
     if (d.hasDiff) parts.push(`diff: ${d.nDiff || d.nDiffRows}`);
     if (d.hasBasal) parts.push(`basal: ${d.nBasal || d.nBasalRows}`);
     if (d.hasPhospho) parts.push(`phospho: ${d.nPhospho || d.nPhosphoRows}${d.nKnownSites ? ` (${d.nKnownSites} signed)` : ""}`);
-    if (d.capsApplied) parts.push(`flux caps${d.nCapped ? `: ${d.nCapped}` : ""}`);
+    if (d.capsApplied) {
+      parts.push(d.capsMissing
+        ? `⚠ ${t("prot.capsRefGone", { name: d.capsRef })}`
+        : `flux caps${d.nCapped ? `: ${d.nCapped}` : ""}${d.capsRef && d.capsRef !== PROT_SELF_REF ? ` (${t("prot.capsRefScen", { name: d.capsRef })})` : ""}`);
+    }
     return `<div class="sess-row"><span>${esc(parts.join(" · ") || t("st.loaded"))}</span></div>`;
   }
   if (it.id === "view") {
@@ -9657,7 +10600,7 @@ function renderScenarioDiffBody(it) {
     return `<div class="sess-row"><span>${esc(d.modeA.toUpperCase())} → <b>${esc(d.modeB.toUpperCase())}</b></span></div>`;
   }
   if (it.id === "dynamic") {
-    return `<div class="sess-row"><span>${esc(d.modeA)} (${d.hoursA} h, ${d.eventsCountA} ev) → <b>${esc(d.modeB)}</b> (${d.hoursB} h, ${d.eventsCountB} ev)</span></div>`;
+    return `<div class="sess-row"><span>${esc(d.modeA)} (${d.hoursA} h, ${d.eventsCountA} ev) → <b>${esc(d.modeB)}</b> (${d.hoursB} h, ${d.eventsCountB} ev)${d.resA !== d.resB ? " · " + esc(t("dynRes." + d.resA)) + " → " + esc(t("dynRes." + d.resB)) : ""}</span></div>`;
   }
   if (it.id === "omics") {
     const tag = (st) => st === "added" ? `<span class="diff-tag diff-add">+</span>` : st === "removed" ? `<span class="diff-tag diff-del">−</span>` : `<span class="diff-tag diff-mod">~</span>`;
@@ -10205,7 +11148,8 @@ function bindUi() {
   $("dynHours").addEventListener("change", renderEvents);
   $("objSense").onchange = (ev) => { S.cfg.maximize = ev.target.value === "max"; renderObjective(); renderSecondary(); changed(); };
   $("pfba").onchange = (ev) => { S.cfg.parsimonious = ev.target.checked; renderContext(); changed(); };
-  for (const id of ["dynHours", "dynBiomass", "dynPool"]) $(id).onchange = changed;
+  for (const id of ["dynHours", "dynBiomass", "dynPool", "dynRes"]) $(id).onchange = changed;
+  $("dynRes").addEventListener("change", renderDynRes);
   $("groupSel").onchange = (ev) => {
     S.grouping = ev.target.value;
     try { localStorage.setItem("metflux.view2", S.grouping); } catch { /* ignore */ }

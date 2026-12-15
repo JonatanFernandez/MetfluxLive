@@ -209,6 +209,7 @@ export function solveMdf(highs, net, meta, v, thermo, opts = {}) {
   const metSet = new Set();
   const firstMetOfBase = new Map();
   let nSkippedSingle = 0;
+  const skippedRxns = []; // infeasible on their own within the bounds, whatever the other concentrations
 
   for (let j = 0; j < net.nRxns; j++) {
     const vj = v[j];
@@ -236,7 +237,7 @@ export function solveMdf(highs, net, meta, v, thermo, opts = {}) {
       const bnd = boundsFor(b);
       minPossible += RT * (dir * c > 0 ? dir * c * bnd.lo : dir * c * bnd.hi);
     }
-    if (minPossible > 0.5) { nSkippedSingle++; continue; }
+    if (minPossible > 0.5) { nSkippedSingle++; skippedRxns.push(j); continue; }
     actRxns.push({ j, dir, dgEff, entries });
     for (const [b] of entries) metSet.add(b);
   }
@@ -309,13 +310,15 @@ export function solveMdf(highs, net, meta, v, thermo, opts = {}) {
     const st = M.getModelStatus();
     const sol = M.getSolution();
     M.dispose();
-    return { ok: st === highs.constants.modelStatus.optimal && !!sol?.colValue, x: sol?.colValue || null };
+    return { ok: st === highs.constants.modelStatus.optimal && !!sol?.colValue, x: sol?.colValue || null, rowDual: sol?.rowDual || null, colDual: sol?.colDual || null };
   };
 
   const s0 = solveStage(0, 0);
   if (!s0.ok) return { ok: false, reason: "s0_fail", ms: performance.now() - t0, rows: [], allByBase: [] };
   const drop = new Set();
   for (let r = 0; r < nR; r++) if (s0.x[nB + r] > 0.1) drop.add(r);
+  // every reaction needed slack: stage 1 would have no row and return the column bound (40) as B*, a value with no meaning
+  if (drop.size >= nR) return { ok: false, reason: "all_outliers", ms: performance.now() - t0, rows: [], allByBase: [] };
 
   const s1 = solveStage(1, 0, drop);
   if (!s1.ok) return { ok: false, reason: "s1_fail", ms: performance.now() - t0, rows: [], allByBase: [] };
@@ -339,7 +342,23 @@ export function solveMdf(highs, net, meta, v, thermo, opts = {}) {
     .sort((a, b) => Math.abs(b.log2Dev) - Math.abs(a.log2Dev))
     .slice(0, limit);
 
-  return { ok: true, ms, Bstar, bTarget, nRxns: nR - drop.size, nOutliers: nSkippedSingle + drop.size, rows, allByBase };
+  const out = { ok: true, ms, Bstar, bTarget, nRxns: nR - drop.size, nOutliers: nSkippedSingle + drop.size, rows, allByBase };
+  if (opts.detail) {
+    // Shadow prices of the MDF problem (Noor et al. 2014): a reaction's price is how much B* moves per kJ/mol of its
+    // ΔG′°, nonzero only for the reactions that actually limit B* (the prices sum to 1); a metabolite's price is
+    // how much B* moves per unit of ln(concentration) at its bound, nonzero only where a bound limits B*.
+    // Stage 1 minimises -B, so its column duals are d(-B*)/dx: the metabolite price is their negative.
+    // Many reactions can sit at B* in one optimal solution without limiting it: the prices tell which do.
+    const kept = actRxns.map((_, r) => r).filter((r) => !drop.has(r));
+    const forceAt = (x, ar) => { let g = ar.dgEff; for (const [b, c] of ar.entries) g += ar.dir * RT * c * x[baseToIdx.get(b)]; return -g; };
+    out.limiting = s1.rowDual ? kept.map((r, k) => ({ rxn: actRxns[r].j, dir: actRxns[r].dir, price: Math.abs(s1.rowDual[k]) })).filter((o) => o.price > 1e-6).sort((a, b) => b.price - a.price) : [];
+    out.boundMets = s1.colDual ? bases.map((b, i) => ({ base: b, name: meta.baseNames[b] || "", price: -s1.colDual[i], cMm: Math.exp(s1.x[i]), atLow: s1.x[i] <= xLo[i] + 1e-6, cofactor: !!isCofactor[i] })).filter((o) => Math.abs(o.price) > 1e-6) : [];
+    out.forces = kept.map((r) => ({ rxn: actRxns[r].j, dir: actRxns[r].dir, dgEff: actRxns[r].dgEff, force: forceAt(s1.x, actRxns[r]), forceCentred: forceAt(s2.x, actRxns[r]) }));
+    out.concMdf = bases.map((b, i) => ({ base: b, name: meta.baseNames[b] || "", cMm: Math.exp(s1.x[i]), cMmCentred: Math.exp(s2.x[i]), lo: Math.exp(xLo[i]), hi: Math.exp(xHi[i]), cofactor: !!isCofactor[i] }));
+    out.dropped = [...drop].map((r) => actRxns[r].j);
+    out.skipped = skippedRxns;
+  }
+  return out;
 }
 
 /** Differential thermodynamic concentration pressure between two states A (ref) and B (current). */
@@ -408,7 +427,7 @@ export function runPoolPrediction(highs, net, params) {
   const hasRef = !!vRef;
 
   const moma = wantMoma && hasRef && lbB && ubB ? solveMomaSlack(highs, net, meta, vRef, lbB, ubB, opts) : null;
-  const mdf = wantMdf && thermo ? solveMdf(highs, net, meta, v, thermo, opts) : null;
+  const mdf = wantMdf && thermo ? solveMdf(highs, net, meta, v, thermo, { ...opts, detail: true }) : null;
   const mdfRef = wantMdf && hasRef && thermo ? solveMdf(highs, net, meta, vRef, thermo, opts) : null;
   const mdfDiff = mdf && mdfRef ? diffMdf(mdfRef, mdf, opts.limit || 30) : [];
   const combined = mode === "both" && hasRef ? combinePoolPredictions(moma, mdfDiff, opts.limit || 30) : [];
@@ -418,6 +437,7 @@ export function runPoolPrediction(highs, net, params) {
     ok: m.ok, reason: m.reason, ms: m.ms, Bstar: m.Bstar, bTarget: m.bTarget,
     nRxns: m.nRxns, nOutliers: m.nOutliers, rows: m.rows,
     byBase: (m.allByBase || []).map((x) => [x.base, x.cMm, x.log2Dev]),
+    limiting: (m.limiting || []).slice(0, 12).map((o) => [o.rxn, o.price]), // [reaction, shadow price]: what sets B*
   } : null);
   return {
     mode,

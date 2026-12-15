@@ -2,6 +2,8 @@
 // Compares a captured session against the base model's defaults so the UI can show
 // unambiguously what changed, what datasets are loaded, and what was left at default.
 
+export const PROT_SELF_REF = "__self__";
+
 const EPS = 1e-9;
 const numEq = (a, b) => Math.abs((+a || 0) - (+b || 0)) <= EPS;
 
@@ -288,12 +290,13 @@ export function summarizeSessionState({
   const hours = +dyn.hours || 24;
   const biomass = +dyn.biomass || 0.5;
   const pool = +dyn.pool || 0.5;
+  const res = dyn.res || "std";
   const events = (captured.events || []).map((ev) => (
     ev.type === "medium"
       ? { t: +ev.t, type: "medium", label: ev.medium?.startsWith("user:") ? ev.medium.slice(5) : ev.medium }
       : { t: +ev.t, type: "add", met: ev.met, label: metName(ev.met), conc: +ev.conc }
   ));
-  const dynParamsChanged = !numEq(hours, 24) || !numEq(biomass, 0.5) || !numEq(pool, 0.5);
+  const dynParamsChanged = !numEq(hours, 24) || !numEq(biomass, 0.5) || !numEq(pool, 0.5) || res !== "std";
   const dynChanged = mode === "dynamic" || dynParamsChanged || events.length > 0;
   const dynamicItem = {
     id: "dynamic",
@@ -301,7 +304,7 @@ export function summarizeSessionState({
     tab: "sim",
     secId: events.length > 0 && mode !== "dynamic" && !dynParamsChanged ? "secEvents" : "dynSection",
     dialog: null,
-    diff: { mode, hours, biomass, pool, eventsCount: events.length, events },
+    diff: { mode, hours, biomass, pool, res, eventsCount: events.length, events },
   };
 
   // 9. Scenarios & comparison
@@ -418,6 +421,8 @@ export function summarizeSessionState({
       nKnownSites: protLive?.nKnownSites ?? 0,
       capsApplied: !!(protLive?.capsApplied ?? protCap?.capsApplied),
       nCapped: protLive?.nCapped ?? 0,
+      capsRef: protLive?.capsRef ?? protCap?.capsRef ?? null,
+      capsMissing: !!protLive?.capsMissing,
     },
   };
 
@@ -599,6 +604,7 @@ export function diffScenarios({
     || !numEq(dynA.hours || 24, dynB.hours || 24)
     || !numEq(dynA.biomass || 0.5, dynB.biomass || 0.5)
     || !numEq(dynA.pool || 0.5, dynB.pool || 0.5)
+    || (dynA.res || "std") !== (dynB.res || "std")
     || JSON.stringify(evA) !== JSON.stringify(evB);
   const dynamicItem = {
     id: "dynamic",
@@ -608,12 +614,14 @@ export function diffScenarios({
       hoursA: +dynA.hours || 24, hoursB: +dynB.hours || 24,
       biomassA: +dynA.biomass || 0.5, biomassB: +dynB.biomass || 0.5,
       poolA: +dynA.pool || 0.5, poolB: +dynB.pool || 0.5,
+      resA: dynA.res || "std", resB: dynB.res || "std",
       eventsCountA: evA.length, eventsCountB: evB.length,
     },
   };
 
   // 9. Omics datasets (exo, mtb, rna, prot)
   const omA = capturedA.omics || {}, omB = capturedB.omics || {};
+  const normCapsRef = (o) => (!o?.capsApplied ? "" : (o.capsRef || PROT_SELF_REF));
   const describeOmic = (key, o) => {
     if (!o) return "";
     if (key === "exo") return o.table ? `${o.condition || "table"} (${tableRowCount(o.table)} rows${o.applied ? ", applied" : ""})` : "";
@@ -624,14 +632,17 @@ export function diffScenarios({
       if (o.diffTable) p.push(`diff ${tableRowCount(o.diffTable)}`);
       if (o.basalTable) p.push(`basal ${tableRowCount(o.basalTable)}`);
       if (o.phosphoTable) p.push(`phospho ${tableRowCount(o.phosphoTable)}`);
-      if (o.capsApplied) p.push("caps");
+      if (o.capsApplied) {
+        const ref = normCapsRef(o);
+        p.push(ref === PROT_SELF_REF ? "caps (self)" : `caps (× ${ref})`);
+      }
       return p.join(" · ");
     }
     return "";
   };
   const omicSig = (key, o) => {
     if (!o) return "";
-    if (key === "prot") return `${o.diffTable || ""}|${o.basalTable || ""}|${o.phosphoTable || ""}|${!!o.capsApplied}`;
+    if (key === "prot") return `${o.diffTable || ""}|${o.basalTable || ""}|${o.phosphoTable || ""}|${!!o.capsApplied}|${normCapsRef(o)}`;
     return `${o.table || ""}|${o.mode || ""}|${o.condition || ""}|${!!o.applied}`;
   };
   const omicsEntries = [];
