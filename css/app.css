@@ -2,7 +2,7 @@
   --reg-up: #3ddc97; --reg-down: #ffa03c;
   --delta-up: #eb4848; --delta-down: #34be6c; --delta-up-bg: rgba(235, 72, 72, .16); --delta-down-bg: rgba(52, 190, 108, .16);
   --bg: #0b1020; --panel: #111830; --panel2: #162040; --line: #243055; --text: #e8eefc; --muted: #93a2c6;
-  --accent: #4cc9f0; --hot: #ffbe3c; --danger: #ff6b6b; --ok: #5fd38d;
+  --accent: #4cc9f0; --accent-fg: #080d1a; --hot: #ffbe3c; --danger: #ff6b6b; --ok: #5fd38d;
   --radius: 10px; font-size: 14px; color-scheme: dark;
   --field: #0d142a; --overlay: rgba(17, 24, 48, .82); --overlay-strong: rgba(17, 24, 48, .94); --line-soft: rgba(36, 48, 85, .6);
   --hover: #1d2a52; --stage-hi: #121a36; --tip: rgba(13, 20, 42, .96); --loading-bg: rgba(8, 12, 24, .92); --backdrop: rgba(5, 8, 18, .7);
@@ -11,7 +11,7 @@
 /* light theme: soft, low-glare pastel surfaces */
 :root[data-theme="light"] {
   --bg: #eceff5; --panel: #f7f8fb; --panel2: #e6ebf3; --line: #d0d7e4; --text: #283044; --muted: #67718a;
-  --accent: #2b7ca3; --hot: #b26f0e; --danger: #c24c4c; --ok: #368a5b; color-scheme: light;
+  --accent: #1d6a91; --accent-fg: #ffffff; --hot: #9a5b08; --danger: #c24c4c; --ok: #368a5b; color-scheme: light;
   --reg-up: #0e8f63; --reg-down: #b55309;   /* the darker pair of js/ui/mapview.js THEMES.light */
   --delta-up: #b73838; --delta-down: #299454; --delta-up-bg: rgba(235, 72, 72, .14); --delta-down-bg: rgba(52, 190, 108, .14);
   --field: #fdfdfe; --overlay: rgba(247, 248, 251, .9); --overlay-strong: rgba(247, 248, 251, .96); --line-soft: rgba(196, 205, 222, .7);
@@ -26,7 +26,8 @@ body { background: var(--bg); color: var(--text); font-family: Inter, "Segoe UI"
 button, input, select { font: inherit; color: inherit; }
 button { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; cursor: pointer; transition: background .15s, border-color .15s; }
 button:hover { border-color: var(--accent); }
-button.primary { background: linear-gradient(135deg, #2aa8d8, #5b7cfa); border: none; font-weight: 600; color: #fff; }
+button.primary { background: var(--accent); border: 1px solid var(--accent); font-weight: 600; color: var(--accent-fg); }
+button.primary:hover:not(:disabled) { filter: brightness(1.08); }
 button.primary:disabled { opacity: .55; cursor: progress; }
 button.icon { padding: 4px 9px; min-width: 30px; }
 button.link { background: none; border: none; color: var(--accent); padding: 0; font-size: 12px; font-weight: 400; }
@@ -50,7 +51,7 @@ code { background: var(--field); padding: 1px 5px; border-radius: 4px; font-size
 #autoBtn .sw-track i { position: absolute; top: 2px; left: 2px; width: 10px; height: 10px; border-radius: 50%; background: var(--muted); transition: transform .15s, background .15s; }
 #autoBtn.on { color: var(--text); }
 #autoBtn.on .sw-track { background: var(--accent); }
-#autoBtn.on .sw-track i { transform: translateX(10px); background: #fff; }
+#autoBtn.on .sw-track i { transform: translateX(10px); background: var(--accent-fg); }
 @media (prefers-reduced-motion: reduce) { #autoBtn .sw-track, #autoBtn .sw-track i { transition: none; } }
 button.theme { display: grid; place-items: center; padding: 4px 7px; }
 button.theme svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -178,7 +179,7 @@ h3 { margin: 0; font-size: 16px; } h4 { margin: 14px 0 6px; font-size: 13px; }
 #mapFocusBar.lens-on { border-color: var(--accent); box-shadow: 0 4px 18px color-mix(in srgb, var(--accent) 28%, transparent); }
 .map-view-btn { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; font-size: 11.5px; font-weight: 600; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--accent) 50%, var(--line)); background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); cursor: pointer; margin-left: 6px; vertical-align: middle; }
 .map-view-btn:hover { background: color-mix(in srgb, var(--accent) 24%, transparent); border-color: var(--accent); }
-.map-view-btn.on { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+.map-view-btn.on { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
 #langSel { padding: 5px 6px; }
 #emptyNote { position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); max-width: 360px; text-align: center; color: var(--muted); background: var(--overlay); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 18px; font-size: 13px; line-height: 1.5; }
 .pert { display: grid; grid-template-columns: 1fr 68px 40px 20px 20px; gap: 5px; align-items: center; padding: 3px 0; font-size: 12.5px; }
@@ -410,7 +411,6 @@ dialog.editor input[type=number] { width: 100%; text-align: left; }
 :root[data-theme="light"] .b-gene { color: #6b4bb0; } :root[data-theme="light"] .b-cancer { color: #a8323a; } :root[data-theme="light"] .b-sub { color: #8f5f0a; }
 /* .delta.up/.down follow --delta-up/--delta-down dynamically */
 :root[data-theme="light"] button.danger { color: #b23a46; }
-:root[data-theme="light"] button.primary { background: linear-gradient(135deg, #4aa3c9, #6f8be0); }
 :root[data-theme="light"] .supply button.lab.on, :root[data-theme="light"] .event button.lab.on { text-shadow: none; }
 :root[data-theme="light"] #stage { background: radial-gradient(1200px 700px at 50% 40%, var(--stage-hi) 0%, var(--bg) 70%); }
 :root[data-theme="light"] svg.mol text.atom.el-S { fill: #9c7c06; } :root[data-theme="light"] svg.mol text.atom.el-O { fill: #c93f3f; }
@@ -483,7 +483,7 @@ dialog.editor input[type=number] { width: 100%; text-align: left; }
 .scr-list { max-height: 220px; overflow: auto; margin-top: 4px; border: 1px solid var(--line); border-radius: 6px; padding: 2px 6px; }
 .scr-row { display: grid; grid-template-columns: minmax(0, 1fr) 14px auto 44px 22px; gap: 6px; align-items: center; font-size: 12.5px; padding: 2px 0; }
 .scr-row > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.scr-row .slb { margin-left: 5px; padding: 0 4px; border-radius: 3px; font-size: 10px; background: var(--accent); color: var(--panel); cursor: help; }
+.scr-row .slb { margin-left: 5px; padding: 0 4px; border-radius: 3px; font-size: 10px; background: var(--accent); color: var(--accent-fg); cursor: help; }
 .scr-row .val { text-align: right; font-variant-numeric: tabular-nums; }
 /* exometabolomics importer */
 #exoDialog textarea { width: 100%; font: 11.5px/1.45 var(--mono, ui-monospace, monospace); resize: vertical; }
@@ -583,7 +583,7 @@ dialog.demo-dlg { width: min(920px, 95vw); }
 .reg-tag.tx { background: rgba(76, 201, 240, 0.18); color: var(--accent); }
 .reg-tag.ptx { background: rgba(255, 190, 60, 0.18); color: var(--hot); }
 .exo-row .via { font-size: 10px; padding: 1px 4px; border-radius: 3px; background: var(--panel2); color: var(--muted); margin-left: 5px; cursor: help; }
-.exo-row .via.weak { background: var(--hot); color: var(--bg); }
+.exo-row .via.weak { background: var(--hot); color: var(--accent-fg); }
 #exoFit .bad { color: var(--danger); }
 #exoFit .good { color: var(--ok); }
 .scr-row button { padding: 0; }
@@ -659,8 +659,8 @@ details.sec2[open] > summary { color: var(--text); margin-bottom: 6px; }
 .cmp-views button span { max-width: 16ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cmp-views button b { color: inherit; }
 .cmp-views button:hover { color: var(--text); background: var(--hover); }
-.cmp-views button.on { background: var(--accent); color: var(--bg); }
-.cmp-views button.on b { color: var(--bg); }
+.cmp-views button.on { background: var(--accent); color: var(--accent-fg); }
+.cmp-views button.on b { color: var(--accent-fg); }
 /* legend of the A → B view */
 .chleg { margin-top: 6px; }
 .chhead { color: var(--text); font-weight: 600; margin-bottom: 2px; }
@@ -676,7 +676,7 @@ details.sec2[open] > summary { color: var(--text); margin-bottom: 6px; }
 .task-tabs button:hover { color: var(--text); border-color: var(--line); }
 .task-tabs button.on { background: var(--panel2); color: var(--text); border-color: var(--accent); font-weight: 600; }
 .task-tabs .tab-badge { font-size: 10px; line-height: 1; padding: 2px 5px; border-radius: 9px; background: var(--line); color: var(--text); font-variant-numeric: tabular-nums; }
-.task-tabs .tab-badge.active { background: var(--accent); color: var(--bg); }
+.task-tabs .tab-badge.active { background: var(--accent); color: var(--accent-fg); }
 #left[data-task="sim"] > [data-task]:not([data-task="sim"]),
 #left[data-task="cmp"] > [data-task]:not([data-task="cmp"]),
 #left[data-task="data"] > [data-task]:not([data-task="data"]) { display: none; }
@@ -773,11 +773,11 @@ details.sec2[open] > summary { color: var(--text); margin-bottom: 6px; }
 .hint.unlock { opacity: 0.72; font-style: italic; margin-top: 4px; }
 /* ---- sidebar hierarchy: ← Summary › pathway or regulon › reaction › metabolite ---- */
 .sel-trail { display: flex; align-items: flex-start; gap: 6px; font-size: 12px; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
-.sel-trail .trail-back { flex: 0 0 auto; padding: 1px 7px; border-radius: 5px; border: 1px solid var(--line); background: var(--panel2); color: var(--ink); font-size: 12px; line-height: 1.4; cursor: pointer; }
+.sel-trail .trail-back { flex: 0 0 auto; padding: 1px 7px; border-radius: 5px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); font-size: 12px; line-height: 1.4; cursor: pointer; }
 .sel-trail .trail-back:hover { border-color: var(--accent); color: var(--accent); background: var(--panel); }
 .sel-trail .trail-path { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; padding-top: 2px; min-width: 0; }
 .sel-trail .sep { color: var(--muted); opacity: 0.7; }
-.sel-trail .linkish:last-child { color: var(--ink); font-weight: 500; }
+.sel-trail .linkish:last-child { color: var(--text); font-weight: 500; }
 /* regulators of a reaction, one line per direction */
 .tf-line { display: flex; align-items: baseline; gap: 6px; margin: 2px 0; flex-wrap: wrap; }
 .tf-line .tf-lbl { font-size: 11px; color: var(--muted); white-space: nowrap; }
@@ -786,7 +786,7 @@ details.sec2[open] > summary { color: var(--text); margin-bottom: 6px; }
 .rt-list { margin: 2px 0; }
 .rt-list > summary { cursor: pointer; font-size: 12px; padding: 2px 0; display: flex; gap: 6px; align-items: baseline; }
 .reg-ctx-jump { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0 8px; }
-.reg-ctx-btn { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 4px 9px; border-radius: 6px; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--panel2)); color: var(--ink); font-size: 12px; cursor: pointer; text-align: left; }
+.reg-ctx-btn { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 4px 9px; border-radius: 6px; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--panel2)); color: var(--text); font-size: 12px; cursor: pointer; text-align: left; }
 .reg-ctx-btn:hover { background: color-mix(in srgb, var(--accent) 22%, var(--panel2)); }
 .rt-open-path { margin: 2px 0 4px 2px; font-size: 11.5px; }
 .reg-in-ctx { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 6px 9px; margin: 6px 0 8px; border-radius: 6px; border: 1px solid var(--line); border-left: 3px solid var(--accent); background: var(--panel2); font-size: 12px; }

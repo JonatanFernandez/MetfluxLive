@@ -117,7 +117,8 @@ const CSS = `
 .tour-pop .tour-nav { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
 .tour-pop .tour-nav span { flex: 1 0 auto; min-width: 72px; color: var(--muted); font-size: 12px; }
 .tour-pop button { background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; color: var(--text); padding: 4px 10px; cursor: pointer; font: inherit; font-size: 12.5px; }
-.tour-pop button.primary { border-color: var(--accent); color: var(--accent); }
+.tour-pop button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); font-weight: 600; }
+.tour-pop button.primary:hover { filter: brightness(1.08); }
 .tour-pop { transition: opacity .22s, transform .22s; pointer-events: auto; }
 .tour-shade.acting .tour-pop { opacity: 0; transform: translateY(6px); pointer-events: none; }
 .tour-shade.acting .tour-hole { box-shadow: 0 0 0 9999px rgba(4, 8, 18, .18); border-color: transparent; }
@@ -131,7 +132,7 @@ const CSS = `
 .tour-pop .tour-nav .tour-motion .sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 10px; height: 10px; border-radius: 50%; background: var(--panel); transition: transform .2s; }
 .tour-pop .tour-nav .tour-motion[aria-checked="true"] { border-color: var(--accent); color: var(--accent); }
 .tour-pop .tour-nav .tour-motion[aria-checked="true"] .sw { background: var(--accent); }
-.tour-pop .tour-nav .tour-motion[aria-checked="true"] .sw::after { transform: translateX(12px); }
+.tour-pop .tour-nav .tour-motion[aria-checked="true"] .sw::after { transform: translateX(12px); background: var(--accent-fg); }
 .tour-pop .tour-nav .tour-motion[aria-checked="false"] { color: var(--muted); }
 .tour-pop .tour-chap { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: -2px 0 4px; }
 .tour-pop .tour-try { margin: 8px 0 10px; padding: 7px 10px; border-radius: 8px; border: 1px dashed var(--accent); font-size: 12.5px; }
@@ -163,7 +164,7 @@ const CSS = `
 .tour-pop .tc-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; flex: none; border: 1px solid rgba(128,128,128,.35); }
 .tour-pop .tc-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .tour-pop .tc-btn { font-size: 12px !important; padding: 3px 9px !important; border-color: var(--tc, var(--accent)) !important; }
-.tour-pop .tc-btn.on { background: var(--tc, var(--accent)) !important; color: var(--panel) !important; }
+.tour-pop .tc-btn.on { background: var(--accent) !important; border-color: var(--accent) !important; color: var(--accent-fg) !important; }
 .tour-pop dfn { font-style: normal; border-bottom: 1px dotted var(--accent); cursor: help; }
 .tour-pop .gl-box { margin: 6px 0; padding: 6px 9px; border-radius: 6px; background: var(--panel2); border: 1px solid var(--line); font-size: 12.5px; }
 .tour-pop .gl-box b { color: var(--accent); }

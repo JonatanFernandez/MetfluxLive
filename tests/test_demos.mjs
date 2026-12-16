@@ -717,6 +717,31 @@ console.log("\n== UI audit regressions (tour, director, proteomics tabs, restore
   ];
   const missIntent = Object.entries(allDicts).filter(([, dict]) => intentKeys.some((k) => !(k in dict))).map(([l]) => l);
   ok(!missIntent.length, `3-phase walkthrough i18n keys (29) present in all 7 languages${missIntent.length ? " — missing in " + missIntent.join(",") : ""}`);
+
+  // WCAG AA (>= 4.5:1) button & accent contrast across all themes and accent palettes
+  const appCss = fs.readFileSync(R + "css/app.css", "utf8");
+  const palCss = fs.readFileSync(R + "css/palettes.css", "utf8");
+  const lum = (hex) => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+      .map((c) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const cr = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  const darkAcc = [
+    appCss.match(/:root\s*\{[^}]*--accent:\s*(#[0-9a-fA-F]{6})/)?.[1],
+    ...[...palCss.matchAll(/:root\[data-accent="[^"]+"\]\s*\{\s*--accent:\s*(#[0-9a-fA-F]{6})/g)].map((m) => m[1]),
+  ].filter(Boolean);
+  const lightAcc = [
+    appCss.match(/:root\[data-theme="light"\]\s*\{[^}]*--accent:\s*(#[0-9a-fA-F]{6})/)?.[1],
+    ...[...palCss.matchAll(/:root\[data-theme="light"\]\[data-accent="[^"]+"\]\s*\{\s*--accent:\s*(#[0-9a-fA-F]{6})/g)].map((m) => m[1]),
+  ].filter(Boolean);
+  ok(darkAcc.length === 6 && darkAcc.every((c) => cr(c, "#080d1a") >= 4.5 && cr(c, "#282c35") >= 4.5),
+    `dark theme accents (${darkAcc.length}) meet WCAG AA >= 4.5:1 vs --accent-fg and slate --panel2`);
+  ok(lightAcc.length === 6 && lightAcc.every((c) => cr(c, "#ffffff") >= 4.5 && cr(c, "#ece6d8") >= 4.5),
+    `light theme accents (${lightAcc.length}) meet WCAG AA >= 4.5:1 vs --accent-fg and paper --panel2`);
+  ok(!appCss.includes(':root[data-theme="light"] button.primary')
+    && tourJs.includes(".tour-pop button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg);"),
+    "primary & walkthrough Next buttons use --accent / --accent-fg without light-theme gradient clash");
 }
 
 console.log(bad ? `\n${bad} check(s) FAILED` : "\nall passed");

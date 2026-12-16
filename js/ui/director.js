@@ -20,7 +20,7 @@ const CSS = `
   background: var(--accent); opacity: .35; animation: dir-halo 1.1s ease-in-out infinite; }
 @keyframes dir-halo { 0%, 100% { transform: scale(.75); opacity: .4; } 50% { transform: scale(1.15); opacity: .18; } }
 .dir-cap { position: fixed; z-index: 2147483000; pointer-events: none; max-width: 260px; padding: 3px 8px; border-radius: 6px;
-  background: var(--accent); color: var(--bg, #0b1020); font: 600 13px/1.35 system-ui, sans-serif; opacity: 0;
+  background: var(--accent); color: var(--accent-fg, #080d1a); font: 600 13px/1.35 system-ui, sans-serif; opacity: 0;
   transition: opacity .18s; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dir-cap.on { opacity: .96; }
 .dir-ring { position: fixed; z-index: 2147482999; pointer-events: none; width: 46px; height: 46px; margin: -23px 0 0 -23px;
