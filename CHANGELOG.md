@@ -16,6 +16,13 @@ in the tools repository (MetfluxTools, `tools/validation/*_demo.mjs`) and checke
 Data provenance and checksums: `tools/DATA_SOURCES.md` §6c and §7.
 
 ### Added
+- **Editorial, didactic & UX overhaul across all 20 worked examples in all 7 languages** (`js/i18n.js`, `js/i18n/{fr,de,pt,it,el}.js`, `js/ui/tour.js`, `js/ui/demos.js`, `js/ui/compare.js`, `js/app.js`):
+  - Rewrote all 20 guided examples into warm, accessible, full-sentence prose with explicit causal explanations, full enzyme/protein names alongside `(GENE)` symbols on first mention, **42 compact `.tc-diag` pathway/carbon-flow diagrams**, and `📘 Background` context cards introducing consortia, databases, and analytical methods (NCI-60, DepMap/Chronos, CCLE, CPTAC, HPA, Bgee, RegulonDB, CollecTRI, GECKO, Metabolomics Workbench, NCBI GEO, TMT/HPLC/LC-MS/MS/¹³C-MFA/KFP).
+  - Expanded the shared `<dfn data-g="…">` glossary by **18 new plain-text entries** (`gl.{mu,flux,moma,dfba,infeasible,epistasis,gapfill,shunt,diauxic,mm,warburg,kfp,log2fc,fdr,phase12,pk,yield,rq}`, 43 terms total across all 7 languages).
+  - Added **theme-aware dynamic palette color tokens** (`.tc-col` / `.tc-dot` in `js/ui/tour.js`, backed by `SCALES.delta[loadLook().delta]` and `col.*` i18n keys) so walkthrough prose and comparison arrows (`js/ui/compare.js`) always match the user's active delta color scale instead of hardcoding color names.
+  - Added step-by-step on-screen result spotlighting (`#sumCards`, `#cmpExchanges`, `#details`, `#secEvents`, `#plotDock`) so every quoted number is directly highlighted in the interface.
+  - Fixed scientific copy, metadata, and markup issues uncovered during the full editorial audit (Ex. 2 PDH/gas logic; Ex. 4 missing `valine` among the 8 `q < 0.05` metabolites; Ex. 7 `#3 ArcA` vs `#4 TorR` ranking and `puuE` role; Ex. 9 `cordero` register/limits; Ex. 13 `MAR03870` subsystem; Ex. 15/17 `data-g="pfba"` & `data-k="read"` across all 7 languages; Ex. 18 `BUTCT`/`ACACT1r`/frame time; Ex. 20 `MAR12387` Phase I/II).
+- **Custom tracer builder in Tracer Design** (`js/ui/design.js`, `js/app.js` `applyCustomTracer`, `css/app.css`, `des.addCustom*`/`des.custom*` in all 7 languages): interactive **+ Add custom tracer** atom-by-atom builder inside the Tracer Design modal so non-commercial ¹³C tracers can be included in design sweeps and applied directly to the medium.
 - **Walkthrough director** (`js/ui/director.js`, new; `js/app.js` `demoApi().onStep`): every change a step makes
   (tab, dialog, pathway, reaction, scenario, time frame…) is first acted out — a pointer travels to the control a user
   would use, a ring marks the click, a caption names it — and then made through the same function that control calls.

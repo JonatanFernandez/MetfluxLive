@@ -3,6 +3,19 @@
 // under tour.<step>.t (title) and tour.<step>.b (body).
 
 import { t } from "../i18n.js";
+import { SCALES } from "./mapview.js";
+import { loadLook } from "./look.js";
+
+const DELTA_COL_NAMES = {
+  default:     { down: "green",  up: "red" },
+  redgreen:    { down: "red",    up: "green" },
+  blueorange:  { down: "blue",   up: "orange" },
+  redblue:     { down: "blue",   up: "red" },
+  greenpurple: { down: "purple", up: "green" },
+  tealamber:   { down: "teal",   up: "amber" },
+  cyanmagenta: { down: "cyan",   up: "magenta" },
+  brownteal:   { down: "brown",  up: "teal" },
+};
 
 // Main desktop walkthrough: top bar -> overview of the 3 analysis tabs -> each tab top-to-bottom
 // paired with where its results appear -> editing, export, examples & docs.
@@ -144,6 +157,10 @@ const CSS = `
 .tour-pop .tc td, .tour-pop .tc th { padding: 1px 8px 1px 0; text-align: left; vertical-align: top; }
 .tour-pop .tc th { color: var(--muted); font-weight: 600; }
 .tour-pop code, .tour-pop .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+.tour-pop .tc-diag { margin: 6px 0; padding: 6px 9px; border-radius: 6px; background: var(--panel2); border: 1px solid var(--line); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.8px; line-height: 1.55; white-space: pre-wrap; }
+.tour-pop .tc-diag b { color: var(--accent); }
+.tour-pop .tc-col { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; vertical-align: baseline; }
+.tour-pop .tc-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; flex: none; border: 1px solid rgba(128,128,128,.35); }
 .tour-pop .tc-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .tour-pop .tc-btn { font-size: 12px !important; padding: 3px 9px !important; border-color: var(--tc, var(--accent)) !important; }
 .tour-pop .tc-btn.on { background: var(--tc, var(--accent)) !important; color: var(--panel) !important; }
@@ -486,6 +503,17 @@ function enrich(root, onResize) {
     const h = document.createElement("span"); h.className = "tc-h"; h.textContent = t(`tc.${c.dataset.k}`);
     const sum = c.tagName === "DETAILS" ? c.querySelector("summary") : null;
     if (sum) { sum.prepend(h); sum.dataset.reveal = t("tc.reveal"); c.addEventListener("toggle", () => onResize?.()); } else c.prepend(h);
+  });
+  root.querySelectorAll(".tc-col[data-col]").forEach((el) => {
+    const dir = el.dataset.col === "down" ? "down" : "up";
+    const pal = loadLook().delta || "default";
+    const rgb = (SCALES.delta[pal] || SCALES.delta.default)[dir];
+    const nm = (DELTA_COL_NAMES[pal] || DELTA_COL_NAMES.default)[dir];
+    el.textContent = "";
+    const dot = document.createElement("i");
+    dot.className = "tc-dot";
+    dot.style.background = `rgb(${rgb.join(",")})`;
+    el.append(dot, document.createTextNode(t("col." + nm)));
   });
   root.querySelectorAll("dfn[data-g]").forEach((d) => {
     const g = d.dataset.g, key = `gl.${g}`, txt = t(key);

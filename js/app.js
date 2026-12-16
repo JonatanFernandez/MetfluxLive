@@ -8286,6 +8286,7 @@ function runCfg() {
 }
 const design = createDesign({ S, frame: () => frame(), opsKey: () => opsKey(), runCfg, fmtFlux, setProgress: (x) => setProgress(x),
   applyLibraryTracer: (id) => applyLibraryTracer(id),
+  applyCustomTracer: (tr) => applyCustomTracer(tr),
   applyDocsLinks: (root) => root.querySelectorAll("a[data-docs]").forEach((a) => { a.href = `docs.html?lang=${docsLang()}#${docsLang()}-${a.dataset.docs}`; }) });
 
 /** The tracer library (data/tracers.json) as a menu in the medium section: one click labels that nutrient. */
@@ -8311,6 +8312,15 @@ async function applyLibraryTracer(id) {
   it.label = lab.label; it.fraction = it.fraction || 1;
   renderSupplies(); changed();
   setStatus(() => t("trl.applied", { n: tr.name, item: tr.item }));
+}
+function applyCustomTracer(tr) {
+  if (!tr || tr.base < 0 || !tr.label) return;
+  const met = S.index.metsOfBase[tr.base]?.find((m) => S.sim.exchanges.has(m));
+  if (met === undefined) { setStatus(() => t("trl.cannot", { n: tr.name }), true); return; }
+  const it = S.supplies.find((x) => x.met === met) || addSupply(met);
+  it.label = new Float64Array(tr.label); it.fraction = it.fraction || 1;
+  renderSupplies(); changed();
+  setStatus(() => t("trl.applied", { n: tr.name, item: tr.item || t("des.customItem") }));
 }
 
 /** "What limits the objective": the bounds with the largest reduced cost in the FBA stage (js/core/fba.js). */
@@ -8478,7 +8488,7 @@ function summaryHtml() {
   const qsBot = qs.includes("qs-restore") ? qs : "";
   let h = `<div class="kind">${t("sum.title")}${S.result.frames.length > 1 ? " · t = " + fmtTime(f.t) : ""}</div><h3>${esc($("modelSelect").selectedOptions[0]?.text || model.meta.id || "")}</h3><div class="meta">${esc(model.meta.name || "")}</div>
     ${qsTop}
-    <div class="cards">
+    <div id="sumCards" class="cards">
       <div class="card"><div class="lbl">${t(isGrowthRxn(obj) ? "sum.growth" : "sum.objective")}</div><div class="big">${fmtFlux(f.objective)}<small><a class="unitlink" target="_blank" href="docs.html?lang=${docsLang()}#${docsLang()}-units" title="${esc(t(isGrowthRxn(obj) ? "unit.growthTip" : "unit.fluxTip"))}">${isGrowthRxn(obj) ? "h⁻¹" : "mmol/gDW/h"}</a></small></div>${vs}</div>
       ${S.cfg.secondary && f.status === "optimal" ? `<div class="card"><div class="lbl">${t("sum.secondary")}</div><div class="big">${fmtFlux(f.v[S.cfg.secondary.rxn])}<small>${isGrowthRxn(model.rxns[S.cfg.secondary.rxn]) ? "h⁻¹" : "mmol/gDW/h"}</small></div><div class="delta">${esc(model.rxns[S.cfg.secondary.rxn].n)} · ${t("sum.secKeep", { p: Math.round(100 * S.cfg.secondary.frac) })}</div></div>` : ""}
       <div class="card"><div class="lbl">${t("sum.active")}</div><div class="big">${active}<small>${t("sum.of", { n: model.rxns.length })}</small></div></div>

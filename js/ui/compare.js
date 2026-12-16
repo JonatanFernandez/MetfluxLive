@@ -8,6 +8,8 @@ import { t } from "../i18n.js";
 import { escapeHtml as esc, fmtFlux, fmtTime } from "../modelindex.js";
 import { IsotopologueSampler } from "../core/isotopologues.js";
 import { fluxChange } from "../core/change.js";
+import { SCALES } from "./mapview.js";
+import { loadLook } from "./look.js";
 
 const $ = (id) => document.getElementById(id);
 const clamp1 = (x) => Math.max(-1, Math.min(1, x));
@@ -269,7 +271,11 @@ export function createCompare(app) {
     return rows.sort((p, q) => Math.abs(q.d) - Math.abs(p.d));
   }
 
-  const arrowRow = (label, a, b, key, share, cls = "") => `<div class="bar-row wide cmp ${cls}" data-go="${key}"><span class="nm" title="${esc(label)}">${esc(label)}</span><span class="val"><b>${b}</b> vs ${a}</span><div class="bar"><i style="width:${Math.max(1.5, 100 * Math.abs(share))}%;background:${share >= 0 ? "#ff9f5a" : "#5a96ff"}"></i></div></div>`;
+  const arrowRow = (label, a, b, key, share, cls = "") => {
+    const pal = SCALES.delta[loadLook().delta] || SCALES.delta.default;
+    const bg = `rgb(${(share >= 0 ? pal.up : pal.down).join(",")})`;
+    return `<div class="bar-row wide cmp ${cls}" data-go="${key}"><span class="nm" title="${esc(label)}">${esc(label)}</span><span class="val"><b>${b}</b> vs ${a}</span><div class="bar"><i style="width:${Math.max(1.5, 100 * Math.abs(share))}%;background:${bg}"></i></div></div>`;
+  };
 
   /** Extra blocks of the summary panel while comparing. */
   function summaryHtml(f) {
@@ -280,7 +286,7 @@ export function createCompare(app) {
     const ex = exchangeRows(f).slice(0, 10);
     if (ex.length) {
       const mx = Math.max(...ex.map((r) => Math.abs(r.d)), 1e-12);
-      h += `<h4>${t("cmp.exchanges")}${small(t("cmp.exchUnit"))}</h4>` + ex.map((r) => arrowRow(r.name, fmtFlux(r.a), fmtFlux(r.b), `met:${r.met}`, r.d / mx)).join("");
+      h += `<div id="cmpExchanges"><h4>${t("cmp.exchanges")}${small(t("cmp.exchUnit"))}</h4>` + ex.map((r) => arrowRow(r.name, fmtFlux(r.a), fmtFlux(r.b), `met:${r.met}`, r.d / mx)).join("") + `</div>`;
     }
     const pw = pathwayRows(f).slice(0, 8);
     if (pw.length) h += `<h4>${t("cmp.pathways")}${small(t("cmp.pathUnit"))}</h4>` + pw.map((r) => arrowRow(S.model.subsystems[r.ss], fmtFlux(r.a), fmtFlux(r.b), `sub:${r.ss}`, r.d)).join("");
